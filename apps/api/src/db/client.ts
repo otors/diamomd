@@ -1,9 +1,9 @@
 import env from "@/config/env.js";
+import relations from "@/db/relations.js";
 import { DefaultLogger } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { FastifyBaseLogger } from "fastify";
 import { Pool } from "pg";
-import relations from "./relations.js";
 
 export function createDb(baseLogger?: FastifyBaseLogger) {
   const pool = new Pool({ connectionString: env.DATABASE_URL });
@@ -11,7 +11,7 @@ export function createDb(baseLogger?: FastifyBaseLogger) {
   return drizzle({ client: pool, relations, logger });
 }
 
-export type Database = ReturnType<typeof createDb>;
+export type DrizzleDatabase = ReturnType<typeof createDb>;
 
 class FastifyDrizzleLogger extends DefaultLogger {
   constructor(baseLogger?: FastifyBaseLogger) {

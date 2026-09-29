@@ -1,5 +1,5 @@
-import { buildApp } from "./app.js";
 import env from "@/config/env.js";
+import { buildApp } from "./app.js";
 
 const app = await buildApp();
 

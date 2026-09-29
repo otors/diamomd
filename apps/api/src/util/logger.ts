@@ -13,7 +13,7 @@ function envToLogger(): FastifyCompleteLoggerOptions {
         target: "pino-pretty",
         options: {
           translateTime: "HH:MM:ss Z",
-          ignore: "service,pid,hostname",
+          ignore: "service,pid,hostname,name",
           messageFormat: "[{service}] - {msg}",
         },
       },
