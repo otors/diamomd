@@ -8,13 +8,19 @@
   "keywords": [],
   "license": "AGPL-3.0-only",
   "scripts": {
-    "dev": "tsx watch --env-file=../../.env src/main.ts",
+    "dev": "tsx watch --env-file=../../.env src/server.ts",
     "build": "tsc --build",
-    "start": "node dist/main.js",
+    "start": "node dist/server.js",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:generate": "drizzle-kit generate --config=drizzle.config.ts",
+    "db:migrate": "drizzle-kit migrate --config=drizzle.config.ts",
+    "db:push": "drizzle-kit push --config=drizzle.config.ts",
+    "db:pull": "drizzle-kit pull --config=drizzle.config.ts",
+    "db:export": "drizzle-kit export --config=drizzle.config.ts",
+    "db:check": "drizzle-kit check --config=drizzle.config.ts",
+    "db:up": "drizzle-kit up --config=drizzle.config.ts",
+    "db:studio": "drizzle-kit studio --config=drizzle.config.ts"
   },
   "dependencies": {
     "@diamomd/shared": "workspace:*",
@@ -26,6 +32,7 @@
     "fastify": "^5.12.4",
     "fastify-plugin": "^6.0.0",
     "pg": "^8.23.1",
+    "pino": "^10.4.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {

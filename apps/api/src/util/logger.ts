@@ -1,9 +1,8 @@
 import env from "@/config/env.js";
-import type { FastifyServerOptions } from "fastify";
+import type { FastifyBaseLogger } from "fastify";
+import pino, { type LoggerOptions } from "pino";
 
-type FastifyCompleteLoggerOptions = NonNullable<FastifyServerOptions["logger"]>;
-
-function envToLogger(): FastifyCompleteLoggerOptions {
+function envToLogger(): LoggerOptions {
   if (env.APP_ENV === "development" || env.APP_ENV === "staging") {
     return {
       level: env.PINO_LOG_LEVEL,
@@ -13,7 +12,7 @@ function envToLogger(): FastifyCompleteLoggerOptions {
         target: "pino-pretty",
         options: {
           translateTime: "HH:MM:ss Z",
-          ignore: "service,pid,hostname",
+          ignore: "service,pid,hostname,name",
           messageFormat: "[{service}] - {msg}",
         },
       },
@@ -23,4 +22,4 @@ function envToLogger(): FastifyCompleteLoggerOptions {
   }
 }
 
-export const logger = envToLogger();
+export const logger = pino(envToLogger()) as FastifyBaseLogger;

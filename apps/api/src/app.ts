@@ -1,12 +1,12 @@
 import dbPlugin from "@/plugins/db.js";
 import openApiPlugin from "@/plugins/open-api.js";
-import { logger } from "@/util/logger.js";
+import { logger as loggerInstance } from "@/util/logger.js";
 import { APP_NAME } from "@diamomd/shared";
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from "@fastify/type-provider-zod";
 import Fastify, { type FastifyReply } from "fastify";
 
 export async function buildApp() {
-  const app = Fastify({ logger }).withTypeProvider<ZodTypeProvider>();
+  const app = Fastify({ loggerInstance }).withTypeProvider<ZodTypeProvider>();
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);

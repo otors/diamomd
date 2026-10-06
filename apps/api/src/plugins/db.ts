@@ -1,18 +1,24 @@
-import { createDb, type Database } from "@/db/index.js";
+import db, { type DrizzleDatabase } from "@/db/client.js";
+import type { FastifyInstance } from "fastify";
 import fp from "fastify-plugin";
-
-export default fp(async (fastify) => {
-  const db = createDb(fastify.log);
-
-  fastify.decorate("db", db);
-
-  fastify.addHook("onClose", async () => {
-    await db.$client.end();
-  });
-});
 
 declare module "fastify" {
   interface FastifyInstance {
-    db: Database;
+    db: DrizzleDatabase;
   }
 }
+
+async function dbPlugin(fastify: FastifyInstance) {
+  fastify.decorate("db", db);
+
+  fastify.addHook("onClose", async () => {
+    try {
+      await db.$client.end();
+      fastify.log.info("Database connection closed");
+    } catch (err) {
+      fastify.log.error(err, "Error closing the Database connection");
+    }
+  });
+}
+
+export default fp(dbPlugin);

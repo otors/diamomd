@@ -1,9 +1,10 @@
 import fastifySwagger from "@fastify/swagger";
 import { jsonSchemaTransform } from "@fastify/type-provider-zod";
 import ScalarApiReference from "@scalar/fastify-api-reference";
+import type { FastifyInstance } from "fastify";
 import fp from "fastify-plugin";
 
-export default fp(async (fastify) => {
+async function openApiPlugin(fastify: FastifyInstance) {
   await fastify.register(fastifySwagger, {
     openapi: {
       info: {
@@ -17,6 +18,8 @@ export default fp(async (fastify) => {
 
   await fastify.register(ScalarApiReference, {
     routePrefix: "/docs",
-    configuration: { agent: { disabled: true, hideAddApi: true }, theme: "fastify" },
+    configuration: { agent: { disabled: true, hideAddApi: true } },
   });
-});
+}
+
+export default fp(openApiPlugin);
