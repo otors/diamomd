@@ -1,8 +1,9 @@
+import dbPlugin from "@/plugins/db.js";
+import openApiPlugin from "@/plugins/open-api.js";
+import { logger } from "@/util/logger.js";
 import { APP_NAME } from "@diamomd/shared";
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from "@fastify/type-provider-zod";
-import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
-import logger from "@/util/logger.js";
-import openApiPlugin from "@/plugins/open-api.js";
+import Fastify, { type FastifyReply } from "fastify";
 
 export async function buildApp() {
   const app = Fastify({ logger }).withTypeProvider<ZodTypeProvider>();
@@ -11,13 +12,14 @@ export async function buildApp() {
   app.setSerializerCompiler(serializerCompiler);
 
   await app.register(openApiPlugin);
+  await app.register(dbPlugin);
 
-  app.get("/", async (req: FastifyRequest, res: FastifyReply) => {
-    res.code(200).send({ app: APP_NAME });
+  app.get("/", async (_, res: FastifyReply) => {
+    await res.code(200).send({ app: APP_NAME });
   });
 
   app.get("/health", { schema: { description: "Health check" } }, async (_, res: FastifyReply) => {
-    res.code(200).send("Healthy");
+    await res.code(200).send("Healthy");
   });
 
   return app;

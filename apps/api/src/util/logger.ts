@@ -1,24 +1,26 @@
-import { APP_NAME } from "@diamomd/shared";
 import env from "@/config/env.js";
+import type { FastifyServerOptions } from "fastify";
 
-function envToLogger() {
+type FastifyCompleteLoggerOptions = NonNullable<FastifyServerOptions["logger"]>;
+
+function envToLogger(): FastifyCompleteLoggerOptions {
   if (env.APP_ENV === "development" || env.APP_ENV === "staging") {
     return {
-      name: `${APP_NAME}-api`,
       level: env.PINO_LOG_LEVEL,
+      name: "api",
+      base: { service: "Fastify" },
       transport: {
         target: "pino-pretty",
         options: {
           translateTime: "HH:MM:ss Z",
-          ignore: "pid,hostname",
+          ignore: "service,pid,hostname",
+          messageFormat: "[{service}] - {msg}",
         },
       },
     };
   } else {
-    return { name: `${APP_NAME}-api` };
+    return { level: env.PINO_LOG_LEVEL, name: "api", base: { service: "Fastify" } };
   }
 }
 
-const logger = envToLogger();
-
-export default logger;
+export const logger = envToLogger();

@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { z } from "zod/v4";
 
 const envSchema = z.object({
@@ -5,6 +6,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   APP_ENV: z.enum(["development", "staging", "production"]).default("development"),
   PINO_LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  DATABASE_URL: z.string().nonoptional(),
 });
 
 type Env = z.infer<typeof envSchema>;
