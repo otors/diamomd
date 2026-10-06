@@ -1,10 +1,11 @@
 import fastifySwagger from "@fastify/swagger";
 import { jsonSchemaTransform } from "@fastify/type-provider-zod";
 import ScalarApiReference from "@scalar/fastify-api-reference";
+import type { FastifyInstance } from "fastify";
 import fp from "fastify-plugin";
 
-export default fp(async (app) => {
-  await app.register(fastifySwagger, {
+async function openApiPlugin(fastify: FastifyInstance) {
+  await fastify.register(fastifySwagger, {
     openapi: {
       info: {
         title: "Diamo.md WebAPI",
@@ -15,7 +16,10 @@ export default fp(async (app) => {
     transform: jsonSchemaTransform,
   });
 
-  await app.register(ScalarApiReference, {
+  await fastify.register(ScalarApiReference, {
     routePrefix: "/docs",
+    configuration: { agent: { disabled: true, hideAddApi: true } },
   });
-});
+}
+
+export default fp(openApiPlugin);

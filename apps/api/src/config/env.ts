@@ -1,14 +1,22 @@
-import { z } from "zod/v4";
+import "dotenv/config";
+import { z } from "zod";
 
 const envSchema = z.object({
-  PORT: z.coerce.number().positive().min(1000).max(65536).default(3333),
+  PORT: z.coerce.number().int().min(1024).max(65535).default(3333),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   APP_ENV: z.enum(["development", "staging", "production"]).default("development"),
   PINO_LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 });
 
-type Env = z.infer<typeof envSchema>;
+const parsed = envSchema.safeParse(process.env);
 
-const env: Env = envSchema.parse(process.env);
+if (!parsed.success) {
+  console.error("Invalid envirnment variables:\n" + z.prettifyError(parsed.error));
+  process.exit(1);
+}
+
+export type EnvConfig = z.infer<typeof envSchema>;
+export const env = parsed.data satisfies EnvConfig;
 
 export default env;
