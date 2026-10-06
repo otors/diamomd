@@ -20,13 +20,16 @@
     "db:export": "drizzle-kit export --config=drizzle.config.ts",
     "db:check": "drizzle-kit check --config=drizzle.config.ts",
     "db:up": "drizzle-kit up --config=drizzle.config.ts",
-    "db:studio": "drizzle-kit studio --config=drizzle.config.ts"
+    "db:studio": "drizzle-kit studio --config=drizzle.config.ts",
+    "auth:schema:diff": "pnpm dlx auth@latest generate --dialect pg --config ./src/config/auth.ts --output ./tmp/auth-schema.ts"
   },
   "dependencies": {
     "@diamomd/shared": "workspace:*",
     "@fastify/swagger": "^9.8.1",
     "@fastify/type-provider-zod": "^1.0.0",
     "@scalar/fastify-api-reference": "^1.68.0",
+    "argon2": "^0.45.1",
+    "better-auth": "^1.7.7",
     "dotenv": "^18.0.5",
     "drizzle-orm": "^1.0.0-rc.4",
     "fastify": "^5.12.4",

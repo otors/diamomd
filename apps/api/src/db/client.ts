@@ -1,6 +1,6 @@
-import env from "@/config/env.js";
-import relations from "@/db/relations.js";
-import { logger as baseLogger } from "@/util/logger.js";
+import env from "../config/env.js";
+import relations from "./relations.js";
+import { logger as baseLogger } from "../util/logger.js";
 import { DefaultLogger } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";

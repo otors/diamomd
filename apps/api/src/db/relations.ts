@@ -1,6 +1,23 @@
-import schema from "@/db/schema.js";
 import { defineRelations } from "drizzle-orm";
+import schema from "./schema.js";
 
-export const relations = defineRelations(schema);
+export const relations = defineRelations(schema, (r) => ({
+  users: {
+    sessions: r.many.sessions(),
+    accounts: r.many.accounts(),
+  },
+  sessions: {
+    user: r.one.users({
+      from: r.sessions.userId,
+      to: r.users.id,
+    }),
+  },
+  accounts: {
+    user: r.one.users({
+      from: r.accounts.userId,
+      to: r.users.id,
+    }),
+  },
+}));
 
 export default relations;

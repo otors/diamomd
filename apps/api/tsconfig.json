@@ -16,9 +16,7 @@
     "moduleResolution": "node16",
 
     "outDir": "./dist",
-    "rootDir": "./src",
-
-    "paths": { "@/*": ["./src/*"] }
+    "rootDir": "./src"
   },
   "include": ["src"],
   "references": [{ "path": "../../packages/shared" }]

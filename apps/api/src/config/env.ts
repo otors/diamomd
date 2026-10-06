@@ -7,6 +7,10 @@ const envSchema = z.object({
   APP_ENV: z.enum(["development", "staging", "production"]).default("development"),
   PINO_LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+
+  // Auth configuration
+  BETTER_AUTH_SECRET: z.string().min(32, "Auth secret must be at least 32 characters"),
+  BETTER_AUTH_URL: z.url(),
 });
 
 const parsed = envSchema.safeParse(process.env);
