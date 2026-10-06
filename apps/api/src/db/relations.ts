@@ -1,23 +1,9 @@
-import { defineRelations } from "drizzle-orm";
+import { defineRelationsPart } from "drizzle-orm";
 import schema from "./schema.js";
+import { authRelations } from "./schema/auth/relations.js";
 
-export const relations = defineRelations(schema, (r) => ({
-  users: {
-    sessions: r.many.sessions(),
-    accounts: r.many.accounts(),
-  },
-  sessions: {
-    user: r.one.users({
-      from: r.sessions.userId,
-      to: r.users.id,
-    }),
-  },
-  accounts: {
-    user: r.one.users({
-      from: r.accounts.userId,
-      to: r.users.id,
-    }),
-  },
-}));
+export const mainPart = defineRelationsPart(schema);
+
+export const relations = { ...mainPart, ...authRelations };
 
 export default relations;

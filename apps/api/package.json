@@ -24,6 +24,7 @@
     "auth:schema:diff": "pnpm dlx auth@latest generate --dialect pg --config ./src/config/auth.ts --output ./tmp/auth-schema.ts"
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "^1.7.7",
     "@diamomd/shared": "workspace:*",
     "@fastify/swagger": "^9.8.1",
     "@fastify/type-provider-zod": "^1.0.0",
