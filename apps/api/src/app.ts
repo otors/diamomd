@@ -1,8 +1,9 @@
 import { APP_NAME } from "@diamomd/shared";
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from "@fastify/type-provider-zod";
 import Fastify, { type FastifyReply } from "fastify";
+import appRoutes from "./modules/routes.js";
 import dbPlugin from "./plugins/db.js";
-import openApiPlugin from "./plugins/open-api.js";
+import openApiPlugin from "./plugins/openapi.js";
 import passwordPlugin from "./plugins/password.js";
 import { logger as loggerInstance } from "./util/logger.js";
 
@@ -15,6 +16,8 @@ export async function buildApp() {
   await app.register(openApiPlugin);
   await app.register(dbPlugin);
   await app.register(passwordPlugin);
+
+  await app.register(appRoutes);
 
   app.get("/", async (_, res: FastifyReply) => {
     await res.code(200).send({ app: APP_NAME });
