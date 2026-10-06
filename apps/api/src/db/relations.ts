@@ -1,6 +1,9 @@
-import schema from "@/db/schema.js";
-import { defineRelations } from "drizzle-orm";
+import { defineRelationsPart } from "drizzle-orm";
+import schema from "./schema.js";
+import { authRelations } from "./schema/auth/relations.js";
 
-export const relations = defineRelations(schema);
+export const mainPart = defineRelationsPart(schema);
+
+export const relations = { ...mainPart, ...authRelations };
 
 export default relations;

@@ -1,10 +1,14 @@
 import fastifySwagger from "@fastify/swagger";
-import { jsonSchemaTransform } from "@fastify/type-provider-zod";
+import { createJsonSchemaTransform } from "@fastify/type-provider-zod";
 import ScalarApiReference from "@scalar/fastify-api-reference";
 import type { FastifyInstance } from "fastify";
 import fp from "fastify-plugin";
+import { AUTH_BASE_PATH } from "../config/constants.js";
+import { getAuthOpenApi } from "../util/auth/openapi.js";
 
 async function openApiPlugin(fastify: FastifyInstance) {
+  const { paths, components } = await getAuthOpenApi();
+
   await fastify.register(fastifySwagger, {
     openapi: {
       info: {
@@ -12,8 +16,10 @@ async function openApiPlugin(fastify: FastifyInstance) {
         description: "RESTful API for managing Diamo.md notes",
         version: "1.0.0",
       },
+      paths,
+      components,
     },
-    transform: jsonSchemaTransform,
+    transform: createJsonSchemaTransform({ skipList: [`${AUTH_BASE_PATH}/*`] }),
   });
 
   await fastify.register(ScalarApiReference, {

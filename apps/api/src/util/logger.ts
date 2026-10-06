@@ -1,6 +1,6 @@
-import env from "@/config/env.js";
 import type { FastifyBaseLogger } from "fastify";
 import pino, { type LoggerOptions } from "pino";
+import env from "../config/env.js";
 
 function envToLogger(): LoggerOptions {
   if (env.APP_ENV === "development" || env.APP_ENV === "staging") {

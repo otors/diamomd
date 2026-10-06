@@ -1,6 +1,6 @@
-import db, { type DrizzleDatabase } from "@/db/client.js";
 import type { FastifyInstance } from "fastify";
 import fp from "fastify-plugin";
+import db, { type DrizzleDatabase } from "../db/client.js";
 
 declare module "fastify" {
   interface FastifyInstance {
