@@ -8,8 +8,9 @@ updates:
   - package-ecosystem: "npm"
     directories:
       - "/"
-      - "/apps/*"
-      - "/packages/*"
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     target-branch: "develop"
     schedule:
       interval: "weekly"
@@ -32,4 +33,3 @@ updates:
         patterns: ["drizzle-*"]
       minor-and-patch:
         update-types: ["minor", "patch"]
-      
