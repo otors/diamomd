@@ -1,8 +1,11 @@
-function App() {
+import { router } from "@/app/router";
+import { RouterProvider } from "@tanstack/react-router";
+
+export function App() {
   return (
-    <>
-      <h1>Hello, World!</h1>
-    </>
+    <div className="bg-zinc-950 text-white antialiased min-h-screen">
+      <RouterProvider router={router} />
+    </div>
   );
 }
 
