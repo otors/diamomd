@@ -19,9 +19,8 @@ function NavButton({ children, href = "#" }: { children: string; href?: string }
   return <a className="nav-button" href={href}>{children}</a>;
 }
 
-function HomePage({ onOpenNote }: { onOpenNote: (name: string) => void }) {
+function HomePage({ onOpenNote, onOpenAuth, lightMode, onToggleTheme }: { onOpenNote: (name: string) => void; onOpenAuth: (mode: "signin" | "signup") => void; lightMode: boolean; onToggleTheme: () => void }) {
   const [noteName, setNoteName] = useState("");
-  const [lightMode, setLightMode] = useState(false);
 
   function openNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,8 +36,10 @@ function HomePage({ onOpenNote }: { onOpenNote: (name: string) => void }) {
           <NavButton>Ecossistema</NavButton><NavButton>Plugin Obsidian</NavButton><NavButton href="/help">Ajuda</NavButton>
           <span className="nav-spacer" />
           <a className="github-link" href="https://github.com/otors/diamomd" target="_blank" rel="noreferrer" aria-label="DiamoMD on GitHub"><img src={githubIconUrl} alt="" /></a>
-          <button className="theme-switch" type="button" onClick={() => setLightMode((value) => !value)} aria-label="Alternar tema"><img src={lightMode ? themeIconUrl : themeLightIconUrl} alt="" /></button>
-          <NavButton href="/community">Comunidade</NavButton><NavButton href="/account">Conta</NavButton>
+          <button className="theme-switch" type="button" onClick={onToggleTheme} aria-label="Alternar tema"><img src={lightMode ? themeIconUrl : themeLightIconUrl} alt="" /></button>
+          <NavButton href="/community">Comunidade</NavButton>
+          <button className="auth-nav-button" type="button" onClick={() => onOpenAuth("signin")}>Sign in</button>
+          <button className="auth-nav-button primary" type="button" onClick={() => onOpenAuth("signup")}>Sign up</button>
         </nav>
       </header>
       <section className="hero" aria-labelledby="page-title">
@@ -50,14 +51,54 @@ function HomePage({ onOpenNote }: { onOpenNote: (name: string) => void }) {
   );
 }
 
-function EditorPage({ noteName, onHome }: { noteName: string; onHome: () => void }) {
+function AuthPage({ mode, onSwitch, onHome, lightMode }: { mode: "signin" | "signup"; onSwitch: (mode: "signin" | "signup") => void; onHome: () => void; lightMode: boolean }) {
+  const isSignUp = mode === "signup";
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [formError, setFormError] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const validUsername = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(username);
+  const validPassword = password.length >= 8 && /[!@#$+_]/.test(password) && /[A-Z]/.test(password) && /[a-z]/.test(password) && /\d/.test(password);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitted(true);
+    if (isSignUp && !username.trim()) return setFormError("Digite um nome de usuário.");
+    if (isSignUp && !validUsername) return setFormError("O nome de usuário não atende às regras exigidas.");
+    if (!email.trim()) return setFormError(isSignUp ? "Digite seu e-mail." : "Digite seu usuário ou e-mail.");
+    if (isSignUp && !/^\S+@\S+\.\S+$/.test(email)) return setFormError("Digite um e-mail válido.");
+    if (!password) return setFormError("Digite sua senha.");
+    setFormError("");
+  }
+
+  return (
+    <main className={lightMode ? "auth-page light-auth" : "auth-page"}>
+      <section className={`auth-card${isSignUp ? " signup" : ""}`}>
+        <button className="auth-logo" type="button" onClick={onHome} aria-label="DiamoMD home"><span aria-hidden="true" /></button>
+        <h1>{isSignUp ? "Create your DiamoMD account" : "Sign in to DiamoMD"}</h1>
+        <form className="auth-form" onSubmit={submit} noValidate>
+          {isSignUp && <label><span>Username</span><input value={username} onChange={(event) => { setUsername(event.target.value); setFormError(""); }} autoComplete="username" /><small className="auth-field-hint">O nome de usuário pode conter apenas caracteres alfanuméricos ou hifens simples, e não pode começar nem terminar com um hífen.</small>{submitted && username && !validUsername && <small className="auth-field-error">Use apenas letras, números e hifens simples.</small>}</label>}
+          <label><span>{isSignUp ? "Email" : "Username or email address"}</span><input type={isSignUp ? "email" : "text"} value={email} onChange={(event) => { setEmail(event.target.value); setFormError(""); }} autoComplete={isSignUp ? "email" : "username"} /></label>
+          <label><span>Password</span><div className="auth-password"><input type="password" value={password} onChange={(event) => { setPassword(event.target.value); setFormError(""); }} autoComplete={isSignUp ? "new-password" : "current-password"} />{!isSignUp && <button type="button" className="forgot-link">Forgot password?</button>}</div>{isSignUp && <><small className="auth-field-hint">A senha deve ter pelo menos 15 caracteres OU pelo menos 8 caracteres, incluindo um número e uma letra minúscula.</small>{submitted && password && !validPassword && <ul className="password-rules"><li>8 ou mais caracteres</li><li>1 caractere especial (@, #, +, _)</li><li>1 letra maiúscula</li><li>1 letra minúscula</li><li>1 número</li></ul>}</>}</label>
+          {formError && <p className="auth-form-error" role="alert">{formError}</p>}
+          <button className="auth-submit" type="submit">{isSignUp ? "Sign up" : "Sign in"}</button>
+        </form>
+        <div className="auth-divider"><span>or</span></div>
+        <div className="social-login"><button type="button"><svg className="google-mark" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.35 10.1h-9.18v3.96h5.26c-.23 1.27-.93 2.34-1.98 3.07v2.51h3.2c1.87-1.72 2.95-4.26 2.95-7.24 0-.69-.06-1.35-.25-2.3Z" /><path fill="#34A853" d="M12.17 21.7c2.67 0 4.91-.88 6.55-2.38l-3.2-2.51c-.89.6-2.02.96-3.35.96-2.58 0-4.77-1.74-5.55-4.08H3.32v2.59a9.9 9.9 0 0 0 8.85 5.42Z" /><path fill="#FBBC05" d="M6.62 12.73a5.95 5.95 0 0 1 0-3.46V6.68H3.32a9.9 9.9 0 0 0 0 8.64l3.3-2.59Z" /><path fill="#EA4335" d="M12.17 5.19c1.46 0 2.77.5 3.8 1.49l2.85-2.85C17.08 2.27 14.84 1.3 12.17 1.3a9.9 9.9 0 0 0-8.85 5.38l3.3 2.59c.78-2.34 2.97-4.08 5.55-4.08Z" /></svg>Google</button><button type="button"><img src={githubIconUrl} alt="" />Github</button></div>
+        <p className="auth-switch">{isSignUp ? "Already have an account?" : "Don’t have an account?"} <button type="button" onClick={() => onSwitch(isSignUp ? "signin" : "signup")}>{isSignUp ? "Sign in" : "Create an account"}</button></p>
+      </section>
+    </main>
+  );
+}
+
+function EditorPage({ noteName, onHome, lightMode, onThemeChange }: { noteName: string; onHome: () => void; lightMode: boolean; onThemeChange: (value: boolean) => void }) {
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("");
   const [tabContents, setTabContents] = useState<Record<string, string>>({});
   const [activePanel, setActivePanel] = useState<"explorer" | "search">("explorer");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [editorLightMode, setEditorLightMode] = useState(false);
   const [settingsCategory, setSettingsCategory] = useState<"appearance" | "editor" | "about">("appearance");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFile, setSelectedFile] = useState("");
@@ -219,7 +260,7 @@ function EditorPage({ noteName, onHome }: { noteName: string; onHome: () => void
   const inlineFolderForm = <form className="new-file-form inline-create" onSubmit={createFolder} onBlur={cancelOnOutsideFocus}><input autoFocus value={newFolderName.trimStart()} onChange={(event) => setNewFolderName(event.target.value)} placeholder="Nome da pasta" aria-label="Nome da nova pasta" /><button type="submit">Criar</button></form>;
 
   return (
-    <main className={editorLightMode ? "editor-app light-editor" : "editor-app"} onClick={closeContextMenu}>
+    <main className={lightMode ? "editor-app light-editor" : "editor-app"} onClick={closeContextMenu}>
       <header className="editor-header">
         <a className="editor-brand" href="/" onClick={(event) => { event.preventDefault(); onHome(); }}><img src={editorIconUrl} alt="" /><span>DiamoMD</span></a>
         <div className="path-container" aria-label={`Caminho da nota ${noteName}`}><span>/</span><span>a</span><span>/</span><em>{noteName}</em></div>
@@ -254,16 +295,23 @@ function EditorPage({ noteName, onHome }: { noteName: string; onHome: () => void
           <article className="markdown-preview">{preview.map((line, index) => line.startsWith("# ") ? <h1 key={index}>{line.slice(2)}</h1> : line ? <p key={index}>{line}</p> : <div className="preview-space" key={index} />)}</article>
         </section>
       </div>
-      {settingsOpen && <div className="settings-modal-backdrop" onClick={() => setSettingsOpen(false)}><section className="settings-modal" onClick={(event) => event.stopPropagation()}><header><div><h2>Settings</h2><p>Customize your DiamoMD workspace.</p></div><button className="settings-close" onClick={() => setSettingsOpen(false)} aria-label="Fechar configurações">×</button></header><div className="settings-modal-body"><nav className="settings-categories"><button className={settingsCategory === "appearance" ? "active" : ""} onClick={() => setSettingsCategory("appearance")}>Appearance</button><button className={settingsCategory === "editor" ? "active" : ""} onClick={() => setSettingsCategory("editor")}>Editor</button><button className={settingsCategory === "about" ? "active" : ""} onClick={() => setSettingsCategory("about")}>About</button></nav><div className="settings-content">{settingsCategory === "appearance" && <><h3>Appearance</h3><p>Choose how DiamoMD looks while you write.</p><label>Theme</label><div className="theme-options"><button className={!editorLightMode ? "theme-option active" : "theme-option"} onClick={() => setEditorLightMode(false)}>Dark</button><button className={editorLightMode ? "theme-option active" : "theme-option"} onClick={() => setEditorLightMode(true)}>Light</button></div></>}{settingsCategory === "editor" && <><h3>Editor</h3><p>Writing preferences will be available here.</p></>}{settingsCategory === "about" && <><h3>About DiamoMD</h3><p>An inline Markdown editor for simple, shareable notes.</p></>}</div></div></section></div>}
+      {settingsOpen && <div className="settings-modal-backdrop" onClick={() => setSettingsOpen(false)}><section className="settings-modal" onClick={(event) => event.stopPropagation()}><header><div><h2>Settings</h2><p>Customize your DiamoMD workspace.</p></div><button className="settings-close" onClick={() => setSettingsOpen(false)} aria-label="Fechar configurações">×</button></header><div className="settings-modal-body"><nav className="settings-categories"><button className={settingsCategory === "appearance" ? "active" : ""} onClick={() => setSettingsCategory("appearance")}>Appearance</button><button className={settingsCategory === "editor" ? "active" : ""} onClick={() => setSettingsCategory("editor")}>Editor</button><button className={settingsCategory === "about" ? "active" : ""} onClick={() => setSettingsCategory("about")}>About</button></nav><div className="settings-content">{settingsCategory === "appearance" && <><h3>Appearance</h3><p>Choose how DiamoMD looks while you write.</p><label>Theme</label><div className="theme-options"><button className={!lightMode ? "theme-option active" : "theme-option"} onClick={() => onThemeChange(false)}>Dark</button><button className={lightMode ? "theme-option active" : "theme-option"} onClick={() => onThemeChange(true)}>Light</button></div></>}{settingsCategory === "editor" && <><h3>Editor</h3><p>Writing preferences will be available here.</p></>}{settingsCategory === "about" && <><h3>About DiamoMD</h3><p>An inline Markdown editor for simple, shareable notes.</p></>}</div></div></section></div>}
     </main>
   );
 }
 
 function App() {
   const [noteName, setNoteName] = useState<string | null>(null);
+  const [authMode, setAuthMode] = useState<"signin" | "signup" | null>(null);
+  const [lightMode, setLightMode] = useState(() => window.localStorage.getItem("diamo-theme") === "light");
+  function updateTheme(value: boolean) {
+    setLightMode(value);
+    window.localStorage.setItem("diamo-theme", value ? "light" : "dark");
+  }
   function openNote(name: string) { window.history.pushState({}, "", `/a/${encodeURIComponent(name)}`); setNoteName(name); }
-  if (noteName) return <EditorPage noteName={noteName} onHome={() => { window.history.pushState({}, "", "/"); setNoteName(null); }} />;
-  return <HomePage onOpenNote={openNote} />;
+  if (noteName) return <EditorPage noteName={noteName} lightMode={lightMode} onThemeChange={updateTheme} onHome={() => { window.history.pushState({}, "", "/"); setNoteName(null); }} />;
+  if (authMode) return <AuthPage mode={authMode} lightMode={lightMode} onSwitch={setAuthMode} onHome={() => setAuthMode(null)} />;
+  return <HomePage lightMode={lightMode} onToggleTheme={() => updateTheme(!lightMode)} onOpenNote={openNote} onOpenAuth={setAuthMode} />;
 }
 
 export default App;
