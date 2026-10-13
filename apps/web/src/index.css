@@ -11,12 +11,15 @@ button, input { font: inherit; }
 .nav-container { display: flex; align-items: center; width: min(1120px, calc(100% - 40px)); height: 32px; margin: 0 auto; padding-top: 29px; gap: 0; }
 .brand { display: inline-flex; align-items: center; gap: 8px; padding-right: 16px; color: inherit; font-size: 20px; font-weight: 700; line-height: 22px; text-decoration: none; }
 .brand img { width: 24px; height: 24px; }
+.brand span { color: #2381ff; background: linear-gradient(100deg, #8abdfc 0%, #0073ff 100%); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
 .nav-button, .theme-switch, .github-link { display: inline-flex; align-items: center; justify-content: center; height: 32px; border: 0; border-radius: 6px; color: #93a3bc; background: transparent; font-size: 14px; font-weight: 500; line-height: 20px; text-decoration: none; cursor: pointer; transition: color .15s ease, background .15s ease; }
 .nav-button { padding: 8px 12px; }
 .nav-button:hover, .theme-switch:hover { color: #dbe7ff; background: #111a2c; }
 .nav-spacer { flex: 1; min-width: 10px; }
 .github-link { width: 40px; padding: 0 4px; }
 .github-link img { width: 32px; height: 32px; object-fit: cover; border-radius: 50%; }
+.app:not(.light) .github-link { background: transparent; }
+.app:not(.light) .github-link img { filter: invert(1); }
 .theme-switch { width: 44px; padding: 0 6px; }
 .theme-switch img { width: 24px; height: 24px; }
 .hero { position: absolute; top: 50%; left: 50%; width: min(609px, calc(100% - 40px)); transform: translate(-50%, calc(-50% + 1px)); text-align: center; }
@@ -34,6 +37,9 @@ button, input { font: inherit; }
 .note-form button:hover { background: #213152; }
 .light .nav-button, .light .theme-switch, .light .github-link { color: #50627e; }
 .light .nav-button:hover, .light .theme-switch:hover { color: #1c3760; background: #dce7f8; }
+.light .brand span { color: #18345e; background: none; -webkit-text-fill-color: #18345e; }
+.light .hero h1 { color: #18345e; background: none; -webkit-text-fill-color: #18345e; }
+.light .theme-switch img { filter: brightness(0) saturate(100%) invert(20%) sepia(31%) saturate(1211%) hue-rotate(176deg) brightness(88%) contrast(91%); }
 .light .note-form { background: #fff; }
 .light .note-form input { color: #4e6280; background: #fff; }
 @media (max-width: 760px) {
