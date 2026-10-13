@@ -1,0 +1,51 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700&display=swap");
+
+:root { font-family: "Inter", sans-serif; color: #e7edf8; background: #0a111f; font-synthesis: none; text-rendering: optimizeLegibility; }
+* { box-sizing: border-box; }
+html, body, #root { min-width: 320px; min-height: 100%; margin: 0; }
+body { min-height: 100vh; background: #0a111f; }
+button, input { font: inherit; }
+.app { min-height: 100vh; overflow: hidden; background: #0a111f; color: #e7edf8; transition: background .2s ease, color .2s ease; }
+.app.light { background: #eef3fb; color: #12213a; }
+.site-header { height: 90px; }
+.nav-container { display: flex; align-items: center; width: min(1120px, calc(100% - 40px)); height: 32px; margin: 0 auto; padding-top: 29px; gap: 0; }
+.brand { display: inline-flex; align-items: center; gap: 8px; padding-right: 16px; color: inherit; font-size: 20px; font-weight: 700; line-height: 22px; text-decoration: none; }
+.brand img { width: 24px; height: 24px; }
+.nav-button, .theme-switch, .github-link { display: inline-flex; align-items: center; justify-content: center; height: 32px; border: 0; border-radius: 6px; color: #93a3bc; background: transparent; font-size: 14px; font-weight: 500; line-height: 20px; text-decoration: none; cursor: pointer; transition: color .15s ease, background .15s ease; }
+.nav-button { padding: 8px 12px; }
+.nav-button:hover, .theme-switch:hover { color: #dbe7ff; background: #111a2c; }
+.nav-spacer { flex: 1; min-width: 10px; }
+.github-link { width: 40px; padding: 0 4px; }
+.github-link img { width: 32px; height: 32px; object-fit: cover; border-radius: 50%; }
+.theme-switch { width: 44px; padding: 0 6px; }
+.theme-switch img { width: 24px; height: 24px; }
+.hero { position: absolute; top: 50%; left: 50%; width: min(609px, calc(100% - 40px)); transform: translate(-50%, calc(-50% + 1px)); text-align: center; }
+.hero h1 { margin: 0; color: #2381ff; background: linear-gradient(100deg, #8abdfc 0%, #0073ff 100%); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-size: 56px; font-weight: 700; line-height: 68px; }
+.tagline, .note-label { margin: 0; color: #93a3bc; font-weight: 300; }
+.tagline { margin-top: 18px; font-size: 30px; line-height: 36px; }
+.note-label { margin-top: 10px; font-size: 24px; line-height: 29px; }
+.note-form { display: flex; height: 43px; margin-top: 40px; overflow: hidden; border: 1px solid #24304a; border-radius: 16px; background: #111a2c; }
+.note-prefix, .note-form input, .note-form button { border: 2px solid #24304a; }
+.note-prefix { display: flex; align-items: center; justify-content: center; width: 172px; flex: 0 0 172px; color: #6b93ff; background: #18233a; border-radius: 16px 0 0 16px; font-size: 20px; font-weight: 500; }
+.note-form input { min-width: 0; flex: 1; padding: 0 12px; outline: none; color: #93a3bc; background: #111a2c; border-left: 0; border-right: 0; font-size: 24px; font-weight: 300; }
+.note-form input::placeholder { color: #93a3bc; opacity: .8; }
+.note-form input:focus { background: #152039; }
+.note-form button { width: 97px; flex: 0 0 97px; color: #6b93ff; background: #18233a; border-radius: 0 16px 16px 0; font-size: 24px; font-weight: 500; cursor: pointer; }
+.note-form button:hover { background: #213152; }
+.light .nav-button, .light .theme-switch, .light .github-link { color: #50627e; }
+.light .nav-button:hover, .light .theme-switch:hover { color: #1c3760; background: #dce7f8; }
+.light .note-form { background: #fff; }
+.light .note-form input { color: #4e6280; background: #fff; }
+@media (max-width: 760px) {
+  .nav-container { width: calc(100% - 24px); }
+  .nav-button:nth-of-type(1), .nav-button:nth-of-type(2) { display: none; }
+  .nav-button { padding: 8px 7px; font-size: 12px; }
+  .brand { padding-right: 4px; font-size: 16px; }
+  .hero h1 { font-size: 44px; line-height: 54px; }
+  .tagline { font-size: 22px; line-height: 28px; }
+  .note-label { font-size: 18px; }
+  .note-form { margin-top: 32px; }
+  .note-prefix { width: 120px; flex-basis: 120px; font-size: 15px; }
+  .note-form input, .note-form button { font-size: 18px; }
+  .note-form button { width: 68px; flex-basis: 68px; }
+}
