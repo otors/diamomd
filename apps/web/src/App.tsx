@@ -4,6 +4,7 @@ import type { FocusEvent, FormEvent, MouseEvent } from "react";
 const iconUrl = "/diamo-icon.svg";
 const editorIconUrl = "/editor-icon.svg";
 const themeIconUrl = "/theme-icon.svg";
+const themeLightIconUrl = "/theme-light-icon.svg";
 const githubIconUrl = "/github-icon.png";
 const explorerIconUrl = "/explorer-icon.svg";
 const searchIconUrl = "/search-icon.svg";
@@ -36,7 +37,7 @@ function HomePage({ onOpenNote }: { onOpenNote: (name: string) => void }) {
           <NavButton>Ecossistema</NavButton><NavButton>Plugin Obsidian</NavButton><NavButton href="/help">Ajuda</NavButton>
           <span className="nav-spacer" />
           <a className="github-link" href="https://github.com/otors/diamomd" target="_blank" rel="noreferrer" aria-label="DiamoMD on GitHub"><img src={githubIconUrl} alt="" /></a>
-          <button className="theme-switch" type="button" onClick={() => setLightMode((value) => !value)} aria-label="Alternar tema"><img src={themeIconUrl} alt="" /></button>
+          <button className="theme-switch" type="button" onClick={() => setLightMode((value) => !value)} aria-label="Alternar tema"><img src={lightMode ? themeIconUrl : themeLightIconUrl} alt="" /></button>
           <NavButton href="/community">Comunidade</NavButton><NavButton href="/account">Conta</NavButton>
         </nav>
       </header>
@@ -51,10 +52,13 @@ function HomePage({ onOpenNote }: { onOpenNote: (name: string) => void }) {
 
 function EditorPage({ noteName, onHome }: { noteName: string; onHome: () => void }) {
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
-  const [openTabs, setOpenTabs] = useState<string[]>([noteName]);
-  const [activeTab, setActiveTab] = useState(noteName);
-  const [tabContents, setTabContents] = useState<Record<string, string>>({ [noteName]: "# Testing write\n\nTest No Bold" });
+  const [openTabs, setOpenTabs] = useState<string[]>([]);
+  const [activeTab, setActiveTab] = useState("");
+  const [tabContents, setTabContents] = useState<Record<string, string>>({});
   const [activePanel, setActivePanel] = useState<"explorer" | "search">("explorer");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [editorLightMode, setEditorLightMode] = useState(false);
+  const [settingsCategory, setSettingsCategory] = useState<"appearance" | "editor" | "about">("appearance");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFile, setSelectedFile] = useState("");
   const [files, setFiles] = useState(["Welcome.md", "Getting started.md"]);
@@ -215,7 +219,7 @@ function EditorPage({ noteName, onHome }: { noteName: string; onHome: () => void
   const inlineFolderForm = <form className="new-file-form inline-create" onSubmit={createFolder} onBlur={cancelOnOutsideFocus}><input autoFocus value={newFolderName.trimStart()} onChange={(event) => setNewFolderName(event.target.value)} placeholder="Nome da pasta" aria-label="Nome da nova pasta" /><button type="submit">Criar</button></form>;
 
   return (
-    <main className="editor-app" onClick={closeContextMenu}>
+    <main className={editorLightMode ? "editor-app light-editor" : "editor-app"} onClick={closeContextMenu}>
       <header className="editor-header">
         <a className="editor-brand" href="/" onClick={(event) => { event.preventDefault(); onHome(); }}><img src={editorIconUrl} alt="" /><span>DiamoMD</span></a>
         <div className="path-container" aria-label={`Caminho da nota ${noteName}`}><span>/</span><span>a</span><span>/</span><em>{noteName}</em></div>
@@ -227,14 +231,14 @@ function EditorPage({ noteName, onHome }: { noteName: string; onHome: () => void
             <button className={activePanel === "explorer" ? "panel-action active" : "panel-action"} onClick={() => setActivePanel("explorer")} aria-label="Explorador"><img src={explorerIconUrl} alt="" /></button>
             <button className={activePanel === "search" ? "panel-action active" : "panel-action"} onClick={() => setActivePanel("search")} aria-label="Buscar"><img src={searchIconUrl} alt="" /></button>
             <span className="side-fill" />
-            <button className="panel-action" aria-label="Configurações"><img src={settingsIconUrl} alt="" /></button>
+            <button className={settingsOpen ? "panel-action active" : "panel-action"} onClick={() => setSettingsOpen(true)} aria-label="Configurações"><img src={settingsIconUrl} alt="" /></button>
           </div>
-          <div className="side-content" data-selected-file={selectedFile} onContextMenu={(event) => openContextMenu(event, { kind: "root", name: "" })}>
+          <div className="side-content" data-panel={activePanel} data-selected-file={selectedFile} onContextMenu={(event) => openContextMenu(event, { kind: "root", name: "" })}>
             <strong>{activePanel === "explorer" ? "Explorer" : "Search"}</strong>
             {activePanel === "explorer" ? <div className="file-tree" onContextMenu={(event) => openContextMenu(event, { kind: "root", name: "" })}>{files.map((file) => { const target = { kind: "file" as const, name: file }; return editingTarget?.kind === "file" && editingTarget.name === file && !editingTarget.folderName ? <input key={file} className="inline-rename" autoFocus value={editingValue} onChange={(event) => setEditingValue(event.target.value)} onBlur={commitRename} onKeyDown={(event) => event.key === "Enter" && commitRename()} /> : <button key={file} className={`file-item${selectedFile === file ? " selected" : ""}`} onContextMenu={(event) => openContextMenu(event, target)} onClick={() => openFile(file)}>{file}</button>; })}{!creatingFileFolder && newFileName !== "" && inlineFileForm}{folders.map((folder) => { const folderTarget = { kind: "folder" as const, name: folder.name }; return <div className="folder-tree" key={folder.name}>{editingTarget?.kind === "folder" && editingTarget.name === folder.name ? <input className="inline-rename folder-rename" autoFocus value={editingValue} onChange={(event) => setEditingValue(event.target.value)} onBlur={commitRename} onKeyDown={(event) => event.key === "Enter" && commitRename()} /> : <button className="folder-item" onContextMenu={(event) => openContextMenu(event, folderTarget)} onClick={() => setOpenFolders((current) => current.includes(folder.name) ? current.filter((name) => name !== folder.name) : [...current, folder.name])}><span>{openFolders.includes(folder.name) ? "⌄" : "›"}</span><span className="folder-icon" aria-hidden="true" />{folder.name}</button>}{openFolders.includes(folder.name) && <div className="folder-files">{folder.files.map((file) => { const target = { kind: "file" as const, name: file, folderName: folder.name }; return editingTarget?.folderName === folder.name && editingTarget.name === file ? <input key={file} className="inline-rename" autoFocus value={editingValue} onChange={(event) => setEditingValue(event.target.value)} onBlur={commitRename} onKeyDown={(event) => event.key === "Enter" && commitRename()} /> : <button key={file} className={`file-item nested${selectedFile === `${folder.name}/${file}` ? " selected" : ""}`} onContextMenu={(event) => openContextMenu(event, target)} onClick={() => openFile(file, folder.name)}>{file}</button>; })}{creatingFileFolder === folder.name && newFileName !== "" && inlineFileForm}{folder.files.length === 0 && !creatingFileFolder && <span className="empty-folder">Empty folder</span>}</div>}</div>; })}{newFolderName !== "" && inlineFolderForm}</div> : <div className="search-panel"><input className="search-input" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search files" />{searchQuery.trim() && <div className="search-results">{files.filter((file) => file.toLowerCase().includes(searchQuery.toLowerCase())).map((file) => <button key={file} className="file-item" onClick={() => openFile(file)}>{file}</button>)}{folders.flatMap((folder) => folder.files.filter((file) => file.toLowerCase().includes(searchQuery.toLowerCase())).map((file) => <button key={`${folder.name}/${file}`} className="file-item" onClick={() => openFile(file, folder.name)}>{folder.name} / {file}</button>))}</div>}</div>}
           </div>
           {contextMenu && <div className="context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} onMouseDown={(event) => event.stopPropagation()} onContextMenu={(event) => event.preventDefault()}>
-            {contextMenu.target.kind !== "root" && <button onClick={() => openFile(contextMenu.target.name, contextMenu.target.folderName, true)}>Open in tab</button>}
+            {contextMenu.target.kind === "file" && <button onClick={() => openFile(contextMenu.target.name, contextMenu.target.folderName, true)}>Open in tab</button>}
             <button onClick={() => createFileIn(contextMenu.target.kind === "folder" ? contextMenu.target.name : undefined)}>New file</button>
             <button onClick={createFolderFromMenu}>New folder</button>
             {contextMenu.target.kind !== "root" && <button onClick={() => renameTarget(contextMenu.target)}>Rename</button>}
@@ -250,6 +254,7 @@ function EditorPage({ noteName, onHome }: { noteName: string; onHome: () => void
           <article className="markdown-preview">{preview.map((line, index) => line.startsWith("# ") ? <h1 key={index}>{line.slice(2)}</h1> : line ? <p key={index}>{line}</p> : <div className="preview-space" key={index} />)}</article>
         </section>
       </div>
+      {settingsOpen && <div className="settings-modal-backdrop" onClick={() => setSettingsOpen(false)}><section className="settings-modal" onClick={(event) => event.stopPropagation()}><header><div><h2>Settings</h2><p>Customize your DiamoMD workspace.</p></div><button className="settings-close" onClick={() => setSettingsOpen(false)} aria-label="Fechar configurações">×</button></header><div className="settings-modal-body"><nav className="settings-categories"><button className={settingsCategory === "appearance" ? "active" : ""} onClick={() => setSettingsCategory("appearance")}>Appearance</button><button className={settingsCategory === "editor" ? "active" : ""} onClick={() => setSettingsCategory("editor")}>Editor</button><button className={settingsCategory === "about" ? "active" : ""} onClick={() => setSettingsCategory("about")}>About</button></nav><div className="settings-content">{settingsCategory === "appearance" && <><h3>Appearance</h3><p>Choose how DiamoMD looks while you write.</p><label>Theme</label><div className="theme-options"><button className={!editorLightMode ? "theme-option active" : "theme-option"} onClick={() => setEditorLightMode(false)}>Dark</button><button className={editorLightMode ? "theme-option active" : "theme-option"} onClick={() => setEditorLightMode(true)}>Light</button></div></>}{settingsCategory === "editor" && <><h3>Editor</h3><p>Writing preferences will be available here.</p></>}{settingsCategory === "about" && <><h3>About DiamoMD</h3><p>An inline Markdown editor for simple, shareable notes.</p></>}</div></div></section></div>}
     </main>
   );
 }
