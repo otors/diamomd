@@ -4,6 +4,7 @@
 // import EditorPage from "./app/layouts/EditorPage";
 import { RouterProvider } from "@tanstack/react-router";
 import { router } from "./app/router";
+import { ThemeProvider } from "./components/theme-provider";
 
 // function App() {
 //   function getNoteFromPath() {
@@ -79,9 +80,9 @@ import { router } from "./app/router";
 
 function App() {
   return (
-    <div>
+    <ThemeProvider>
       <RouterProvider router={router} />
-    </div>
+    </ThemeProvider>
   );
 }
 

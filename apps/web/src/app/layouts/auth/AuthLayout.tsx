@@ -2,8 +2,7 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
-
-const githubIconUrl = "/github-icon.png";
+import { GitHub } from "@/components/icons/github";
 
 export function AuthLayout({
   title,
@@ -68,7 +67,7 @@ export function SocialLogin() {
           Google
         </button>
         <button type="button">
-          <img src={githubIconUrl} alt="" />
+          <GitHub />
           GitHub
         </button>
       </div>

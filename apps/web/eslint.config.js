@@ -26,7 +26,7 @@ export default defineConfig([
   {
     // TanStack Router handles HMR/code-splitting for route files itself,
     // and generated route boilerplate defines a local RouteComponent.
-    files: ["src/pages/**/*.{ts,tsx}", "src/components/ui/**/*.{ts,tsx}"],
+    files: ["src/pages/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],
     rules: {
       "react-refresh/only-export-components": "off",
     },

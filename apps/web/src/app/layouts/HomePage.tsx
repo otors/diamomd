@@ -1,88 +1,157 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
-import { Moon, Sun } from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
+import { DiamomdDefaultColor } from "@/components/icons/diamomd";
+import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
+import { GitHub } from "@/components/icons/github";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { Button } from "@/components/ui/button";
+import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
+import { Input } from "@/components/ui/input";
+import {
+  NavigationMenu,
+  NavigationMenuItem,
+  NavigationMenuLink,
+  NavigationMenuList,
+} from "@/components/ui/navigation-menu";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Link, useNavigate } from "@tanstack/react-router";
+import React, { useState } from "react";
 
-const iconUrl = "/diamo-icon.svg";
-const githubIconUrl = "/github-icon.png";
-
-function NavButton({ children, href = "#" }: { children: string; href?: string }) {
-  return (
-    <a className="nav-button" href={href}>
-      {children}
-    </a>
-  );
-}
+const PATH_PREFIXES: { label: string; value: "a" | "u" }[] = [
+  { label: "a/", value: "a" },
+  { label: "u/", value: "u" },
+];
 
 function HomePage() {
   const navigate = useNavigate();
-  const [lightMode, setLightMode] = useState(false);
-  const [noteName, setNoteName] = useState("");
+  const [pathPrefix, setPathPrefix] = useState<"a" | "u">(PATH_PREFIXES[0].value);
+  const [username, setUsername] = useState<string>("");
+  const [path, setPath] = useState("");
 
-  function openNote(event: FormEvent<HTMLFormElement>) {
+  function onGoToPath(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const name = noteName
-      .split("/")
-      .map((part) => encodeURIComponent(part))
-      .join("/");
-    if (name) navigate({ to: "/a/$", params: { _splat: name } });
+    if (pathPrefix === "a") {
+      navigate({ to: "/a/$", params: { _splat: path } });
+    }
+
+    if (pathPrefix === "u") {
+      navigate({ to: "/u/$username/$", params: { _splat: path, username } });
+    }
   }
 
   return (
     <>
-      <header className={lightMode ? "app light site-header" : "app site-header"}>
-        <nav className="nav-container" aria-label="Primary navigation">
-          <a className="brand" href="/" aria-label="DiamoMD home">
-            <img src={iconUrl} alt="" />
-            <span>DiamoMD</span>
-          </a>
-          <NavButton>Ecossistema</NavButton>
-          <NavButton>Plugin Obsidian</NavButton>
-          <NavButton href="/help">Ajuda</NavButton>
-          <span className="nav-spacer" />
-          <a
-            className="github-link"
-            href="https://github.com/otors/diamomd"
-            target="_blank"
-            rel="noreferrer"
-            aria-label="DiamoMD on GitHub"
+      <header className="fixed inset-x-0 top-0 z-50 flex items-center justify-center border-b border-transparent bg-background h-22.5">
+        <div className="mx-auto w-280 max-w-[90%] flex items-center">
+          <Link
+            className="header-logo me-4 flex items-center gap-x-2 transition-colors -mt-0.75 text-current"
+            to="/"
+            aria-label="DiamoMD, Home"
           >
-            <img src={githubIconUrl} alt="" />
-          </a>
-          <button
-            className="theme-switch"
-            type="button"
-            onClick={() => setLightMode(!lightMode)}
-            aria-label="Alternar tema"
-          >
-            {lightMode ? <Moon /> : <Sun />}
-          </button>
-          <NavButton href="/community">Comunidade</NavButton>
-          <button className="auth-nav-button" type="button" onClick={() => navigate({ to: "/login" })}>
-            Account
-          </button>
-        </nav>
+            <DiamomdLockup height={22} variant="no-dot" iconColor={DiamomdDefaultColor} />
+          </Link>
+          <NavigationMenu aria-label="Main" className="flex max-w-full">
+            <NavigationMenuList className="text-sm hidden md:flex items-center text-muted-foreground">
+              <NavigationMenuItem>
+                <NavigationMenuLink render={<a href="/ecosystem" />}>Ecossistema</NavigationMenuLink>
+              </NavigationMenuItem>
+              <NavigationMenuItem>
+                <NavigationMenuLink render={<a href="/plugin" />}>Obsidian Plugin</NavigationMenuLink>
+              </NavigationMenuItem>
+              <NavigationMenuItem>
+                <NavigationMenuLink render={<a href="/help" />}>Ajuda</NavigationMenuLink>
+              </NavigationMenuItem>
+              <NavigationMenuItem className="grow" />
+              <NavigationMenuItem>
+                <Button
+                  nativeButton={false}
+                  variant="link"
+                  size="icon-sm"
+                  className="mr-2 p-0!"
+                  render={
+                    <a
+                      href="https://github.com/otors/diamomd"
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="DiamoMD on GitHub"
+                    />
+                  }
+                >
+                  <GitHub className="size-6!" />
+                </Button>
+              </NavigationMenuItem>
+
+              <NavigationMenuItem>
+                <ThemeToggle />
+              </NavigationMenuItem>
+              <Separator orientation="vertical" className="mx-2" />
+              <NavigationMenuItem>
+                <NavigationMenuLink render={<a href="/community" />}>Comunidade</NavigationMenuLink>
+              </NavigationMenuItem>
+              <NavigationMenuItem>
+                <NavigationMenuLink render={<Link to="/login" />}>Conta</NavigationMenuLink>
+              </NavigationMenuItem>
+            </NavigationMenuList>
+          </NavigationMenu>
+        </div>
       </header>
-      <main className={lightMode ? "app light" : "app"}>
-        <section className="hero" aria-labelledby="page-title">
-          <h1 id="page-title">DiamoMD</h1>
-          <p className="tagline">Inline markdown editor, online</p>
-          <form className="note-form" onSubmit={openNote}>
-            <span className="note-prefix">diamo.md/a/</span>
-            <input
-              aria-label="Nome da nota"
-              value={noteName}
-              onChange={(event) => setNoteName(event.target.value)}
-              placeholder="your-secret-gem"
-              spellCheck="false"
-            />
-            <button type="submit">Go</button>
+      <main className="flex min-h-dvh items-center justify-center py-22.5 bg-background">
+        <div className="mx-auto w-280 max-w-[90%] flex-col items-center text-center px-40">
+          <h1 className="text-center text-5xl text-accent-foreground font-bold mb-4">DiamoMD</h1>
+          <p className="text-center text-2xl text-muted-foreground font-normal mb-8">Inline markdown editor, online</p>
+          <form onSubmit={onGoToPath} className="zoom-120">
+            <ButtonGroup className="mx-auto mb-4">
+              <ButtonGroupText>
+                {window.location.hostname}
+                {import.meta.env.BASE_URL}
+              </ButtonGroupText>
+              <Select
+                items={PATH_PREFIXES}
+                defaultValue="a"
+                onValueChange={(value) => setPathPrefix(value as "a" | "u")}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="w-fit min-w-0">
+                  <SelectGroup>
+                    {PATH_PREFIXES.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              {pathPrefix === "u" && (
+                <Input
+                  name="username"
+                  aria-label="Username"
+                  placeholder="username"
+                  value={username}
+                  required
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="field-sizing-content w-auto flex-none! min-w-22 max-w-52"
+                />
+              )}
+              <Input
+                name="path"
+                aria-label="Path"
+                placeholder="your-secret-gem"
+                value={path}
+                spellCheck={false}
+                onChange={(e) => setPath(e.target.value)}
+              />
+              <Button type="submit" variant="outline">
+                Go
+              </Button>
+            </ButtonGroup>
           </form>
-          <p className="note-label">Create a public note</p>
-        </section>
+          <p className="text-muted-foreground font-light">Create a public note</p>
+        </div>
       </main>
     </>
   );
 }
+
 export default HomePage;

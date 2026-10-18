@@ -3,9 +3,7 @@ import type { FocusEvent, FormEvent, MouseEvent } from "react";
 import type { ContextTarget, Dialog, Folder } from "../../types/editor";
 import { Files, Search, Settings } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-
-const editorIconUrl = "/editor-icon.svg";
-const onlineStatusUrl = "/online-status.svg";
+import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 
 function EditorPage({ notePath }: { notePath: string }) {
   const [lightMode, setLightMode] = useState(false);
@@ -236,8 +234,7 @@ function EditorPage({ notePath }: { notePath: string }) {
     <main className={lightMode ? "editor-app light-editor" : "editor-app"} onClick={closeContextMenu}>
       <header className="editor-header">
         <Link className="editor-brand" to="/">
-          <img src={editorIconUrl} alt="" />
-          <span>DiamoMD</span>
+          <DiamomdLockup height={32} />
         </Link>
         <div className="path-container" aria-label={`Caminho da nota ${notePath}`}>
           {["a", ...notePath.split("/").filter(Boolean)].map((part, i) => (
@@ -246,11 +243,6 @@ function EditorPage({ notePath }: { notePath: string }) {
               <span>{part}</span>
             </Fragment>
           ))}
-        </div>
-        <div className="online-status">
-          <img src={onlineStatusUrl} alt="" />
-          <img className="status-diamond" src="/editor-diamond.png" alt="" />
-          <span>Gem online</span>
         </div>
       </header>
       <div className="editor-main">
