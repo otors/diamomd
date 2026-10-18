@@ -1,24 +1,14 @@
 import { useMemo, useState } from "react";
 import type { FocusEvent, FormEvent, MouseEvent } from "react";
 import type { ContextTarget, Dialog, Folder } from "../../types/editor";
+import { Files, Search, Settings } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 
 const editorIconUrl = "/editor-icon.svg";
-const explorerIconUrl = "/explorer-icon.svg";
-const searchIconUrl = "/search-icon.svg";
-const settingsIconUrl = "/settings-icon.svg";
 const onlineStatusUrl = "/online-status.svg";
 
-function EditorPage({
-  noteName,
-  onHome,
-  lightMode,
-  onThemeChange,
-}: {
-  noteName: string;
-  onHome: () => void;
-  lightMode: boolean;
-  onThemeChange: (value: boolean) => void;
-}) {
+function EditorPage({ noteName }: { noteName: string }) {
+  const [lightMode, setLightMode] = useState(false);
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("");
@@ -245,17 +235,10 @@ function EditorPage({
   return (
     <main className={lightMode ? "editor-app light-editor" : "editor-app"} onClick={closeContextMenu}>
       <header className="editor-header">
-        <a
-          className="editor-brand"
-          href="/"
-          onClick={(event) => {
-            event.preventDefault();
-            onHome();
-          }}
-        >
+        <Link className="editor-brand" to="/">
           <img src={editorIconUrl} alt="" />
           <span>DiamoMD</span>
-        </a>
+        </Link>
         <div className="path-container" aria-label={`Caminho da nota ${noteName}`}>
           <span>/</span>
           <span>a</span>
@@ -276,14 +259,14 @@ function EditorPage({
               onClick={() => setActivePanel("explorer")}
               aria-label="Explorador"
             >
-              <img src={explorerIconUrl} alt="" />
+              <Files />
             </button>
             <button
               className={activePanel === "search" ? "panel-action active" : "panel-action"}
               onClick={() => setActivePanel("search")}
               aria-label="Buscar"
             >
-              <img src={searchIconUrl} alt="" />
+              <Search />
             </button>
             <span className="side-fill" />
             <button
@@ -291,7 +274,7 @@ function EditorPage({
               onClick={() => setSettingsOpen(true)}
               aria-label="Configurações"
             >
-              <img src={settingsIconUrl} alt="" />
+              <Settings />
             </button>
           </div>
           <div
@@ -596,13 +579,13 @@ function EditorPage({
                     <div className="theme-options">
                       <button
                         className={!lightMode ? "theme-option active" : "theme-option"}
-                        onClick={() => onThemeChange(false)}
+                        onClick={() => setLightMode(false)}
                       >
                         Dark
                       </button>
                       <button
                         className={lightMode ? "theme-option active" : "theme-option"}
-                        onClick={() => onThemeChange(true)}
+                        onClick={() => setLightMode(true)}
                       >
                         Light
                       </button>

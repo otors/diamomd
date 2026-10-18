@@ -1,3 +1,4 @@
+import EditorPage from "@/app/layouts/EditorPage";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(app)/a/$")({
@@ -6,5 +7,5 @@ export const Route = createFileRoute("/(app)/a/$")({
 
 function RouteComponent() {
   const { _splat } = Route.useParams();
-  return <div>Hello "/(app)/a/{_splat}"!</div>;
+  return <EditorPage noteName={_splat!} />;
 }
