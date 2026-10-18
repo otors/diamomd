@@ -22,7 +22,10 @@ function HomePage() {
   function openNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const name = encodeURIComponent(noteName);
+    const name = noteName
+      .split("/")
+      .map((part) => encodeURIComponent(part))
+      .join("/");
     if (name) navigate({ to: "/a/$", params: { _splat: name } });
   }
 

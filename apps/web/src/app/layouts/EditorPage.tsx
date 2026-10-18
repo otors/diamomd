@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import type { FocusEvent, FormEvent, MouseEvent } from "react";
 import type { ContextTarget, Dialog, Folder } from "../../types/editor";
 import { Files, Search, Settings } from "lucide-react";
@@ -7,7 +7,7 @@ import { Link } from "@tanstack/react-router";
 const editorIconUrl = "/editor-icon.svg";
 const onlineStatusUrl = "/online-status.svg";
 
-function EditorPage({ noteName }: { noteName: string }) {
+function EditorPage({ notePath }: { notePath: string }) {
   const [lightMode, setLightMode] = useState(false);
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
   const [openTabs, setOpenTabs] = useState<string[]>([]);
@@ -239,11 +239,13 @@ function EditorPage({ noteName }: { noteName: string }) {
           <img src={editorIconUrl} alt="" />
           <span>DiamoMD</span>
         </Link>
-        <div className="path-container" aria-label={`Caminho da nota ${noteName}`}>
-          <span>/</span>
-          <span>a</span>
-          <span>/</span>
-          <em>{noteName}</em>
+        <div className="path-container" aria-label={`Caminho da nota ${notePath}`}>
+          {["a", ...notePath.split("/").filter(Boolean)].map((part, i) => (
+            <Fragment key={i}>
+              <span>/</span>
+              <span>{part}</span>
+            </Fragment>
+          ))}
         </div>
         <div className="online-status">
           <img src={onlineStatusUrl} alt="" />
