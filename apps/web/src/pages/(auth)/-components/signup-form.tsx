@@ -14,14 +14,14 @@ function Required() {
 export function SignUpForm({ className, ...props }: React.ComponentProps<"form">) {
   return (
     <form className={cn("flex flex-col gap-6", className)} {...props}>
-      <FieldGroup>
+      <FieldGroup className="gap-4">
         <Field className="group">
           <FieldLabel htmlFor="username">
             Username
             <Required />
           </FieldLabel>
-          <Input id="username" placeholder="Username" required />
-          <FieldDescription className="hidden group-focus-within:block">
+          <Input id="username" name="username" aria-labelledby="username-hint" required />
+          <FieldDescription id="username-hint" className="hidden group-focus-within:block">
             Username may only contain alphanumeric characters or single hyphens, and cannot begin or end with a hyphen.
           </FieldDescription>
         </Field>
@@ -37,8 +37,16 @@ export function SignUpForm({ className, ...props }: React.ComponentProps<"form">
             Password
             <Required />
           </FieldLabel>
-          <Input id="password" type="password" placeholder="Password" required />
-          <FieldDescription className="hidden group-focus-within:block">
+          <Input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Password"
+            aria-labelledby="password-hint"
+            required
+          />
+          <FieldDescription id="password-hint" className="hidden group-focus-within:block">
             Password should be at least 15 characters OR at least 8 characters including a number and a lowercase
             letter.
           </FieldDescription>
