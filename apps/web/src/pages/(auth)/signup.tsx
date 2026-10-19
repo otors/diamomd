@@ -1,7 +1,7 @@
-import { Diamomd } from "@/components/icons/diamomd";
 import { SignUpForm } from "@/pages/(auth)/-components/signup-form";
 import { SocialLogin } from "@/pages/(auth)/-components/social-login";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { AuthHeader } from "./-components/auth-header";
 
 export const Route = createFileRoute("/(auth)/signup")({
   component: SignUpPage,
@@ -10,16 +10,9 @@ export const Route = createFileRoute("/(auth)/signup")({
 
 function SignUpPage() {
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col items-center gap-1 text-center">
-        <Link to="/" className="mb-3">
-          <Diamomd size={90} />
-        </Link>
-        <h1 className="text-2xl font-bold">Sign up to DiamoMD</h1>
-      </header>
-
+    <div className="flex flex-col gap-6 mb-22.5">
+      <AuthHeader title="Sign up to DiamoMD" />
       <SignUpForm />
-
       <SocialLogin mode="sign-up" />
 
       <p className="text-center text-sm leading-normal font-normal text-muted-foreground">
@@ -30,6 +23,4 @@ function SignUpPage() {
       </p>
     </div>
   );
-
-  return <SignUpForm />;
 }

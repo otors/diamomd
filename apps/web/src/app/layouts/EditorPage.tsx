@@ -5,6 +5,8 @@ import { Files, Search, Settings } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 
+import "@/index.css";
+
 function EditorPage({ notePath }: { notePath: string }) {
   const [lightMode, setLightMode] = useState(false);
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");

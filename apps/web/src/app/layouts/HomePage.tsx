@@ -1,20 +1,10 @@
-import { DiamomdDefaultColor } from "@/components/icons/diamomd";
-import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
-import { GitHub } from "@/components/icons/github";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { MainHeader } from "@/components/main-header";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import {
-  NavigationMenu,
-  NavigationMenuItem,
-  NavigationMenuLink,
-  NavigationMenuList,
-} from "@/components/ui/navigation-menu";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import React, { useState } from "react";
 
 const PATH_PREFIXES: { label: string; value: "a" | "u" }[] = [
@@ -42,60 +32,7 @@ function HomePage() {
 
   return (
     <>
-      <header className="fixed inset-x-0 top-0 z-50 flex items-center justify-center border-b border-transparent bg-background h-22.5">
-        <div className="mx-auto w-280 max-w-[90%] flex items-center">
-          <Link
-            className="header-logo me-4 flex items-center gap-x-2 transition-colors -mt-0.75 text-current"
-            to="/"
-            aria-label="DiamoMD, Home"
-          >
-            <DiamomdLockup height={22} variant="no-dot" iconColor={DiamomdDefaultColor} />
-          </Link>
-          <NavigationMenu aria-label="Main" className="flex max-w-full">
-            <NavigationMenuList className="text-sm hidden md:flex items-center text-muted-foreground">
-              <NavigationMenuItem>
-                <NavigationMenuLink render={<a href="/ecosystem" />}>Ecosystem</NavigationMenuLink>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
-                <NavigationMenuLink render={<a href="/plugin" />}>Obsidian Plugin</NavigationMenuLink>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
-                <NavigationMenuLink render={<a href="/help" />}>Help</NavigationMenuLink>
-              </NavigationMenuItem>
-              <NavigationMenuItem className="grow" />
-              <NavigationMenuItem>
-                <Button
-                  nativeButton={false}
-                  variant="link"
-                  size="icon-sm"
-                  className="mr-2 p-0!"
-                  render={
-                    <a
-                      href="https://github.com/otors/diamomd"
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label="DiamoMD on GitHub"
-                    />
-                  }
-                >
-                  <GitHub className="size-6!" />
-                </Button>
-              </NavigationMenuItem>
-
-              <NavigationMenuItem>
-                <ThemeToggle />
-              </NavigationMenuItem>
-              <Separator orientation="vertical" className="mx-2" />
-              <NavigationMenuItem>
-                <NavigationMenuLink render={<a href="/community" />}>Community</NavigationMenuLink>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
-                <NavigationMenuLink render={<Link to="/signin" />}>Account</NavigationMenuLink>
-              </NavigationMenuItem>
-            </NavigationMenuList>
-          </NavigationMenu>
-        </div>
-      </header>
+      <MainHeader />
       <main className="flex min-h-screen items-center justify-center py-22.5 bg-background">
         <div className="mx-auto w-280 max-w-[90%] text-center">
           <h1 className="text-center text-5xl text-accent-foreground font-bold mb-4">DiamoMD</h1>
