@@ -89,7 +89,7 @@ function HomePage() {
                 <NavigationMenuLink render={<a href="/community" />}>Comunidade</NavigationMenuLink>
               </NavigationMenuItem>
               <NavigationMenuItem>
-                <NavigationMenuLink render={<Link to="/login" />}>Conta</NavigationMenuLink>
+                <NavigationMenuLink render={<Link to="/signin" />}>Conta</NavigationMenuLink>
               </NavigationMenuItem>
             </NavigationMenuList>
           </NavigationMenu>
