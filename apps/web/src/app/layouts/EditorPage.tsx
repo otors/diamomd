@@ -3,11 +3,11 @@ import type { FocusEvent, FormEvent, MouseEvent } from "react";
 import type { ContextTarget, Dialog, Folder } from "../../types/editor";
 import { Files, Search, Settings } from "lucide-react";
 import { Link } from "@tanstack/react-router";
+import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 
-const editorIconUrl = "/editor-icon.svg";
-const onlineStatusUrl = "/online-status.svg";
+import "@/index.css";
 
-function EditorPage({ notePath }: { notePath: string }) {
+function EditorPage({ username, notePath }: { username?: string; notePath: string }) {
   const [lightMode, setLightMode] = useState(false);
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
   const [openTabs, setOpenTabs] = useState<string[]>([]);
@@ -29,6 +29,8 @@ function EditorPage({ notePath }: { notePath: string }) {
   const [editingTarget, setEditingTarget] = useState<ContextTarget | null>(null);
   const [editingValue, setEditingValue] = useState("");
   const preview = useMemo(() => markdown.split("\n"), [markdown]);
+
+  const prefix = username ? ["u", username] : ["a"];
 
   function openFile(file: string, folderName?: string, addToTabs = false) {
     const tabName = folderName ? `${folderName}/${file}` : file;
@@ -236,21 +238,15 @@ function EditorPage({ notePath }: { notePath: string }) {
     <main className={lightMode ? "editor-app light-editor" : "editor-app"} onClick={closeContextMenu}>
       <header className="editor-header">
         <Link className="editor-brand" to="/">
-          <img src={editorIconUrl} alt="" />
-          <span>DiamoMD</span>
+          <DiamomdLockup height={32} />
         </Link>
         <div className="path-container" aria-label={`Caminho da nota ${notePath}`}>
-          {["a", ...notePath.split("/").filter(Boolean)].map((part, i) => (
+          {[...prefix, ...notePath.split("/").filter(Boolean)].map((part, i) => (
             <Fragment key={i}>
               <span>/</span>
               <span>{part}</span>
             </Fragment>
           ))}
-        </div>
-        <div className="online-status">
-          <img src={onlineStatusUrl} alt="" />
-          <img className="status-diamond" src="/editor-diamond.png" alt="" />
-          <span>Gem online</span>
         </div>
       </header>
       <div className="editor-main">

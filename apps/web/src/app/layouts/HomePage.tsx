@@ -1,88 +1,102 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
-import { Moon, Sun } from "lucide-react";
+import { MainHeader } from "@/components/main-header";
+import { Button } from "@/components/ui/button";
+import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
+import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useNavigate } from "@tanstack/react-router";
+import React, { useState } from "react";
 
-const iconUrl = "/diamo-icon.svg";
-const githubIconUrl = "/github-icon.png";
-
-function NavButton({ children, href = "#" }: { children: string; href?: string }) {
-  return (
-    <a className="nav-button" href={href}>
-      {children}
-    </a>
-  );
-}
+const PATH_PREFIXES: { label: string; value: "a" | "u" }[] = [
+  { label: "a/", value: "a" },
+  { label: "u/", value: "u" },
+];
 
 function HomePage() {
   const navigate = useNavigate();
-  const [lightMode, setLightMode] = useState(false);
-  const [noteName, setNoteName] = useState("");
+  const [pathPrefix, setPathPrefix] = useState<"a" | "u">(PATH_PREFIXES[0].value);
+  const [username, setUsername] = useState<string>("");
+  const [path, setPath] = useState("");
 
-  function openNote(event: FormEvent<HTMLFormElement>) {
+  function onGoToPath(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const name = noteName
-      .split("/")
-      .map((part) => encodeURIComponent(part))
-      .join("/");
-    if (name) navigate({ to: "/a/$", params: { _splat: name } });
+    if (pathPrefix === "a") {
+      navigate({ to: "/a/$", params: { _splat: path } });
+    }
+
+    if (pathPrefix === "u") {
+      navigate({ to: "/u/$username/$", params: { _splat: path, username } });
+    }
   }
 
   return (
     <>
-      <header className={lightMode ? "app light site-header" : "app site-header"}>
-        <nav className="nav-container" aria-label="Primary navigation">
-          <a className="brand" href="/" aria-label="DiamoMD home">
-            <img src={iconUrl} alt="" />
-            <span>DiamoMD</span>
-          </a>
-          <NavButton>Ecossistema</NavButton>
-          <NavButton>Plugin Obsidian</NavButton>
-          <NavButton href="/help">Ajuda</NavButton>
-          <span className="nav-spacer" />
-          <a
-            className="github-link"
-            href="https://github.com/otors/diamomd"
-            target="_blank"
-            rel="noreferrer"
-            aria-label="DiamoMD on GitHub"
-          >
-            <img src={githubIconUrl} alt="" />
-          </a>
-          <button
-            className="theme-switch"
-            type="button"
-            onClick={() => setLightMode(!lightMode)}
-            aria-label="Alternar tema"
-          >
-            {lightMode ? <Moon /> : <Sun />}
-          </button>
-          <NavButton href="/community">Comunidade</NavButton>
-          <button className="auth-nav-button" type="button" onClick={() => navigate({ to: "/login" })}>
-            Account
-          </button>
-        </nav>
-      </header>
-      <main className={lightMode ? "app light" : "app"}>
-        <section className="hero" aria-labelledby="page-title">
-          <h1 id="page-title">DiamoMD</h1>
-          <p className="tagline">Inline markdown editor, online</p>
-          <form className="note-form" onSubmit={openNote}>
-            <span className="note-prefix">diamo.md/a/</span>
-            <input
-              aria-label="Nome da nota"
-              value={noteName}
-              onChange={(event) => setNoteName(event.target.value)}
-              placeholder="your-secret-gem"
-              spellCheck="false"
-            />
-            <button type="submit">Go</button>
+      <MainHeader />
+      <main className="flex min-h-screen items-center justify-center py-22.5 bg-background">
+        <div className="mx-auto w-280 max-w-[90%] text-center">
+          <h1 className="text-center text-5xl text-accent-foreground font-bold mb-4">DiamoMD</h1>
+          <p className="text-center text-2xl text-muted-foreground font-normal mb-8">Inline markdown editor, online</p>
+          <form onSubmit={onGoToPath} className="w-full">
+            <ButtonGroup className="mx-auto mb-4 w-full max-w-160 text-lg">
+              <ButtonGroupText className="px-3.5 text-lg">
+                {window.location.hostname}
+                {import.meta.env.BASE_URL}
+              </ButtonGroupText>
+              <Select
+                items={PATH_PREFIXES}
+                defaultValue="a"
+                onValueChange={(value) => setPathPrefix(value as "a" | "u")}
+              >
+                <SelectTrigger className="px-3 text-lg data-[size=default]:h-11 [&_svg:not([class*='size-'])]:size-5">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="w-fit min-w-0">
+                  <SelectGroup>
+                    {PATH_PREFIXES.map((item) => (
+                      <SelectItem key={item.value} value={item.value} className="text-base">
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              {pathPrefix === "u" && (
+                <InputGroup className="field-sizing-content h-11 w-auto max-w-36">
+                  <InputGroupInput
+                    name="username"
+                    aria-label="Username"
+                    placeholder="username"
+                    value={username}
+                    maxLength={39}
+                    required
+                    onChange={(e) => setUsername(e.target.value)}
+                    className="field-sizing-content h-full w-auto max-w-32 flex-none! px-3 text-lg md:text-lg"
+                  />
+                  <InputGroupAddon align="inline-end" className="text-lg">
+                    /
+                  </InputGroupAddon>
+                </InputGroup>
+              )}
+              <Input
+                name="path"
+                aria-label="Path"
+                placeholder="your-secret-gem"
+                value={path}
+                spellCheck={false}
+                onChange={(e) => setPath(e.target.value)}
+                className="h-11 px-3 text-lg md:text-lg"
+              />
+              <Button type="submit" variant="outline" className="h-11 px-5 text-lg">
+                Go
+              </Button>
+            </ButtonGroup>
           </form>
-          <p className="note-label">Create a public note</p>
-        </section>
+          <p className="text-muted-foreground font-light">Create a public note</p>
+        </div>
       </main>
     </>
   );
 }
+
 export default HomePage;
