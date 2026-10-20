@@ -7,7 +7,7 @@ import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 
 import "@/index.css";
 
-function EditorPage({ notePath }: { notePath: string }) {
+function EditorPage({ username, notePath }: { username?: string; notePath: string }) {
   const [lightMode, setLightMode] = useState(false);
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
   const [openTabs, setOpenTabs] = useState<string[]>([]);
@@ -29,6 +29,8 @@ function EditorPage({ notePath }: { notePath: string }) {
   const [editingTarget, setEditingTarget] = useState<ContextTarget | null>(null);
   const [editingValue, setEditingValue] = useState("");
   const preview = useMemo(() => markdown.split("\n"), [markdown]);
+
+  const prefix = username ? ["u", username] : ["a"];
 
   function openFile(file: string, folderName?: string, addToTabs = false) {
     const tabName = folderName ? `${folderName}/${file}` : file;
@@ -239,7 +241,7 @@ function EditorPage({ notePath }: { notePath: string }) {
           <DiamomdLockup height={32} />
         </Link>
         <div className="path-container" aria-label={`Caminho da nota ${notePath}`}>
-          {["a", ...notePath.split("/").filter(Boolean)].map((part, i) => (
+          {[...prefix, ...notePath.split("/").filter(Boolean)].map((part, i) => (
             <Fragment key={i}>
               <span>/</span>
               <span>{part}</span>

@@ -29,7 +29,7 @@ export function ThemeProvider({
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem(storageKey) as Theme) || defaultTheme);
 
   useEffect(() => {
-    const root = window.document.body;
+    const root = window.document.documentElement;
 
     const apply = (resolved: "light" | "dark") => {
       root.classList.remove("light", "dark");
@@ -45,7 +45,7 @@ export function ThemeProvider({
 
     sync();
     mq.addEventListener("change", sync);
-    return () => removeEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
   }, [theme]);
 
   const value = {
