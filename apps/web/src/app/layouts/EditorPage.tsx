@@ -1,13 +1,102 @@
 import { Fragment, useMemo, useState } from "react";
-import type { FocusEvent, FormEvent, MouseEvent } from "react";
+import type { FocusEvent, FormEvent, MouseEvent, ReactNode } from "react";
 import type { ContextTarget, Dialog, Folder } from "../../types/editor";
-import { Files, Search, Settings } from "lucide-react";
+import { ChevronRight, FileText, Files, Folder as FolderIcon, FolderOpen, Search, Settings } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 import "@/index.css";
+
+function RailButton({
+  label,
+  active,
+  onClick,
+  children,
+}: {
+  label: string;
+  active?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={cn(active && "bg-muted dark:bg-muted")}
+            onClick={onClick}
+            aria-label={label}
+            aria-pressed={active}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function FileRow({
+  name,
+  selected,
+  onClick,
+  onContextMenu,
+}: {
+  name: string;
+  selected: boolean;
+  onClick: () => void;
+  onContextMenu: (event: MouseEvent) => void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={cn(
+        "h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground",
+        selected && "bg-muted text-foreground dark:bg-muted",
+      )}
+      aria-current={selected || undefined}
+      onClick={onClick}
+      onContextMenu={onContextMenu}
+    >
+      <FileText />
+      <span className="truncate">{name}</span>
+    </Button>
+  );
+}
+
+function RenameInput({
+  value,
+  onChange,
+  onCommit,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onCommit: () => void;
+}) {
+  return (
+    <Input
+      autoFocus
+      className="h-7 px-2 text-sm"
+      aria-label="Novo nome"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onBlur={onCommit}
+      onKeyDown={(event) => event.key === "Enter" && onCommit()}
+    />
+  );
+}
 
 function EditorPage({ username, notePath }: { username?: string; notePath: string }) {
   const { theme, setTheme, resolvedTheme } = useTheme();
@@ -214,29 +303,47 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
   }
 
   const inlineFileForm = (
-    <form className="new-file-form inline-create" onSubmit={createFile} onBlur={cancelOnOutsideFocus}>
-      <input
+    <form className="my-1 flex gap-1.5" onSubmit={createFile} onBlur={cancelOnOutsideFocus}>
+      <Input
         autoFocus
+        className="h-7 px-2 text-sm"
         value={newFileName.trimStart()}
         onChange={(event) => setNewFileName(event.target.value)}
         placeholder="Nome do arquivo"
         aria-label="Nome do novo arquivo"
       />
-      <button type="submit">Criar</button>
+      <Button type="submit" size="xs" variant="secondary" className="h-7">
+        Criar
+      </Button>
     </form>
   );
   const inlineFolderForm = (
-    <form className="new-file-form inline-create" onSubmit={createFolder} onBlur={cancelOnOutsideFocus}>
-      <input
+    <form className="my-1 flex gap-1.5" onSubmit={createFolder} onBlur={cancelOnOutsideFocus}>
+      <Input
         autoFocus
+        className="h-7 px-2 text-sm"
         value={newFolderName.trimStart()}
         onChange={(event) => setNewFolderName(event.target.value)}
         placeholder="Nome da pasta"
         aria-label="Nome da nova pasta"
       />
-      <button type="submit">Criar</button>
+      <Button type="submit" size="xs" variant="secondary" className="h-7">
+        Criar
+      </Button>
     </form>
   );
+
+  const query = searchQuery.trim().toLowerCase();
+  const searchResults = query
+    ? [
+        ...files.filter((file) => file.toLowerCase().includes(query)).map((file) => ({ file, folderName: undefined })),
+        ...folders.flatMap((folder) =>
+          folder.files
+            .filter((file) => file.toLowerCase().includes(query))
+            .map((file) => ({ file, folderName: folder.name as string | undefined })),
+        ),
+      ]
+    : [];
 
   return (
     <main
@@ -260,163 +367,153 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
       </header>
       <div className="flex h-[calc(100vh-72px)] min-h-125 items-center p-1">
         <aside className="relative flex h-full max-h-[982px] w-[355px] rounded-2xl border border-border p-1 max-[900px]:w-[230px]">
-          <div className="flex w-11 flex-col gap-3 rounded-l-xl border-r border-border bg-background p-1.5">
-            <button
-              className={activePanel === "explorer" ? "panel-action active" : "panel-action"}
-              onClick={() => setActivePanel("explorer")}
-              aria-label="Explorador"
-            >
-              <Files />
-            </button>
-            <button
-              className={activePanel === "search" ? "panel-action active" : "panel-action"}
-              onClick={() => setActivePanel("search")}
-              aria-label="Buscar"
-            >
-              <Search />
-            </button>
-            <span className="flex-1" />
-            <button
-              className={settingsOpen ? "panel-action active" : "panel-action"}
-              onClick={() => setSettingsOpen(true)}
-              aria-label="Configurações"
-            >
-              <Settings />
-            </button>
-          </div>
+          <TooltipProvider>
+            <div className="flex w-11 flex-col gap-3 rounded-l-xl border-r border-border bg-background p-1.5">
+              <RailButton label="Explorador" active={activePanel === "explorer"} onClick={() => setActivePanel("explorer")}>
+                <Files />
+              </RailButton>
+              <RailButton label="Buscar" active={activePanel === "search"} onClick={() => setActivePanel("search")}>
+                <Search />
+              </RailButton>
+              <span className="flex-1" />
+              <RailButton label="Configurações" active={settingsOpen} onClick={() => setSettingsOpen(true)}>
+                <Settings />
+              </RailButton>
+            </div>
+          </TooltipProvider>
           <div
-            className="side-content"
-            data-panel={activePanel}
-            data-selected-file={selectedFile}
+            className="flex w-[300px] min-w-0 flex-col rounded-r-xl bg-background max-[900px]:w-[175px]"
             onContextMenu={(event) => openContextMenu(event, { kind: "root", name: "" })}
           >
-            <strong>{activePanel === "explorer" ? "Explorer" : "Search"}</strong>
-            {activePanel === "explorer" ? (
-              <div className="file-tree" onContextMenu={(event) => openContextMenu(event, { kind: "root", name: "" })}>
-                {files.map((file) => {
-                  const target = { kind: "file" as const, name: file };
-                  return editingTarget?.kind === "file" && editingTarget.name === file && !editingTarget.folderName ? (
-                    <input
-                      key={file}
-                      className="inline-rename"
-                      autoFocus
-                      value={editingValue}
-                      onChange={(event) => setEditingValue(event.target.value)}
-                      onBlur={commitRename}
-                      onKeyDown={(event) => event.key === "Enter" && commitRename()}
-                    />
-                  ) : (
-                    <button
-                      key={file}
-                      className={`file-item${selectedFile === file ? " selected" : ""}`}
-                      onContextMenu={(event) => openContextMenu(event, target)}
-                      onClick={() => openFile(file)}
-                    >
-                      {file}
-                    </button>
-                  );
-                })}
-                {!creatingFileFolder && newFileName !== "" && inlineFileForm}
-                {folders.map((folder) => {
-                  const folderTarget = { kind: "folder" as const, name: folder.name };
-                  return (
-                    <div className="folder-tree" key={folder.name}>
-                      {editingTarget?.kind === "folder" && editingTarget.name === folder.name ? (
-                        <input
-                          className="inline-rename folder-rename"
-                          autoFocus
+            <h2 className="border-b border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground">
+              {activePanel === "explorer" ? "Explorer" : "Search"}
+            </h2>
+            <ScrollArea className="min-h-0 flex-1">
+              <div className="min-h-full p-3">
+                {activePanel === "explorer" ? (
+                  <div className="flex flex-col gap-px">
+                    {files.map((file) =>
+                      editingTarget?.kind === "file" && editingTarget.name === file && !editingTarget.folderName ? (
+                        <RenameInput
+                          key={file}
                           value={editingValue}
-                          onChange={(event) => setEditingValue(event.target.value)}
-                          onBlur={commitRename}
-                          onKeyDown={(event) => event.key === "Enter" && commitRename()}
+                          onChange={setEditingValue}
+                          onCommit={commitRename}
                         />
                       ) : (
-                        <button
-                          className="folder-item"
-                          onContextMenu={(event) => openContextMenu(event, folderTarget)}
-                          onClick={() =>
+                        <FileRow
+                          key={file}
+                          name={file}
+                          selected={selectedFile === file}
+                          onClick={() => openFile(file)}
+                          onContextMenu={(event) => openContextMenu(event, { kind: "file", name: file })}
+                        />
+                      ),
+                    )}
+                    {!creatingFileFolder && newFileName !== "" && inlineFileForm}
+                    {folders.map((folder) => {
+                      const isOpen = openFolders.includes(folder.name);
+                      return (
+                        <Collapsible
+                          key={folder.name}
+                          open={isOpen}
+                          onOpenChange={(open) =>
                             setOpenFolders((current) =>
-                              current.includes(folder.name)
-                                ? current.filter((name) => name !== folder.name)
-                                : [...current, folder.name],
+                              open
+                                ? current.includes(folder.name)
+                                  ? current
+                                  : [...current, folder.name]
+                                : current.filter((name) => name !== folder.name),
                             )
                           }
                         >
-                          <span>{openFolders.includes(folder.name) ? "⌄" : "›"}</span>
-                          <span className="folder-icon" aria-hidden="true" />
-                          {folder.name}
-                        </button>
-                      )}
-                      {openFolders.includes(folder.name) && (
-                        <div className="folder-files">
-                          {folder.files.map((file) => {
-                            const target = { kind: "file" as const, name: file, folderName: folder.name };
-                            return editingTarget?.folderName === folder.name && editingTarget.name === file ? (
-                              <input
-                                key={file}
-                                className="inline-rename"
-                                autoFocus
-                                value={editingValue}
-                                onChange={(event) => setEditingValue(event.target.value)}
-                                onBlur={commitRename}
-                                onKeyDown={(event) => event.key === "Enter" && commitRename()}
-                              />
-                            ) : (
-                              <button
-                                key={file}
-                                className={`file-item nested${selectedFile === `${folder.name}/${file}` ? " selected" : ""}`}
-                                onContextMenu={(event) => openContextMenu(event, target)}
-                                onClick={() => openFile(file, folder.name)}
-                              >
-                                {file}
-                              </button>
-                            );
-                          })}
-                          {creatingFileFolder === folder.name && newFileName !== "" && inlineFileForm}
-                          {folder.files.length === 0 && !creatingFileFolder && (
-                            <span className="empty-folder">Empty folder</span>
+                          {editingTarget?.kind === "folder" && editingTarget.name === folder.name ? (
+                            <RenameInput value={editingValue} onChange={setEditingValue} onCommit={commitRename} />
+                          ) : (
+                            <CollapsibleTrigger
+                              render={
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="group/folder h-7 w-full justify-start gap-1.5 px-2 font-normal"
+                                  onContextMenu={(event) =>
+                                    openContextMenu(event, { kind: "folder", name: folder.name })
+                                  }
+                                />
+                              }
+                            >
+                              <ChevronRight className="text-muted-foreground transition-transform group-data-panel-open/folder:rotate-90" />
+                              {isOpen ? <FolderOpen className="text-primary" /> : <FolderIcon className="text-primary" />}
+                              <span className="truncate">{folder.name}</span>
+                            </CollapsibleTrigger>
                           )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-                {newFolderName !== "" && inlineFolderForm}
-              </div>
-            ) : (
-              <div className="search-panel">
-                <input
-                  className="search-input"
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Search files"
-                />
-                {searchQuery.trim() && (
-                  <div className="search-results">
-                    {files
-                      .filter((file) => file.toLowerCase().includes(searchQuery.toLowerCase()))
-                      .map((file) => (
-                        <button key={file} className="file-item" onClick={() => openFile(file)}>
-                          {file}
-                        </button>
-                      ))}
-                    {folders.flatMap((folder) =>
-                      folder.files
-                        .filter((file) => file.toLowerCase().includes(searchQuery.toLowerCase()))
-                        .map((file) => (
-                          <button
-                            key={`${folder.name}/${file}`}
-                            className="file-item"
-                            onClick={() => openFile(file, folder.name)}
+                          <CollapsibleContent className="ml-3.5 flex flex-col gap-px border-l border-border pl-2">
+                            {folder.files.map((file) =>
+                              editingTarget?.folderName === folder.name && editingTarget.name === file ? (
+                                <RenameInput
+                                  key={file}
+                                  value={editingValue}
+                                  onChange={setEditingValue}
+                                  onCommit={commitRename}
+                                />
+                              ) : (
+                                <FileRow
+                                  key={file}
+                                  name={file}
+                                  selected={selectedFile === `${folder.name}/${file}`}
+                                  onClick={() => openFile(file, folder.name)}
+                                  onContextMenu={(event) =>
+                                    openContextMenu(event, { kind: "file", name: file, folderName: folder.name })
+                                  }
+                                />
+                              ),
+                            )}
+                            {creatingFileFolder === folder.name && newFileName !== "" && inlineFileForm}
+                            {folder.files.length === 0 && !creatingFileFolder && (
+                              <span className="px-2 py-1 text-sm text-muted-foreground italic">Empty folder</span>
+                            )}
+                          </CollapsibleContent>
+                        </Collapsible>
+                      );
+                    })}
+                    {newFolderName !== "" && inlineFolderForm}
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    <InputGroup className="h-8">
+                      <InputGroupAddon>
+                        <Search />
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        value={searchQuery}
+                        onChange={(event) => setSearchQuery(event.target.value)}
+                        placeholder="Search files"
+                        aria-label="Buscar arquivos"
+                      />
+                    </InputGroup>
+                    {query && (
+                      <div className="flex flex-col gap-px">
+                        {searchResults.map(({ file, folderName }) => (
+                          <Button
+                            key={`${folderName ?? ""}/${file}`}
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground"
+                            onClick={() => openFile(file, folderName)}
                           >
-                            {folder.name} / {file}
-                          </button>
-                        )),
+                            <FileText />
+                            <span className="truncate">{folderName ? `${folderName} / ${file}` : file}</span>
+                          </Button>
+                        ))}
+                        {searchResults.length === 0 && (
+                          <span className="px-2 py-1 text-sm text-muted-foreground italic">No files found</span>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
               </div>
-            )}
+            </ScrollArea>
           </div>
           {contextMenu && (
             <div
