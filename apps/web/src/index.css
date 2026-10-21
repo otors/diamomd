@@ -1,12 +1,5 @@
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700&display=swap");
 
-:root {
-  font-family: "Inter", sans-serif;
-  color: #e7edf8;
-  background: #0a111f;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-}
 * {
   box-sizing: border-box;
 }
@@ -19,7 +12,6 @@ body,
 }
 body {
   min-height: 100vh;
-  background: #0a111f;
 }
 
 * {
@@ -604,119 +596,6 @@ input {
   }
 }
 
-.editor-app {
-  min-height: 100vh;
-  overflow: hidden;
-  background: #0a111f;
-  color: #e7edf8;
-}
-.editor-header {
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 72px;
-  border-bottom: 1px solid #24304a;
-  background: #0a111f;
-}
-.editor-brand {
-  position: absolute;
-  left: 24px;
-  top: 16px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  color: #2381ff;
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 1;
-  text-decoration: none;
-}
-.editor-brand img {
-  width: 26px;
-  height: 26px;
-}
-.editor-brand span {
-  background: linear-gradient(100deg, #0073ff 0%, #8abdfc 100%);
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-.path-container {
-  position: absolute;
-  left: 235px;
-  top: 18px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: #93a3bc;
-  font-size: 25px;
-  font-weight: 300;
-  font-style: italic;
-  line-height: 34px;
-}
-.path-container em {
-  font-weight: 300;
-}
-.online-status {
-  position: absolute;
-  top: 3px;
-  right: 10px;
-  width: 208px;
-  height: 66px;
-  transform: scale(0.75);
-  transform-origin: right center;
-}
-.online-status > img:first-child {
-  width: 208px;
-  height: 66px;
-}
-.status-diamond {
-  position: absolute;
-  top: 16px;
-  left: 18px;
-  width: 33px;
-  height: 33px;
-  object-fit: cover;
-}
-.online-status span {
-  position: absolute;
-  top: 15px;
-  right: 29px;
-  color: #c5ffda;
-  font-size: 21px;
-  font-weight: 600;
-  line-height: 36px;
-  white-space: nowrap;
-}
-.editor-main {
-  display: flex;
-  align-items: center;
-  height: calc(100vh - 72px);
-  min-height: 500px;
-  padding: 4px;
-  gap: 0;
-}
-.side-panel {
-  position: relative;
-  display: flex;
-  width: 355px;
-  height: 100%;
-  max-height: 982px;
-  padding: 4px;
-  border: 1px solid #24304a;
-  border-radius: 16px;
-}
-.side-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 44px;
-  padding: 6px;
-  border-right: 1px solid #24304a;
-  border-radius: 12px 0 0 12px;
-  background: #0a111f;
-}
 .panel-action {
   width: 32px;
   height: 32px;
@@ -733,9 +612,7 @@ input {
   width: 24px;
   height: 24px;
 }
-.side-fill {
-  flex: 1;
-}
+
 .side-content {
   position: relative;
   width: 300px;
@@ -1112,25 +989,7 @@ input {
   color: #fff;
   background: #bd5361;
 }
-.editor-container {
-  display: flex;
-  position: relative;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  width: calc(100% - 355px);
-  height: 100%;
-  max-height: 982px;
-  min-width: 0;
-  padding: 4px;
-  overflow: hidden;
-}
-.editor-container {
-  scrollbar-width: none;
-}
-.editor-container::-webkit-scrollbar {
-  display: none;
-}
+
 .editor-tabs {
   display: flex;
   align-items: stretch;
@@ -1238,23 +1097,14 @@ input {
 .markdown-preview {
   display: none;
 }
-.light-editor {
-  background: #eef3fb;
-  color: #1c2b45;
-}
-.light-editor .editor-header,
-.light-editor .side-actions,
+
 .light-editor .side-content {
   background: #eef3fb;
 }
-.light-editor .editor-header,
-.light-editor .side-panel,
-.light-editor .side-actions,
 .light-editor .editor-tabs,
 .light-editor .markdown-editor {
   border-color: #c8d4e6;
 }
-.light-editor .path-container,
 .light-editor .side-content > strong,
 .light-editor .settings-panel > strong {
   color: #50627e;
@@ -1441,9 +1291,7 @@ input {
 .light-editor .settings-section p {
   color: #50627e;
 }
-.light-editor .side-panel {
-  background: #eef3fb;
-}
+
 .light-editor .side-content > strong {
   color: #263f64;
   background: #eef3fb;
@@ -1535,29 +1383,9 @@ input {
   color: #1c2b45;
   background: #e4ecf7;
 }
-.light-editor .online-status span {
-  color: #17633a;
-}
 
 @media (max-width: 900px) {
-  .editor-brand {
-    left: 16px;
-    font-size: 26px;
-  }
-  .path-container {
-    left: 180px;
-    font-size: 22px;
-  }
-  .online-status {
-    display: none;
-  }
-  .side-panel {
-    width: 230px;
-  }
   .side-content {
     width: 175px;
-  }
-  .editor-container {
-    width: calc(100% - 230px);
   }
 }

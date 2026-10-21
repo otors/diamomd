@@ -4,11 +4,15 @@ import type { ContextTarget, Dialog, Folder } from "../../types/editor";
 import { Files, Search, Settings } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
+import { useTheme } from "@/components/theme-provider";
+import { cn } from "@/lib/utils";
 
 import "@/index.css";
 
 function EditorPage({ username, notePath }: { username?: string; notePath: string }) {
-  const [lightMode, setLightMode] = useState(false);
+  const { theme, setTheme, resolvedTheme } = useTheme();
+  // TODO(passo 5): remover junto com o index.css (só alimenta o CSS legado `.light-editor`)
+  const lightMode = resolvedTheme === "light";
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("");
@@ -235,12 +239,17 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
   );
 
   return (
-    <main className={lightMode ? "editor-app light-editor" : "editor-app"} onClick={closeContextMenu}>
-      <header className="editor-header">
-        <Link className="editor-brand" to="/">
+    <main
+      className={cn("min-h-screen overflow-hidden bg-background text-foreground", lightMode && "light-editor")}
+      onClick={closeContextMenu}
+    >
+      <header className="relative flex h-18 items-center gap-6 border-b border-border bg-background px-6">
+        <Link className="inline-flex h-10 shrink-0 items-center text-current" to="/" aria-label="DiamoMD, Home">
           <DiamomdLockup height={32} />
         </Link>
-        <div className="path-container" aria-label={`Caminho da nota ${notePath}`}>
+        <div
+          className="flex min-w-0 items-center gap-3 overflow-hidden text-2xl font-light whitespace-nowrap text-muted-foreground italic"
+          aria-label={`Caminho da nota ${notePath}`}>
           {[...prefix, ...notePath.split("/").filter(Boolean)].map((part, i) => (
             <Fragment key={i}>
               <span>/</span>
@@ -249,9 +258,9 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
           ))}
         </div>
       </header>
-      <div className="editor-main">
-        <aside className="side-panel">
-          <div className="side-actions">
+      <div className="flex h-[calc(100vh-72px)] min-h-125 items-center p-1">
+        <aside className="relative flex h-full max-h-[982px] w-[355px] rounded-2xl border border-border p-1 max-[900px]:w-[230px]">
+          <div className="flex w-11 flex-col gap-3 rounded-l-xl border-r border-border bg-background p-1.5">
             <button
               className={activePanel === "explorer" ? "panel-action active" : "panel-action"}
               onClick={() => setActivePanel("explorer")}
@@ -266,7 +275,7 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
             >
               <Search />
             </button>
-            <span className="side-fill" />
+            <span className="flex-1" />
             <button
               className={settingsOpen ? "panel-action active" : "panel-action"}
               onClick={() => setSettingsOpen(true)}
@@ -473,7 +482,10 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
             </div>
           )}
         </aside>
-        <section className="editor-container" aria-label="Editor markdown">
+        <section
+          className="relative flex h-full max-h-[982px] w-[calc(100%-355px)] min-w-0 flex-col items-stretch justify-center overflow-hidden p-1 [scrollbar-width:none] max-[900px]:w-[calc(100%-230px)] [&::-webkit-scrollbar]:hidden"
+          aria-label="Editor markdown"
+        >
           {openTabs.length > 0 && (
             <div className="editor-tabs">
               {openTabs.map((tab) => (
@@ -576,16 +588,22 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
                     <label>Theme</label>
                     <div className="theme-options">
                       <button
-                        className={!lightMode ? "theme-option active" : "theme-option"}
-                        onClick={() => setLightMode(false)}
+                        className={theme === "dark" ? "theme-option active" : "theme-option"}
+                        onClick={() => setTheme("dark")}
                       >
                         Dark
                       </button>
                       <button
-                        className={lightMode ? "theme-option active" : "theme-option"}
-                        onClick={() => setLightMode(true)}
+                        className={theme === "light" ? "theme-option active" : "theme-option"}
+                        onClick={() => setTheme("light")}
                       >
                         Light
+                      </button>
+                      <button
+                        className={theme === "system" ? "theme-option active" : "theme-option"}
+                        onClick={() => setTheme("system")}
+                      >
+                        System
                       </button>
                     </div>
                   </>
