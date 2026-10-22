@@ -386,17 +386,17 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
           <TooltipProvider>
             <div className="flex w-11 flex-col gap-3 rounded-l-xl border-r border-border bg-background p-1.5">
               <RailButton
-                label="Explorador"
+                label="Explorer"
                 active={activePanel === "explorer"}
                 onClick={() => setActivePanel("explorer")}
               >
                 <Files />
               </RailButton>
-              <RailButton label="Buscar" active={activePanel === "search"} onClick={() => setActivePanel("search")}>
+              <RailButton label="Search" active={activePanel === "search"} onClick={() => setActivePanel("search")}>
                 <Search />
               </RailButton>
               <span className="flex-1" />
-              <RailButton label="Configurações" active={settingsOpen} onClick={() => setSettingsOpen(true)}>
+              <RailButton label="Settings" active={settingsOpen} onClick={() => setSettingsOpen(true)}>
                 <Settings />
               </RailButton>
             </div>
@@ -548,12 +548,12 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
             className="min-h-0 flex-1 gap-0"
           >
             {openTabs.length > 0 && (
-              <TabsList className="h-9.5 w-full shrink-0 justify-start gap-0 overflow-x-auto rounded-t-xl rounded-b-none border border-b-0 border-border bg-muted/40 p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <TabsList className="h-9.5 w-full shrink-0 justify-start gap-0 overflow-x-auto rounded-t-xl rounded-b-none border border-b-0 border-border bg-background p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {openTabs.map((tab) => (
                   <div className="relative h-full shrink-0" key={tab}>
                     <TabsTrigger
                       value={tab}
-                      className="h-full w-45 justify-start rounded-none border-0 border-r border-border px-3 pr-8 text-xs font-normal text-muted-foreground data-active:bg-background data-active:text-foreground data-active:shadow-[inset_0_2px_0_var(--primary)] dark:data-active:border-border dark:data-active:bg-background"
+                      className="h-full w-45 justify-start rounded-none border-0 border-r border-border px-3 pr-8 text-xs font-normal text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-[inset_0_2px_0_var(--primary)] dark:data-active:border-border dark:data-active:bg-card"
                     >
                       <span className="truncate">{tab.split("/").pop()}</span>
                     </TabsTrigger>
