@@ -35,8 +35,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-import "@/index.css";
-
 function RailButton({
   label,
   active,
@@ -366,7 +364,7 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
     : [];
 
   return (
-    <main className="min-h-screen overflow-hidden bg-background text-foreground">
+    <main className="min-h-screen min-w-80 overflow-hidden bg-background text-foreground">
       <header className="relative flex h-18 items-center gap-6 border-b border-border bg-background px-6">
         <Link className="inline-flex h-10 shrink-0 items-center text-current" to="/" aria-label="DiamoMD, Home">
           <DiamomdLockup height={32} />
@@ -587,7 +585,7 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
                   aria-label="Conteúdo Markdown"
                   placeholder="Comece a escrever em Markdown..."
                   spellCheck="false"
-                  className="mx-auto h-full min-h-0 w-[min(760px,calc(100%-64px))] flex-1 field-sizing-fixed resize-none rounded-none border-0 border-x border-border bg-transparent px-18 pt-13 pb-40 text-lg/[1.8] tracking-[0.01em] caret-primary shadow-none selection:bg-primary/30 selection:text-foreground focus-visible:border-border focus-visible:ring-0 md:text-lg dark:bg-transparent"
+                  className="mx-auto h-full min-h-0 w-[min(760px,calc(100%-64px))] flex-1 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] field-sizing-fixed resize-none rounded-none border-0 border-x border-border bg-transparent px-18 pt-13 pb-40 text-lg/[1.8] tracking-[0.01em] caret-primary shadow-none selection:bg-primary/30 selection:text-foreground focus-visible:border-border focus-visible:ring-0 md:text-lg dark:bg-transparent"
                 />
               </TabsContent>
             )}
