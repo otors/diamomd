@@ -1,14 +1,159 @@
 import { Fragment, useMemo, useState } from "react";
-import type { FocusEvent, FormEvent, MouseEvent } from "react";
-import type { ContextTarget, Dialog, Folder } from "../../types/editor";
-import { Files, Search, Settings } from "lucide-react";
+import type { FocusEvent, FormEvent, ReactNode } from "react";
+import type { ContextTarget, Folder } from "../../types/editor";
+import { ChevronRight, FileText, Files, Folder as FolderIcon, FolderOpen, Search, Settings, X } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
+import { useTheme } from "@/components/theme-provider";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
-import "@/index.css";
+function RailButton({
+  label,
+  active,
+  onClick,
+  children,
+}: {
+  label: string;
+  active?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={cn(active && "bg-muted dark:bg-muted")}
+            onClick={onClick}
+            aria-label={label}
+            aria-pressed={active}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function FileRow({ name, selected, onClick }: { name: string; selected: boolean; onClick: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={cn(
+        "h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground",
+        selected && "bg-muted text-foreground dark:bg-muted",
+      )}
+      aria-current={selected || undefined}
+      onClick={onClick}
+    >
+      <FileText />
+      <span className="truncate">{name}</span>
+    </Button>
+  );
+}
+
+function RenameInput({
+  value,
+  onChange,
+  onCommit,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onCommit: () => void;
+}) {
+  return (
+    <Input
+      autoFocus
+      className="h-7 px-2 text-sm"
+      aria-label="Novo nome"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onBlur={onCommit}
+      onKeyDown={(event) => event.key === "Enter" && onCommit()}
+    />
+  );
+}
+
+type EntryActions = {
+  openInTab: (target: ContextTarget) => void;
+  newFile: (folderName?: string) => void;
+  newFolder: () => void;
+  rename: (target: ContextTarget) => void;
+  remove: (target: ContextTarget) => void;
+};
+
+function EntryContextMenu({
+  target,
+  actions,
+  className,
+  children,
+}: {
+  target: ContextTarget;
+  actions: EntryActions;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger className={className}>{children}</ContextMenuTrigger>
+      {/* finalFocus={false}: não devolve o foco ao item, senão o input de renomear/criar perde o foco e é cancelado */}
+      <ContextMenuContent className="w-48" finalFocus={false}>
+        {target.kind === "file" && (
+          <ContextMenuItem onClick={() => actions.openInTab(target)}>Open in tab</ContextMenuItem>
+        )}
+        <ContextMenuItem onClick={() => actions.newFile(target.kind === "folder" ? target.name : target.folderName)}>
+          New file
+        </ContextMenuItem>
+        <ContextMenuItem onClick={actions.newFolder}>New folder</ContextMenuItem>
+        {target.kind !== "root" && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem onClick={() => actions.rename(target)}>Rename</ContextMenuItem>
+            <ContextMenuItem variant="destructive" onClick={() => actions.remove(target)}>
+              Delete
+            </ContextMenuItem>
+          </>
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
 
 function EditorPage({ username, notePath }: { username?: string; notePath: string }) {
-  const [lightMode, setLightMode] = useState(false);
+  const { theme, setTheme } = useTheme();
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("");
@@ -24,8 +169,8 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
   const [newFileName, setNewFileName] = useState("");
   const [newFolderName, setNewFolderName] = useState("");
   const [creatingFileFolder, setCreatingFileFolder] = useState<string | undefined>();
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; target: ContextTarget } | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<ContextTarget | null>(null);
   const [editingTarget, setEditingTarget] = useState<ContextTarget | null>(null);
   const [editingValue, setEditingValue] = useState("");
   const preview = useMemo(() => markdown.split("\n"), [markdown]);
@@ -73,36 +218,19 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
     setMarkdown(tabContents[tabName] ?? "");
   }
 
-  function openContextMenu(event: MouseEvent, target: ContextTarget) {
-    event.preventDefault();
-    event.stopPropagation();
-    setContextMenu({
-      x: Math.min(event.clientX, window.innerWidth - 210),
-      y: Math.min(event.clientY, window.innerHeight - 180),
-      target,
-    });
-  }
-
-  function closeContextMenu() {
-    setContextMenu(null);
-  }
-
   function createFileIn(folderName?: string) {
     setCreatingFileFolder(folderName);
     if (folderName) setOpenFolders((current) => (current.includes(folderName) ? current : [...current, folderName]));
     setNewFileName(" ");
-    closeContextMenu();
   }
 
   function createFolderFromMenu() {
     setNewFolderName(" ");
-    closeContextMenu();
   }
 
   function renameTarget(target: ContextTarget) {
     setEditingTarget(target);
     setEditingValue(target.name);
-    closeContextMenu();
   }
 
   function commitRename() {
@@ -126,14 +254,14 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
     setEditingTarget(null);
   }
 
-  function deleteTarget(target: ContextTarget) {
-    if (target.kind === "root") return closeContextMenu();
-    setDialog({ kind: "delete", target, value: "" });
-    closeContextMenu();
+  function requestDelete(target: ContextTarget) {
+    if (target.kind === "root") return;
+    setPendingDelete(target);
+    setDeleteOpen(true);
   }
 
   function confirmDelete() {
-    const target = dialog?.target;
+    const target = pendingDelete;
     if (!target) return;
     if (target.kind === "folder") setFolders((current) => current.filter((folder) => folder.name !== target.name));
     else if (target.folderName)
@@ -145,32 +273,7 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
         ),
       );
     else setFiles((current) => current.filter((file) => file !== target.name));
-    setDialog(null);
-  }
-
-  function submitDialog(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!dialog) return;
-    const name = dialog.value.trim();
-    if (!name) return;
-    if (dialog.kind === "create-folder") {
-      if (folders.some((folder) => folder.name === name)) return;
-      setFolders((current) => [...current, { name, files: [] }]);
-      setOpenFolders((current) => [...current, name]);
-    } else {
-      const fileName = name.endsWith(".md") ? name : `${name}.md`;
-      if (dialog.folderName) {
-        setFolders((current) =>
-          current.map((folder) =>
-            folder.name === dialog.folderName ? { ...folder, files: [...folder.files, fileName] } : folder,
-          ),
-        );
-        setOpenFolders((current) =>
-          current.includes(dialog.folderName!) ? current : [...current, dialog.folderName!],
-        );
-      } else setFiles((current) => [...current, fileName]);
-    }
-    setDialog(null);
+    setDeleteOpen(false);
   }
 
   function createFile(event: FormEvent<HTMLFormElement>) {
@@ -209,38 +312,67 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) cancelInlineCreate();
   }
 
+  const entryActions: EntryActions = {
+    openInTab: (target) => openFile(target.name, target.folderName, true),
+    newFile: createFileIn,
+    newFolder: createFolderFromMenu,
+    rename: renameTarget,
+    remove: requestDelete,
+  };
+
   const inlineFileForm = (
-    <form className="new-file-form inline-create" onSubmit={createFile} onBlur={cancelOnOutsideFocus}>
-      <input
+    <form className="my-1 flex gap-1.5" onSubmit={createFile} onBlur={cancelOnOutsideFocus}>
+      <Input
         autoFocus
+        className="h-7 px-2 text-sm"
         value={newFileName.trimStart()}
         onChange={(event) => setNewFileName(event.target.value)}
         placeholder="Nome do arquivo"
         aria-label="Nome do novo arquivo"
       />
-      <button type="submit">Criar</button>
+      <Button type="submit" size="xs" variant="secondary" className="h-7">
+        Criar
+      </Button>
     </form>
   );
   const inlineFolderForm = (
-    <form className="new-file-form inline-create" onSubmit={createFolder} onBlur={cancelOnOutsideFocus}>
-      <input
+    <form className="my-1 flex gap-1.5" onSubmit={createFolder} onBlur={cancelOnOutsideFocus}>
+      <Input
         autoFocus
+        className="h-7 px-2 text-sm"
         value={newFolderName.trimStart()}
         onChange={(event) => setNewFolderName(event.target.value)}
         placeholder="Nome da pasta"
         aria-label="Nome da nova pasta"
       />
-      <button type="submit">Criar</button>
+      <Button type="submit" size="xs" variant="secondary" className="h-7">
+        Criar
+      </Button>
     </form>
   );
 
+  const query = searchQuery.trim().toLowerCase();
+  const searchResults = query
+    ? [
+        ...files.filter((file) => file.toLowerCase().includes(query)).map((file) => ({ file, folderName: undefined })),
+        ...folders.flatMap((folder) =>
+          folder.files
+            .filter((file) => file.toLowerCase().includes(query))
+            .map((file) => ({ file, folderName: folder.name as string | undefined })),
+        ),
+      ]
+    : [];
+
   return (
-    <main className={lightMode ? "editor-app light-editor" : "editor-app"} onClick={closeContextMenu}>
-      <header className="editor-header">
-        <Link className="editor-brand" to="/">
+    <main className="min-h-screen min-w-80 overflow-hidden bg-background text-foreground">
+      <header className="relative flex h-18 items-center gap-6 border-b border-border bg-background px-6">
+        <Link className="inline-flex h-10 shrink-0 items-center text-current" to="/" aria-label="DiamoMD, Home">
           <DiamomdLockup height={32} />
         </Link>
-        <div className="path-container" aria-label={`Caminho da nota ${notePath}`}>
+        <div
+          className="flex min-w-0 items-center gap-3 overflow-hidden text-2xl font-light whitespace-nowrap text-muted-foreground italic"
+          aria-label={`Caminho da nota ${notePath}`}
+        >
           {[...prefix, ...notePath.split("/").filter(Boolean)].map((part, i) => (
             <Fragment key={i}>
               <span>/</span>
@@ -249,364 +381,293 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
           ))}
         </div>
       </header>
-      <div className="editor-main">
-        <aside className="side-panel">
-          <div className="side-actions">
-            <button
-              className={activePanel === "explorer" ? "panel-action active" : "panel-action"}
-              onClick={() => setActivePanel("explorer")}
-              aria-label="Explorador"
-            >
-              <Files />
-            </button>
-            <button
-              className={activePanel === "search" ? "panel-action active" : "panel-action"}
-              onClick={() => setActivePanel("search")}
-              aria-label="Buscar"
-            >
-              <Search />
-            </button>
-            <span className="side-fill" />
-            <button
-              className={settingsOpen ? "panel-action active" : "panel-action"}
-              onClick={() => setSettingsOpen(true)}
-              aria-label="Configurações"
-            >
-              <Settings />
-            </button>
-          </div>
-          <div
-            className="side-content"
-            data-panel={activePanel}
-            data-selected-file={selectedFile}
-            onContextMenu={(event) => openContextMenu(event, { kind: "root", name: "" })}
+      <div className="flex h-[calc(100vh-72px)] min-h-125 items-center p-1">
+        <aside className="relative flex h-full max-h-[982px] w-[355px] rounded-2xl border border-border p-1 max-[900px]:w-[230px]">
+          <TooltipProvider>
+            <div className="flex w-11 flex-col gap-3 rounded-l-xl border-r border-border bg-background p-1.5">
+              <RailButton
+                label="Explorer"
+                active={activePanel === "explorer"}
+                onClick={() => setActivePanel("explorer")}
+              >
+                <Files />
+              </RailButton>
+              <RailButton label="Search" active={activePanel === "search"} onClick={() => setActivePanel("search")}>
+                <Search />
+              </RailButton>
+              <span className="flex-1" />
+              <RailButton label="Settings" active={settingsOpen} onClick={() => setSettingsOpen(true)}>
+                <Settings />
+              </RailButton>
+            </div>
+          </TooltipProvider>
+          <EntryContextMenu
+            target={{ kind: "root", name: "" }}
+            actions={entryActions}
+            className="flex w-[300px] min-w-0 flex-col rounded-r-xl bg-background max-[900px]:w-[175px]"
           >
-            <strong>{activePanel === "explorer" ? "Explorer" : "Search"}</strong>
-            {activePanel === "explorer" ? (
-              <div className="file-tree" onContextMenu={(event) => openContextMenu(event, { kind: "root", name: "" })}>
-                {files.map((file) => {
-                  const target = { kind: "file" as const, name: file };
-                  return editingTarget?.kind === "file" && editingTarget.name === file && !editingTarget.folderName ? (
-                    <input
-                      key={file}
-                      className="inline-rename"
-                      autoFocus
-                      value={editingValue}
-                      onChange={(event) => setEditingValue(event.target.value)}
-                      onBlur={commitRename}
-                      onKeyDown={(event) => event.key === "Enter" && commitRename()}
-                    />
-                  ) : (
-                    <button
-                      key={file}
-                      className={`file-item${selectedFile === file ? " selected" : ""}`}
-                      onContextMenu={(event) => openContextMenu(event, target)}
-                      onClick={() => openFile(file)}
-                    >
-                      {file}
-                    </button>
-                  );
-                })}
-                {!creatingFileFolder && newFileName !== "" && inlineFileForm}
-                {folders.map((folder) => {
-                  const folderTarget = { kind: "folder" as const, name: folder.name };
-                  return (
-                    <div className="folder-tree" key={folder.name}>
-                      {editingTarget?.kind === "folder" && editingTarget.name === folder.name ? (
-                        <input
-                          className="inline-rename folder-rename"
-                          autoFocus
+            <h2 className="border-b border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground">
+              {activePanel === "explorer" ? "Explorer" : "Search"}
+            </h2>
+            <ScrollArea className="min-h-0 flex-1">
+              <div className="min-h-full p-3">
+                {activePanel === "explorer" ? (
+                  <div className="flex flex-col gap-px">
+                    {files.map((file) =>
+                      editingTarget?.kind === "file" && editingTarget.name === file && !editingTarget.folderName ? (
+                        <RenameInput
+                          key={file}
                           value={editingValue}
-                          onChange={(event) => setEditingValue(event.target.value)}
-                          onBlur={commitRename}
-                          onKeyDown={(event) => event.key === "Enter" && commitRename()}
+                          onChange={setEditingValue}
+                          onCommit={commitRename}
                         />
                       ) : (
-                        <button
-                          className="folder-item"
-                          onContextMenu={(event) => openContextMenu(event, folderTarget)}
-                          onClick={() =>
+                        <EntryContextMenu key={file} target={{ kind: "file", name: file }} actions={entryActions}>
+                          <FileRow name={file} selected={selectedFile === file} onClick={() => openFile(file)} />
+                        </EntryContextMenu>
+                      ),
+                    )}
+                    {!creatingFileFolder && newFileName !== "" && inlineFileForm}
+                    {folders.map((folder) => {
+                      const isOpen = openFolders.includes(folder.name);
+                      return (
+                        <Collapsible
+                          key={folder.name}
+                          open={isOpen}
+                          onOpenChange={(open) =>
                             setOpenFolders((current) =>
-                              current.includes(folder.name)
-                                ? current.filter((name) => name !== folder.name)
-                                : [...current, folder.name],
+                              open
+                                ? current.includes(folder.name)
+                                  ? current
+                                  : [...current, folder.name]
+                                : current.filter((name) => name !== folder.name),
                             )
                           }
                         >
-                          <span>{openFolders.includes(folder.name) ? "⌄" : "›"}</span>
-                          <span className="folder-icon" aria-hidden="true" />
-                          {folder.name}
-                        </button>
-                      )}
-                      {openFolders.includes(folder.name) && (
-                        <div className="folder-files">
-                          {folder.files.map((file) => {
-                            const target = { kind: "file" as const, name: file, folderName: folder.name };
-                            return editingTarget?.folderName === folder.name && editingTarget.name === file ? (
-                              <input
-                                key={file}
-                                className="inline-rename"
-                                autoFocus
-                                value={editingValue}
-                                onChange={(event) => setEditingValue(event.target.value)}
-                                onBlur={commitRename}
-                                onKeyDown={(event) => event.key === "Enter" && commitRename()}
-                              />
-                            ) : (
-                              <button
-                                key={file}
-                                className={`file-item nested${selectedFile === `${folder.name}/${file}` ? " selected" : ""}`}
-                                onContextMenu={(event) => openContextMenu(event, target)}
-                                onClick={() => openFile(file, folder.name)}
+                          {editingTarget?.kind === "folder" && editingTarget.name === folder.name ? (
+                            <RenameInput value={editingValue} onChange={setEditingValue} onCommit={commitRename} />
+                          ) : (
+                            <EntryContextMenu target={{ kind: "folder", name: folder.name }} actions={entryActions}>
+                              <CollapsibleTrigger
+                                render={
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="group/folder h-7 w-full justify-start gap-1.5 px-2 font-normal"
+                                  />
+                                }
                               >
-                                {file}
-                              </button>
-                            );
-                          })}
-                          {creatingFileFolder === folder.name && newFileName !== "" && inlineFileForm}
-                          {folder.files.length === 0 && !creatingFileFolder && (
-                            <span className="empty-folder">Empty folder</span>
+                                <ChevronRight className="text-muted-foreground transition-transform group-data-panel-open/folder:rotate-90" />
+                                {isOpen ? (
+                                  <FolderOpen className="text-primary" />
+                                ) : (
+                                  <FolderIcon className="text-primary" />
+                                )}
+                                <span className="truncate">{folder.name}</span>
+                              </CollapsibleTrigger>
+                            </EntryContextMenu>
                           )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-                {newFolderName !== "" && inlineFolderForm}
-              </div>
-            ) : (
-              <div className="search-panel">
-                <input
-                  className="search-input"
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Search files"
-                />
-                {searchQuery.trim() && (
-                  <div className="search-results">
-                    {files
-                      .filter((file) => file.toLowerCase().includes(searchQuery.toLowerCase()))
-                      .map((file) => (
-                        <button key={file} className="file-item" onClick={() => openFile(file)}>
-                          {file}
-                        </button>
-                      ))}
-                    {folders.flatMap((folder) =>
-                      folder.files
-                        .filter((file) => file.toLowerCase().includes(searchQuery.toLowerCase()))
-                        .map((file) => (
-                          <button
-                            key={`${folder.name}/${file}`}
-                            className="file-item"
-                            onClick={() => openFile(file, folder.name)}
+                          <CollapsibleContent className="ml-3.5 flex flex-col gap-px border-l border-border pl-2">
+                            {folder.files.map((file) =>
+                              editingTarget?.folderName === folder.name && editingTarget.name === file ? (
+                                <RenameInput
+                                  key={file}
+                                  value={editingValue}
+                                  onChange={setEditingValue}
+                                  onCommit={commitRename}
+                                />
+                              ) : (
+                                <EntryContextMenu
+                                  key={file}
+                                  target={{ kind: "file", name: file, folderName: folder.name }}
+                                  actions={entryActions}
+                                >
+                                  <FileRow
+                                    name={file}
+                                    selected={selectedFile === `${folder.name}/${file}`}
+                                    onClick={() => openFile(file, folder.name)}
+                                  />
+                                </EntryContextMenu>
+                              ),
+                            )}
+                            {creatingFileFolder === folder.name && newFileName !== "" && inlineFileForm}
+                            {folder.files.length === 0 && !creatingFileFolder && (
+                              <span className="px-2 py-1 text-sm text-muted-foreground italic">Empty folder</span>
+                            )}
+                          </CollapsibleContent>
+                        </Collapsible>
+                      );
+                    })}
+                    {newFolderName !== "" && inlineFolderForm}
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-3">
+                    <InputGroup className="h-8">
+                      <InputGroupAddon>
+                        <Search />
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        value={searchQuery}
+                        onChange={(event) => setSearchQuery(event.target.value)}
+                        placeholder="Search files"
+                        aria-label="Buscar arquivos"
+                      />
+                    </InputGroup>
+                    {query && (
+                      <div className="flex flex-col gap-px">
+                        {searchResults.map(({ file, folderName }) => (
+                          <Button
+                            key={`${folderName ?? ""}/${file}`}
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground"
+                            onClick={() => openFile(file, folderName)}
                           >
-                            {folder.name} / {file}
-                          </button>
-                        )),
+                            <FileText />
+                            <span className="truncate">{folderName ? `${folderName} / ${file}` : file}</span>
+                          </Button>
+                        ))}
+                        {searchResults.length === 0 && (
+                          <span className="px-2 py-1 text-sm text-muted-foreground italic">No files found</span>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}
               </div>
-            )}
-          </div>
-          {contextMenu && (
-            <div
-              className="context-menu"
-              style={{ left: contextMenu.x, top: contextMenu.y }}
-              onMouseDown={(event) => event.stopPropagation()}
-              onContextMenu={(event) => event.preventDefault()}
-            >
-              {contextMenu.target.kind === "file" && (
-                <button onClick={() => openFile(contextMenu.target.name, contextMenu.target.folderName, true)}>
-                  Open in tab
-                </button>
-              )}
-              <button
-                onClick={() => createFileIn(contextMenu.target.kind === "folder" ? contextMenu.target.name : undefined)}
-              >
-                New file
-              </button>
-              <button onClick={createFolderFromMenu}>New folder</button>
-              {contextMenu.target.kind !== "root" && (
-                <button onClick={() => renameTarget(contextMenu.target)}>Rename</button>
-              )}
-              {contextMenu.target.kind !== "root" && (
-                <button className="danger" onClick={() => deleteTarget(contextMenu.target)}>
-                  Delete
-                </button>
-              )}
-            </div>
-          )}
-          {dialog && (
-            <div className="dialog-backdrop" onClick={() => setDialog(null)}>
-              <section className="site-dialog" onClick={(event) => event.stopPropagation()}>
-                {dialog.kind === "delete" ? (
-                  <>
-                    <h2>Excluir {dialog.target?.kind === "folder" ? "pasta" : "arquivo"}?</h2>
-                    <p>Esta ação não poderá ser desfeita.</p>
-                    <div className="dialog-actions">
-                      <button onClick={() => setDialog(null)}>Cancelar</button>
-                      <button className="danger" onClick={confirmDelete}>
-                        Excluir
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <form onSubmit={submitDialog}>
-                    <h2>{dialog.kind === "create-folder" ? "Nova pasta" : "Novo arquivo"}</h2>
-                    <p>Digite um nome para continuar.</p>
-                    <input
-                      autoFocus
-                      value={dialog.value}
-                      onChange={(event) => setDialog({ ...dialog, value: event.target.value })}
-                      placeholder={dialog.kind === "create-folder" ? "Nome da pasta" : "Nome do arquivo"}
-                    />
-                    <div className="dialog-actions">
-                      <button type="button" onClick={() => setDialog(null)}>
-                        Cancelar
-                      </button>
-                      <button type="submit">Criar</button>
-                    </div>
-                  </form>
-                )}
-              </section>
-            </div>
-          )}
+            </ScrollArea>
+          </EntryContextMenu>
         </aside>
-        <section className="editor-container" aria-label="Editor markdown">
-          {openTabs.length > 0 && (
-            <div className="editor-tabs">
-              {openTabs.map((tab) => (
-                <div
-                  className={activeTab === tab ? "editor-tab active" : "editor-tab"}
-                  key={tab}
-                  onClick={() => selectTab(tab)}
-                >
-                  <button
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      selectTab(tab);
-                    }}
-                  >
-                    {tab.split("/").pop()}
-                  </button>
-                  <button
-                    className="tab-close"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      closeTab(tab);
-                    }}
-                    aria-label={`Fechar ${tab}`}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          {activeTab && (
-            <div className="markdown-editor">
-              <textarea
-                value={markdown}
-                onChange={(event) => {
-                  setMarkdown(event.target.value);
-                  setTabContents((current) => ({ ...current, [activeTab]: event.target.value }));
-                }}
-                aria-label="Conteúdo Markdown"
-                placeholder="Comece a escrever em Markdown..."
-                spellCheck="false"
-              />
-            </div>
-          )}
-          <article className="markdown-preview">
+        <section
+          className="relative flex h-full max-h-[982px] w-[calc(100%-355px)] min-w-0 flex-col items-stretch justify-center overflow-hidden p-1 [scrollbar-width:none] max-[900px]:w-[calc(100%-230px)] [&::-webkit-scrollbar]:hidden"
+          aria-label="Editor markdown"
+        >
+          <Tabs
+            value={activeTab}
+            onValueChange={(value) => selectTab(value as string)}
+            className="min-h-0 flex-1 gap-0"
+          >
+            {openTabs.length > 0 && (
+              <TabsList className="h-9.5 w-full shrink-0 justify-start gap-0 overflow-x-auto rounded-t-xl rounded-b-none border border-b-0 border-border bg-background p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {openTabs.map((tab) => (
+                  <div className="relative h-full shrink-0" key={tab}>
+                    <TabsTrigger
+                      value={tab}
+                      className="h-full w-45 justify-start rounded-none border-0 border-r border-border px-3 pr-8 text-xs font-normal text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-[inset_0_2px_0_var(--primary)] dark:data-active:border-border dark:data-active:bg-card"
+                    >
+                      <span className="truncate">{tab.split("/").pop()}</span>
+                    </TabsTrigger>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      onClick={() => closeTab(tab)}
+                      aria-label={`Fechar ${tab}`}
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                ))}
+              </TabsList>
+            )}
+            {activeTab && (
+              <TabsContent
+                value={activeTab}
+                className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-2xl border border-border bg-card"
+              >
+                <div className="mx-auto h-px w-[min(760px,calc(100%-64px))] shrink-0 bg-border/70" />
+                <Textarea
+                  value={markdown}
+                  onChange={(event) => {
+                    setMarkdown(event.target.value);
+                    setTabContents((current) => ({ ...current, [activeTab]: event.target.value }));
+                  }}
+                  aria-label="Conteúdo Markdown"
+                  placeholder="Comece a escrever em Markdown..."
+                  spellCheck="false"
+                  className="mx-auto h-full min-h-0 w-[min(760px,calc(100%-64px))] flex-1 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] field-sizing-fixed resize-none rounded-none border-0 border-x border-border bg-transparent px-18 pt-13 pb-40 text-lg/[1.8] tracking-[0.01em] caret-primary shadow-none selection:bg-primary/30 selection:text-foreground focus-visible:border-border focus-visible:ring-0 md:text-lg dark:bg-transparent"
+                />
+              </TabsContent>
+            )}
+          </Tabs>
+          <article className="hidden">
             {preview.map((line, index) =>
               line.startsWith("# ") ? (
                 <h1 key={index}>{line.slice(2)}</h1>
               ) : line ? (
                 <p key={index}>{line}</p>
               ) : (
-                <div className="preview-space" key={index} />
+                <div className="h-4" key={index} />
               ),
             )}
           </article>
         </section>
       </div>
-      {settingsOpen && (
-        <div className="settings-modal-backdrop" onClick={() => setSettingsOpen(false)}>
-          <section className="settings-modal" onClick={(event) => event.stopPropagation()}>
-            <header>
-              <div>
-                <h2>Settings</h2>
-                <p>Customize your DiamoMD workspace.</p>
-              </div>
-              <button
-                className="settings-close"
-                onClick={() => setSettingsOpen(false)}
-                aria-label="Fechar configurações"
-              >
-                ×
-              </button>
-            </header>
-            <div className="settings-modal-body">
-              <nav className="settings-categories">
-                <button
-                  className={settingsCategory === "appearance" ? "active" : ""}
-                  onClick={() => setSettingsCategory("appearance")}
-                >
-                  Appearance
-                </button>
-                <button
-                  className={settingsCategory === "editor" ? "active" : ""}
-                  onClick={() => setSettingsCategory("editor")}
-                >
-                  Editor
-                </button>
-                <button
-                  className={settingsCategory === "about" ? "active" : ""}
-                  onClick={() => setSettingsCategory("about")}
-                >
-                  About
-                </button>
-              </nav>
-              <div className="settings-content">
-                {settingsCategory === "appearance" && (
-                  <>
-                    <h3>Appearance</h3>
-                    <p>Choose how DiamoMD looks while you write.</p>
-                    <label>Theme</label>
-                    <div className="theme-options">
-                      <button
-                        className={!lightMode ? "theme-option active" : "theme-option"}
-                        onClick={() => setLightMode(false)}
-                      >
-                        Dark
-                      </button>
-                      <button
-                        className={lightMode ? "theme-option active" : "theme-option"}
-                        onClick={() => setLightMode(true)}
-                      >
-                        Light
-                      </button>
-                    </div>
-                  </>
-                )}
-                {settingsCategory === "editor" && (
-                  <>
-                    <h3>Editor</h3>
-                    <p>Writing preferences will be available here.</p>
-                  </>
-                )}
-                {settingsCategory === "about" && (
-                  <>
-                    <h3>About DiamoMD</h3>
-                    <p>An inline Markdown editor for simple, shareable notes.</p>
-                  </>
-                )}
-              </div>
-            </div>
-          </section>
-        </div>
-      )}
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[720px]">
+          <DialogHeader className="border-b border-border px-7 py-6">
+            <DialogTitle className="text-xl">Settings</DialogTitle>
+            <DialogDescription>Customize your DiamoMD workspace.</DialogDescription>
+          </DialogHeader>
+          <Tabs
+            orientation="vertical"
+            value={settingsCategory}
+            onValueChange={(value) => setSettingsCategory(value as typeof settingsCategory)}
+            className="min-h-[330px] gap-0"
+          >
+            <TabsList className="h-auto w-44 shrink-0 justify-start gap-1 self-stretch rounded-none border-r border-border bg-muted/40 p-3">
+              <TabsTrigger value="appearance" className="w-full justify-start px-3 py-2">
+                Appearance
+              </TabsTrigger>
+              <TabsTrigger value="editor" className="w-full justify-start px-3 py-2">
+                Editor
+              </TabsTrigger>
+              <TabsTrigger value="about" className="w-full justify-start px-3 py-2">
+                About
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="appearance" className="flex flex-col gap-1.5 p-8">
+              <h3 className="text-lg font-semibold">Appearance</h3>
+              <p className="text-sm text-muted-foreground">Choose how DiamoMD looks while you write.</p>
+              <Label className="mt-6">Theme</Label>
+              <ButtonGroup className="mt-1 w-fit">
+                {(["dark", "light", "system"] as const).map((option) => (
+                  <Button
+                    key={option}
+                    variant={theme === option ? "secondary" : "outline"}
+                    aria-pressed={theme === option}
+                    onClick={() => setTheme(option)}
+                  >
+                    {option === "dark" ? "Dark" : option === "light" ? "Light" : "System"}
+                  </Button>
+                ))}
+              </ButtonGroup>
+            </TabsContent>
+            <TabsContent value="editor" className="flex flex-col gap-1.5 p-8">
+              <h3 className="text-lg font-semibold">Editor</h3>
+              <p className="text-sm text-muted-foreground">Writing preferences will be available here.</p>
+            </TabsContent>
+            <TabsContent value="about" className="flex flex-col gap-1.5 p-8">
+              <h3 className="text-lg font-semibold">About DiamoMD</h3>
+              <p className="text-sm text-muted-foreground">An inline Markdown editor for simple, shareable notes.</p>
+            </TabsContent>
+          </Tabs>
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir {pendingDelete?.kind === "folder" ? "pasta" : "arquivo"}?</AlertDialogTitle>
+            <AlertDialogDescription>Esta ação não poderá ser desfeita.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={confirmDelete}>
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }
