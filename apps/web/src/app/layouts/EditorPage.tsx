@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import type { FocusEvent, FormEvent, ReactNode } from "react";
 import type { ContextTarget, Folder } from "../../types/editor";
-import { ChevronRight, FileText, Files, Folder as FolderIcon, FolderOpen, Search, Settings } from "lucide-react";
+import { ChevronRight, FileText, Files, Folder as FolderIcon, FolderOpen, Search, Settings, X } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
@@ -31,6 +31,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -154,9 +155,7 @@ function EntryContextMenu({
 }
 
 function EditorPage({ username, notePath }: { username?: string; notePath: string }) {
-  const { theme, setTheme, resolvedTheme } = useTheme();
-  // TODO(passo 5): remover junto com o index.css (só alimenta o CSS legado `.light-editor`)
-  const lightMode = resolvedTheme === "light";
+  const { theme, setTheme } = useTheme();
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("");
@@ -367,7 +366,7 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
     : [];
 
   return (
-    <main className={cn("min-h-screen overflow-hidden bg-background text-foreground", lightMode && "light-editor")}>
+    <main className="min-h-screen overflow-hidden bg-background text-foreground">
       <header className="relative flex h-18 items-center gap-6 border-b border-border bg-background px-6">
         <Link className="inline-flex h-10 shrink-0 items-center text-current" to="/" aria-label="DiamoMD, Home">
           <DiamomdLockup height={32} />
@@ -389,13 +388,13 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
           <TooltipProvider>
             <div className="flex w-11 flex-col gap-3 rounded-l-xl border-r border-border bg-background p-1.5">
               <RailButton
-                label="Explorer"
+                label="Explorador"
                 active={activePanel === "explorer"}
                 onClick={() => setActivePanel("explorer")}
               >
                 <Files />
               </RailButton>
-              <RailButton label="Search" active={activePanel === "search"} onClick={() => setActivePanel("search")}>
+              <RailButton label="Buscar" active={activePanel === "search"} onClick={() => setActivePanel("search")}>
                 <Search />
               </RailButton>
               <span className="flex-1" />
@@ -545,58 +544,62 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
           className="relative flex h-full max-h-[982px] w-[calc(100%-355px)] min-w-0 flex-col items-stretch justify-center overflow-hidden p-1 [scrollbar-width:none] max-[900px]:w-[calc(100%-230px)] [&::-webkit-scrollbar]:hidden"
           aria-label="Editor markdown"
         >
-          {openTabs.length > 0 && (
-            <div className="editor-tabs">
-              {openTabs.map((tab) => (
-                <div
-                  className={activeTab === tab ? "editor-tab active" : "editor-tab"}
-                  key={tab}
-                  onClick={() => selectTab(tab)}
-                >
-                  <button
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      selectTab(tab);
-                    }}
-                  >
-                    {tab.split("/").pop()}
-                  </button>
-                  <button
-                    className="tab-close"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      closeTab(tab);
-                    }}
-                    aria-label={`Fechar ${tab}`}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          {activeTab && (
-            <div className="markdown-editor">
-              <textarea
-                value={markdown}
-                onChange={(event) => {
-                  setMarkdown(event.target.value);
-                  setTabContents((current) => ({ ...current, [activeTab]: event.target.value }));
-                }}
-                aria-label="Conteúdo Markdown"
-                placeholder="Comece a escrever em Markdown..."
-                spellCheck="false"
-              />
-            </div>
-          )}
-          <article className="markdown-preview">
+          <Tabs
+            value={activeTab}
+            onValueChange={(value) => selectTab(value as string)}
+            className="min-h-0 flex-1 gap-0"
+          >
+            {openTabs.length > 0 && (
+              <TabsList className="h-9.5 w-full shrink-0 justify-start gap-0 overflow-x-auto rounded-t-xl rounded-b-none border border-b-0 border-border bg-muted/40 p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {openTabs.map((tab) => (
+                  <div className="relative h-full shrink-0" key={tab}>
+                    <TabsTrigger
+                      value={tab}
+                      className="h-full w-45 justify-start rounded-none border-0 border-r border-border px-3 pr-8 text-xs font-normal text-muted-foreground data-active:bg-background data-active:text-foreground data-active:shadow-[inset_0_2px_0_var(--primary)] dark:data-active:border-border dark:data-active:bg-background"
+                    >
+                      <span className="truncate">{tab.split("/").pop()}</span>
+                    </TabsTrigger>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      onClick={() => closeTab(tab)}
+                      aria-label={`Fechar ${tab}`}
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                ))}
+              </TabsList>
+            )}
+            {activeTab && (
+              <TabsContent
+                value={activeTab}
+                className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-2xl border border-border bg-card"
+              >
+                <div className="mx-auto h-px w-[min(760px,calc(100%-64px))] shrink-0 bg-border/70" />
+                <Textarea
+                  value={markdown}
+                  onChange={(event) => {
+                    setMarkdown(event.target.value);
+                    setTabContents((current) => ({ ...current, [activeTab]: event.target.value }));
+                  }}
+                  aria-label="Conteúdo Markdown"
+                  placeholder="Comece a escrever em Markdown..."
+                  spellCheck="false"
+                  className="mx-auto h-full min-h-0 w-[min(760px,calc(100%-64px))] flex-1 field-sizing-fixed resize-none rounded-none border-0 border-x border-border bg-transparent px-18 pt-13 pb-40 text-lg/[1.8] tracking-[0.01em] caret-primary shadow-none selection:bg-primary/30 selection:text-foreground focus-visible:border-border focus-visible:ring-0 md:text-lg dark:bg-transparent"
+                />
+              </TabsContent>
+            )}
+          </Tabs>
+          <article className="hidden">
             {preview.map((line, index) =>
               line.startsWith("# ") ? (
                 <h1 key={index}>{line.slice(2)}</h1>
               ) : line ? (
                 <p key={index}>{line}</p>
               ) : (
-                <div className="preview-space" key={index} />
+                <div className="h-4" key={index} />
               ),
             )}
           </article>
