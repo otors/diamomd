@@ -15,6 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { MarkdownTextarea } from "@/components/editor/markdown-textarea";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -31,7 +32,6 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -576,16 +576,13 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
                 className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-2xl border border-border bg-card"
               >
                 <div className="mx-auto h-px w-[min(760px,calc(100%-64px))] shrink-0 bg-border/70" />
-                <Textarea
+                <MarkdownTextarea
                   value={markdown}
-                  onChange={(event) => {
-                    setMarkdown(event.target.value);
-                    setTabContents((current) => ({ ...current, [activeTab]: event.target.value }));
+                  onChange={(value) => {
+                    setMarkdown(value);
+                    setTabContents((current) => ({ ...current, [activeTab]: value }));
                   }}
-                  aria-label="Conteúdo Markdown"
-                  placeholder="Comece a escrever em Markdown..."
-                  spellCheck="false"
-                  className="mx-auto h-full min-h-0 w-[min(760px,calc(100%-64px))] flex-1 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] field-sizing-fixed resize-none rounded-none border-0 border-x border-border bg-transparent px-18 pt-13 pb-40 text-lg/[1.8] tracking-[0.01em] caret-primary shadow-none selection:bg-primary/30 selection:text-foreground focus-visible:border-border focus-visible:ring-0 md:text-lg dark:bg-transparent"
+                  className="mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border"
                 />
               </TabsContent>
             )}
