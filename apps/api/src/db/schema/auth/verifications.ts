@@ -4,7 +4,7 @@ import { timeMetadata } from "../columns.helpers.js";
 export const verifications = snakeCase.table(
   "verifications",
   (t) => ({
-    id: t.text("id").primaryKey(),
+    id: t.uuid("id").defaultRandom().primaryKey(),
     identifier: t.text("identifier").notNull(),
     value: t.text("value").notNull(),
     expiresAt: t.timestamp("expires_at").notNull(),

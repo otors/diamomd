@@ -1,6 +1,6 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
-import { openAPI } from "better-auth/plugins";
+import { openAPI, username } from "better-auth/plugins";
 import { db } from "../db/client.js";
 import schema from "../db/schema.js";
 import { providers } from "../util/auth/providers.js";
@@ -9,8 +9,18 @@ import { password as pw } from "../util/password.js";
 import { AUTH_BASE_PATH } from "./constants.js";
 import { env } from "./env.js";
 
+const USERNAME_REGEX = /^(?!-)(?!.*--)(?!.*-$)[a-z0-9-]{1,40}$/i;
+
 export const auth = betterAuth({
-  plugins: [openAPI()],
+  plugins: [
+    openAPI(),
+    username({
+      minUsernameLength: 1,
+      maxUsernameLength: 40,
+      usernameValidator: (u) => USERNAME_REGEX.test(u),
+      immutableUsername: true,
+    }),
+  ],
   database: drizzleAdapter(db, {
     provider: "pg",
     usePlural: true,
@@ -35,6 +45,11 @@ export const auth = betterAuth({
     },
   },
   socialProviders: providers,
+  advanced: {
+    database: {
+      generateId: "uuid",
+    },
+  },
 } satisfies BetterAuthOptions);
 
 export default auth;
