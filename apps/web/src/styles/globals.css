@@ -3,6 +3,8 @@
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
 
+@plugin "@tailwindcss/typography";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -82,6 +84,14 @@
   --sidebar-accent-foreground: oklch(20.8% 0.042 265.755);
   --sidebar-border: oklch(92.9% 0.013 255.508);
   --sidebar-ring: oklch(70.4% 0.04 256.788);
+  --md-heading: #0369a1; /* sky-700 */
+  --md-mark: #94a3b8; /* slate-400 */
+  --md-muted: #64748b; /* slate-500 */
+  --md-link: #2563eb; /* blue-600 */
+  --md-code: #b45309; /* amber-700 */
+  --md-strong: #6d28d9; /* violet-700 */
+  --md-em: #db2777; /* pink-600 */
+  --md-string: #15803d; /* green-700 */
 }
 
 .dark {
@@ -117,6 +127,14 @@
   --sidebar-accent-foreground: oklch(98.4% 0.003 247.858);
   --sidebar-border: oklch(27.9% 0.041 260.031);
   --sidebar-ring: oklch(55.4% 0.046 257.417);
+  --md-heading: #7dd3fc; /* sky-300 */
+  --md-mark: #64748b; /* slate-500 */
+  --md-muted: #94a3b8; /* slate-400 */
+  --md-link: #60a5fa; /* blue-400 */
+  --md-code: #fcd34d; /* amber-300 */
+  --md-strong: #c4b5fd; /* violet-300 */
+  --md-em: #f472b6; /* pink-400 */
+  --md-string: #86efac; /* green-300 */
 }
 
 @layer base {
@@ -130,3 +148,30 @@
     @apply font-sans;
   }
 }
+
+/* Liga as cores do `prose` (preview do Markdown) aos tokens do tema, claro e escuro.
+   Fica em `utilities` porque o `.prose` do plugin também está lá e, em layers, o último layer vence. */
+@layer utilities {
+  .prose.prose-app {
+    --tw-prose-body: var(--foreground);
+    --tw-prose-headings: var(--foreground);
+    --tw-prose-lead: var(--muted-foreground);
+    --tw-prose-links: var(--foreground);
+    --tw-prose-bold: var(--foreground);
+    --tw-prose-counters: var(--muted-foreground);
+    --tw-prose-bullets: var(--muted-foreground);
+    --tw-prose-hr: var(--border);
+    --tw-prose-quotes: var(--foreground);
+    --tw-prose-quote-borders: var(--border);
+    --tw-prose-captions: var(--muted-foreground);
+    --tw-prose-code: var(--foreground);
+    --tw-prose-pre-code: var(--foreground);
+    --tw-prose-pre-bg: var(--muted);
+    --tw-prose-th-borders: var(--border);
+    --tw-prose-td-borders: var(--border);
+  }
+  .prose-app .contains-task-list {
+    list-style: none;
+    padding-left: 0;
+  }
+} 

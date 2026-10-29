@@ -1,7 +1,15 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useState } from "react";
 import type { FocusEvent, FormEvent, ReactNode } from "react";
 import type { ContextTarget, Folder } from "../../types/editor";
-import { ChevronRight, FileText, Files, Folder as FolderIcon, FolderOpen, Search, Settings, X } from "lucide-react";
+import {
+  ChevronRight,
+  FileText,
+  Files,
+  Folder as FolderIcon,
+  FolderOpen,
+  Search,
+  Settings,
+} from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
@@ -15,6 +23,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { MarkdownPreview } from "@/components/editor/markdown-preview";
+import { EditorTabList } from "@/components/editor/editor-tabs";
+import { MarkdownEditor } from "@/components/editor/markdown-editor";
+import { ViewModeSwitch } from "@/components/editor/view-mode-switch";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -31,7 +43,6 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
@@ -157,6 +168,7 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState("");
+  const [previewing, setPreviewing] = useState(false);
   const [tabContents, setTabContents] = useState<Record<string, string>>({});
   const [activePanel, setActivePanel] = useState<"explorer" | "search">("explorer");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -173,19 +185,22 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
   const [pendingDelete, setPendingDelete] = useState<ContextTarget | null>(null);
   const [editingTarget, setEditingTarget] = useState<ContextTarget | null>(null);
   const [editingValue, setEditingValue] = useState("");
-  const preview = useMemo(() => markdown.split("\n"), [markdown]);
 
   const prefix = username ? ["u", username] : ["a"];
 
-  function openFile(file: string, folderName?: string, addToTabs = false) {
+  function openFile(file: string, folderName?: string, addToTabs = false, initialContent?: string) {
     const tabName = folderName ? `${folderName}/${file}` : file;
-    const content = folderName
-      ? `# ${file.replace(".md", "")}\n\nWrite your markdown here.`
-      : file === "Welcome.md"
-        ? "# Testing write\n\nTest No Bold"
-        : "# Getting started\n\nWrite your markdown here.";
+    // Prioridade: o que já foi digitado nessa aba > conteúdo inicial (arquivo novo) > texto de exemplo.
+    const content =
+      tabContents[tabName] ??
+      initialContent ??
+      (folderName
+        ? `# ${file.replace(".md", "")}\n\nWrite your markdown here.`
+        : file === "Welcome.md"
+          ? "# Testing write\n\nTest No Bold"
+          : "# Getting started\n\nWrite your markdown here.");
     setMarkdown(content);
-    setTabContents((current) => (current[tabName] ? current : { ...current, [tabName]: content }));
+    setTabContents((current) => (tabName in current ? current : { ...current, [tabName]: content }));
     setSelectedFile(tabName);
     setActiveTab(tabName);
     setOpenTabs((current) => {
@@ -196,6 +211,14 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
     });
     if (folderName) setOpenFolders((current) => (current.includes(folderName) ? current : [...current, folderName]));
     setActivePanel("explorer");
+  }
+
+  // Botão "+" das abas: cria "Untitled.md" (ou "Untitled 1.md", ...) na raiz e já abre numa aba nova.
+  function createUntitledFile() {
+    let fileName = "Untitled.md";
+    for (let n = 1; files.includes(fileName); n++) fileName = `Untitled ${n}.md`;
+    setFiles((current) => [...current, fileName]);
+    openFile(fileName, undefined, true, "");
   }
 
   function closeTab(tabName: string) {
@@ -210,6 +233,30 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
         setMarkdown("");
       }
     }
+  }
+
+  // Chave da aba de um arquivo: "pasta/arquivo" dentro de pasta, ou só "arquivo" na raiz.
+  const fileKey = (file: string, folderName?: string) => (folderName ? `${folderName}/${file}` : file);
+
+  // Renomear arquivo/pasta: as abas, a seleção e o texto digitado passam a usar o nome novo.
+  function remapTabs(remap: (key: string) => string) {
+    setOpenTabs((current) => current.map(remap));
+    setActiveTab(remap);
+    setSelectedFile(remap);
+    setTabContents((current) => Object.fromEntries(Object.entries(current).map(([key, text]) => [remap(key), text])));
+  }
+
+  // Excluir arquivo/pasta: fecha as abas afetadas e descarta o texto delas
+  // (senão um arquivo recriado com o mesmo nome "ressuscitaria" o conteúdo antigo).
+  function removeTabs(shouldRemove: (key: string) => boolean) {
+    const remaining = openTabs.filter((tab) => !shouldRemove(tab));
+    setOpenTabs(remaining);
+    setTabContents((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !shouldRemove(key))));
+    if (!shouldRemove(activeTab)) return;
+    const nextTab = remaining[remaining.length - 1] ?? "";
+    setActiveTab(nextTab);
+    setSelectedFile(nextTab);
+    setMarkdown(tabContents[nextTab] ?? "");
   }
 
   function selectTab(tabName: string) {
@@ -239,18 +286,31 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
     if (!target || !typedName) return setEditingTarget(null);
     const name = target.kind === "file" && !typedName.toLowerCase().endsWith(".md") ? `${typedName}.md` : typedName;
     if (name === target.name) return setEditingTarget(null);
+    const siblings =
+      target.kind === "folder"
+        ? folders.map((folder) => folder.name)
+        : target.folderName
+          ? (folders.find((folder) => folder.name === target.folderName)?.files ?? [])
+          : files;
+    if (siblings.includes(name)) return setEditingTarget(null); // já existe um item com esse nome
     if (target.kind === "folder") {
+      remapTabs((key) => (key.startsWith(`${target.name}/`) ? `${name}/${key.slice(target.name.length + 1)}` : key));
       setFolders((current) => current.map((folder) => (folder.name === target.name ? { ...folder, name } : folder)));
       setOpenFolders((current) => current.map((folderName) => (folderName === target.name ? name : folderName)));
-    } else if (target.folderName)
-      setFolders((current) =>
-        current.map((folder) =>
-          folder.name === target.folderName
-            ? { ...folder, files: folder.files.map((file) => (file === target.name ? name : file)) }
-            : folder,
-        ),
-      );
-    else setFiles((current) => current.map((file) => (file === target.name ? name : file)));
+    } else {
+      const from = fileKey(target.name, target.folderName);
+      const to = fileKey(name, target.folderName);
+      remapTabs((key) => (key === from ? to : key));
+      if (target.folderName)
+        setFolders((current) =>
+          current.map((folder) =>
+            folder.name === target.folderName
+              ? { ...folder, files: folder.files.map((file) => (file === target.name ? name : file)) }
+              : folder,
+          ),
+        );
+      else setFiles((current) => current.map((file) => (file === target.name ? name : file)));
+    }
     setEditingTarget(null);
   }
 
@@ -273,6 +333,11 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
         ),
       );
     else setFiles((current) => current.filter((file) => file !== target.name));
+    if (target.kind === "folder") removeTabs((key) => key.startsWith(`${target.name}/`));
+    else {
+      const deletedKey = fileKey(target.name, target.folderName);
+      removeTabs((key) => key === deletedKey);
+    }
     setDeleteOpen(false);
   }
 
@@ -281,16 +346,24 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
     const name = newFileName.trim();
     if (!name) return;
     const fileName = name.endsWith(".md") ? name : `${name}.md`;
-    if (creatingFileFolder)
-      setFolders((current) =>
-        current.map((folder) =>
-          folder.name === creatingFileFolder ? { ...folder, files: [...folder.files, fileName] } : folder,
-        ),
-      );
-    else setFiles((current) => [...current, fileName]);
+    const folderName = creatingFileFolder;
+    const exists = folderName
+      ? (folders.find((folder) => folder.name === folderName)?.files.includes(fileName) ?? false)
+      : files.includes(fileName);
+    if (!exists) {
+      if (folderName)
+        setFolders((current) =>
+          current.map((folder) =>
+            folder.name === folderName ? { ...folder, files: [...folder.files, fileName] } : folder,
+          ),
+        );
+      else setFiles((current) => [...current, fileName]);
+    }
     setCreatingFileFolder(undefined);
     setNewFileName("");
     setNewFolderName("");
+    // Arquivo novo abre vazio numa aba nova; se o nome já existia, só abre o que já está lá.
+    openFile(fileName, folderName, true, exists ? undefined : "");
   }
 
   function createFolder(event: FormEvent<HTMLFormElement>) {
@@ -548,59 +621,56 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
             className="min-h-0 flex-1 gap-0"
           >
             {openTabs.length > 0 && (
-              <TabsList className="h-9.5 w-full shrink-0 justify-start gap-0 overflow-x-auto rounded-t-xl rounded-b-none border border-b-0 border-border bg-background p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {openTabs.map((tab) => (
-                  <div className="relative h-full shrink-0" key={tab}>
-                    <TabsTrigger
-                      value={tab}
-                      className="h-full w-45 justify-start rounded-none border-0 border-r border-border px-3 pr-8 text-xs font-normal text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-[inset_0_2px_0_var(--primary)] dark:data-active:border-border dark:data-active:bg-card"
-                    >
-                      <span className="truncate">{tab.split("/").pop()}</span>
-                    </TabsTrigger>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                      onClick={() => closeTab(tab)}
-                      aria-label={`Fechar ${tab}`}
-                    >
-                      <X />
-                    </Button>
-                  </div>
-                ))}
-              </TabsList>
+              <EditorTabList
+                tabs={openTabs}
+                activeTab={activeTab}
+                onClose={closeTab}
+                onNew={createUntitledFile}
+              />
             )}
             {activeTab && (
               <TabsContent
                 value={activeTab}
-                className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-2xl border border-border bg-card"
+                className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-2xl border border-t-0 border-border bg-card"
               >
-                <div className="mx-auto h-px w-[min(760px,calc(100%-64px))] shrink-0 bg-border/70" />
-                <Textarea
-                  value={markdown}
-                  onChange={(event) => {
-                    setMarkdown(event.target.value);
-                    setTabContents((current) => ({ ...current, [activeTab]: event.target.value }));
-                  }}
-                  aria-label="Conteúdo Markdown"
-                  placeholder="Comece a escrever em Markdown..."
-                  spellCheck="false"
-                  className="mx-auto h-full min-h-0 w-[min(760px,calc(100%-64px))] flex-1 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] field-sizing-fixed resize-none rounded-none border-0 border-x border-border bg-transparent px-18 pt-13 pb-40 text-lg/[1.8] tracking-[0.01em] caret-primary shadow-none selection:bg-primary/30 selection:text-foreground focus-visible:border-border focus-visible:ring-0 md:text-lg dark:bg-transparent"
+                {/* Flutua no canto do painel (fora do fluxo) para a área de escrita ficar colada nas abas.
+                    Em painéis estreitos a coluna de texto encosta na borda; aí o switch sai da frente da barra de rolagem. */}
+                <ViewModeSwitch
+                  className="absolute top-2.5 right-4 z-10 flex @max-[920px]:right-[calc((100cqw-min(760px,100cqw-64px))/2+1.25rem)]"
+                  previewing={previewing}
+                  onPreviewingChange={setPreviewing}
                 />
+                {/* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
+                O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */}
+                <MarkdownEditor
+                  key={activeTab}
+                  value={markdown}
+                  onChange={(value) => {
+                    setMarkdown(value);
+                    setTabContents((current) => ({ ...current, [activeTab]: value }));
+                  }}
+                  className={cn(
+                    "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
+                    previewing && "hidden",
+                  )}
+                />
+                {/* Mesma rolagem nativa do editor: a barra fica na borda da coluna de escrita, não do painel. */}
+                {previewing && (
+                  <div
+                    tabIndex={0}
+                    aria-label="Viewer"
+                    className="mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 overflow-y-scroll border-x border-border px-18 pt-13 pb-40 outline-none [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+                  >
+                    {markdown.trim() ? (
+                      <MarkdownPreview value={markdown} />
+                    ) : (
+                      <p className="text-muted-foreground">Nothing to preview yet.</p>
+                    )}
+                  </div>
+                )}
               </TabsContent>
             )}
           </Tabs>
-          <article className="hidden">
-            {preview.map((line, index) =>
-              line.startsWith("# ") ? (
-                <h1 key={index}>{line.slice(2)}</h1>
-              ) : line ? (
-                <p key={index}>{line}</p>
-              ) : (
-                <div className="h-4" key={index} />
-              ),
-            )}
-          </article>
         </section>
       </div>
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
