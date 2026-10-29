@@ -9,7 +9,6 @@ import {
   FolderOpen,
   Search,
   Settings,
-  X,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
@@ -25,6 +24,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { MarkdownPreview } from "@/components/editor/markdown-preview";
+import { EditorTabList } from "@/components/editor/editor-tabs";
 import { MarkdownEditor } from "@/components/editor/markdown-editor";
 import { ViewModeSwitch } from "@/components/editor/view-mode-switch";
 import { Button } from "@/components/ui/button";
@@ -559,34 +559,20 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
             className="min-h-0 flex-1 gap-0"
           >
             {openTabs.length > 0 && (
-              <div className="flex shrink-0 items-stretch rounded-t-xl border border-b-0 border-border bg-background">
-                <TabsList className="h-9.5 min-w-0 flex-1 justify-start gap-0 overflow-x-auto rounded-none rounded-tl-xl border-0 bg-transparent p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {openTabs.map((tab) => (
-                    <div className="relative h-full shrink-0" key={tab}>
-                      <TabsTrigger
-                        value={tab}
-                        className="h-full w-45 justify-start rounded-none border-0 border-r border-border px-3 pr-8 text-xs font-normal text-muted-foreground data-active:bg-card data-active:text-foreground data-active:shadow-[inset_0_2px_0_var(--primary)] dark:data-active:border-border dark:data-active:bg-card"
-                      >
-                        <span className="truncate">{tab.split("/").pop()}</span>
-                      </TabsTrigger>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                        onClick={() => closeTab(tab)}
-                        aria-label={`Fechar ${tab}`}
-                      >
-                        <X />
-                      </Button>
-                    </div>
-                  ))}
-                </TabsList>
-              </div>
+              <EditorTabList
+                tabs={openTabs}
+                activeTab={activeTab}
+                onClose={closeTab}
+                onNew={() => {
+                  setActivePanel("explorer");
+                  createFileIn();
+                }}
+              />
             )}
             {activeTab && (
               <TabsContent
                 value={activeTab}
-                className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-2xl border border-border bg-card"
+                className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-2xl border border-t-0 border-border bg-card"
               >
                 {/* Flutua no canto do painel (fora do fluxo) para a área de escrita ficar colada nas abas.
                     Em painéis estreitos a coluna de texto encosta na borda; aí o switch sai da frente da barra de rolagem. */}
