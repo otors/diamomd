@@ -235,6 +235,30 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
     }
   }
 
+  // Chave da aba de um arquivo: "pasta/arquivo" dentro de pasta, ou só "arquivo" na raiz.
+  const fileKey = (file: string, folderName?: string) => (folderName ? `${folderName}/${file}` : file);
+
+  // Renomear arquivo/pasta: as abas, a seleção e o texto digitado passam a usar o nome novo.
+  function remapTabs(remap: (key: string) => string) {
+    setOpenTabs((current) => current.map(remap));
+    setActiveTab(remap);
+    setSelectedFile(remap);
+    setTabContents((current) => Object.fromEntries(Object.entries(current).map(([key, text]) => [remap(key), text])));
+  }
+
+  // Excluir arquivo/pasta: fecha as abas afetadas e descarta o texto delas
+  // (senão um arquivo recriado com o mesmo nome "ressuscitaria" o conteúdo antigo).
+  function removeTabs(shouldRemove: (key: string) => boolean) {
+    const remaining = openTabs.filter((tab) => !shouldRemove(tab));
+    setOpenTabs(remaining);
+    setTabContents((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !shouldRemove(key))));
+    if (!shouldRemove(activeTab)) return;
+    const nextTab = remaining[remaining.length - 1] ?? "";
+    setActiveTab(nextTab);
+    setSelectedFile(nextTab);
+    setMarkdown(tabContents[nextTab] ?? "");
+  }
+
   function selectTab(tabName: string) {
     setActiveTab(tabName);
     setSelectedFile(tabName);
@@ -262,18 +286,31 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
     if (!target || !typedName) return setEditingTarget(null);
     const name = target.kind === "file" && !typedName.toLowerCase().endsWith(".md") ? `${typedName}.md` : typedName;
     if (name === target.name) return setEditingTarget(null);
+    const siblings =
+      target.kind === "folder"
+        ? folders.map((folder) => folder.name)
+        : target.folderName
+          ? (folders.find((folder) => folder.name === target.folderName)?.files ?? [])
+          : files;
+    if (siblings.includes(name)) return setEditingTarget(null); // já existe um item com esse nome
     if (target.kind === "folder") {
+      remapTabs((key) => (key.startsWith(`${target.name}/`) ? `${name}/${key.slice(target.name.length + 1)}` : key));
       setFolders((current) => current.map((folder) => (folder.name === target.name ? { ...folder, name } : folder)));
       setOpenFolders((current) => current.map((folderName) => (folderName === target.name ? name : folderName)));
-    } else if (target.folderName)
-      setFolders((current) =>
-        current.map((folder) =>
-          folder.name === target.folderName
-            ? { ...folder, files: folder.files.map((file) => (file === target.name ? name : file)) }
-            : folder,
-        ),
-      );
-    else setFiles((current) => current.map((file) => (file === target.name ? name : file)));
+    } else {
+      const from = fileKey(target.name, target.folderName);
+      const to = fileKey(name, target.folderName);
+      remapTabs((key) => (key === from ? to : key));
+      if (target.folderName)
+        setFolders((current) =>
+          current.map((folder) =>
+            folder.name === target.folderName
+              ? { ...folder, files: folder.files.map((file) => (file === target.name ? name : file)) }
+              : folder,
+          ),
+        );
+      else setFiles((current) => current.map((file) => (file === target.name ? name : file)));
+    }
     setEditingTarget(null);
   }
 
@@ -296,6 +333,11 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
         ),
       );
     else setFiles((current) => current.filter((file) => file !== target.name));
+    if (target.kind === "folder") removeTabs((key) => key.startsWith(`${target.name}/`));
+    else {
+      const deletedKey = fileKey(target.name, target.folderName);
+      removeTabs((key) => key === deletedKey);
+    }
     setDeleteOpen(false);
   }
 
