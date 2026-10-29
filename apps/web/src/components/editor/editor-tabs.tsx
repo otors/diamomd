@@ -26,7 +26,7 @@ export function EditorTabList({ tabs, activeTab, onClose, onNew }: EditorTabList
   return (
     <div className="shrink-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {/* A linha de baixo fica DENTRO da área rolável: assim a aba ativa pode cobri-la sem ser cortada. */}
-      <div className="flex h-11 w-max min-w-full items-end border-b border-border bg-background px-2 pt-1.5">
+      <div className="flex h-10 w-max min-w-full items-end border-b border-border bg-background px-2 pt-0.5">
         <TabsPrimitive.List ref={listRef} className="flex h-full min-w-0 items-end">
           {tabs.map((tab, index) => {
             const active = tab === activeTab;
