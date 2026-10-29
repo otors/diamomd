@@ -188,15 +188,19 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
 
   const prefix = username ? ["u", username] : ["a"];
 
-  function openFile(file: string, folderName?: string, addToTabs = false) {
+  function openFile(file: string, folderName?: string, addToTabs = false, initialContent?: string) {
     const tabName = folderName ? `${folderName}/${file}` : file;
-    const content = folderName
-      ? `# ${file.replace(".md", "")}\n\nWrite your markdown here.`
-      : file === "Welcome.md"
-        ? "# Testing write\n\nTest No Bold"
-        : "# Getting started\n\nWrite your markdown here.";
+    // Prioridade: o que já foi digitado nessa aba > conteúdo inicial (arquivo novo) > texto de exemplo.
+    const content =
+      tabContents[tabName] ??
+      initialContent ??
+      (folderName
+        ? `# ${file.replace(".md", "")}\n\nWrite your markdown here.`
+        : file === "Welcome.md"
+          ? "# Testing write\n\nTest No Bold"
+          : "# Getting started\n\nWrite your markdown here.");
     setMarkdown(content);
-    setTabContents((current) => (current[tabName] ? current : { ...current, [tabName]: content }));
+    setTabContents((current) => (tabName in current ? current : { ...current, [tabName]: content }));
     setSelectedFile(tabName);
     setActiveTab(tabName);
     setOpenTabs((current) => {
@@ -207,6 +211,14 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
     });
     if (folderName) setOpenFolders((current) => (current.includes(folderName) ? current : [...current, folderName]));
     setActivePanel("explorer");
+  }
+
+  // Botão "+" das abas: cria "Untitled.md" (ou "Untitled 1.md", ...) na raiz e já abre numa aba nova.
+  function createUntitledFile() {
+    let fileName = "Untitled.md";
+    for (let n = 1; files.includes(fileName); n++) fileName = `Untitled ${n}.md`;
+    setFiles((current) => [...current, fileName]);
+    openFile(fileName, undefined, true, "");
   }
 
   function closeTab(tabName: string) {
@@ -292,16 +304,24 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
     const name = newFileName.trim();
     if (!name) return;
     const fileName = name.endsWith(".md") ? name : `${name}.md`;
-    if (creatingFileFolder)
-      setFolders((current) =>
-        current.map((folder) =>
-          folder.name === creatingFileFolder ? { ...folder, files: [...folder.files, fileName] } : folder,
-        ),
-      );
-    else setFiles((current) => [...current, fileName]);
+    const folderName = creatingFileFolder;
+    const exists = folderName
+      ? (folders.find((folder) => folder.name === folderName)?.files.includes(fileName) ?? false)
+      : files.includes(fileName);
+    if (!exists) {
+      if (folderName)
+        setFolders((current) =>
+          current.map((folder) =>
+            folder.name === folderName ? { ...folder, files: [...folder.files, fileName] } : folder,
+          ),
+        );
+      else setFiles((current) => [...current, fileName]);
+    }
     setCreatingFileFolder(undefined);
     setNewFileName("");
     setNewFolderName("");
+    // Arquivo novo abre vazio numa aba nova; se o nome já existia, só abre o que já está lá.
+    openFile(fileName, folderName, true, exists ? undefined : "");
   }
 
   function createFolder(event: FormEvent<HTMLFormElement>) {
@@ -563,10 +583,7 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
                 tabs={openTabs}
                 activeTab={activeTab}
                 onClose={closeTab}
-                onNew={() => {
-                  setActivePanel("explorer");
-                  createFileIn();
-                }}
+                onNew={createUntitledFile}
               />
             )}
             {activeTab && (
