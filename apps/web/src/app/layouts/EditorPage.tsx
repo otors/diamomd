@@ -25,7 +25,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { MarkdownPreview } from "@/components/editor/markdown-preview";
-import { MarkdownTextarea } from "@/components/editor/markdown-textarea";
+import { MarkdownEditor } from "@/components/editor/markdown-editor";
 import { ViewModeSwitch } from "@/components/editor/view-mode-switch";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -595,8 +595,10 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
                   previewing={previewing}
                   onPreviewingChange={setPreviewing}
                 />
-                {/* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto. */}
-                <MarkdownTextarea
+                {/* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
+                O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */}
+                <MarkdownEditor
+                  key={activeTab}
                   value={markdown}
                   onChange={(value) => {
                     setMarkdown(value);
