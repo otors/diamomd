@@ -10,4 +10,7 @@ const nodesSchema = { nodes, nodeContent };
 
 export const schema = { ...authSchema, ...nodesSchema };
 
+export { accounts, sessions, users, verifications, nodeContent, nodes };
+export { nodeExtension } from "./schema/nodes/extensions.js";
+
 export default schema;
