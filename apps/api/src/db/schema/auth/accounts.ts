@@ -5,11 +5,11 @@ import { users } from "./users.js";
 export const accounts = snakeCase.table(
   "accounts",
   (t) => ({
-    id: t.text("id").primaryKey(),
+    id: t.uuid("id").defaultRandom().primaryKey(),
     accountId: t.text("account_id").notNull(),
     providerId: t.text("provider_id").notNull(),
     userId: t
-      .text("user_id")
+      .uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     accessToken: t.text("access_token"),
