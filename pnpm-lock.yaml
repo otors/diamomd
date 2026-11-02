@@ -246,7 +246,7 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
       drizzle-kit:
-        specifier: ^1.0.0-rc.5-5935859
+        specifier: ^1.0.0-rc.5
         version: 1.0.0-rc.5-ab785fc
       eslint:
         specifier: ^10.13.0

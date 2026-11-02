@@ -45,7 +45,7 @@
     "@electric-sql/pglite": "^0.5.13",
     "@types/node": "^24.19.2",
     "@types/pg": "^8.23.1",
-    "drizzle-kit": "^1.0.0-rc.5-5935859",
+    "drizzle-kit": "^1.0.0-rc.5",
     "eslint": "^10.13.0",
     "globals": "^17.12.0",
     "openapi-types": "^12.1.3",
