@@ -20,7 +20,7 @@ export function SignUpForm({ className, ...props }: React.ComponentProps<"form">
             Username
             <Required />
           </FieldLabel>
-          <Input id="username" name="username" aria-labelledby="username-hint" required />
+          <Input id="username" name="username" placeholder="Username" aria-labelledby="username-hint" required />
           <FieldDescription id="username-hint" className="hidden group-focus-within:block">
             Username may only contain alphanumeric characters or single hyphens, and cannot begin or end with a hyphen.
           </FieldDescription>
