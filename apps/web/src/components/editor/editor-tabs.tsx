@@ -74,10 +74,7 @@ export function EditorTabList({ tabs, activeTab, onClose, onNew }: EditorTabList
                 </button>
                 {/* Divisor fino entre abas inativas; some ao lado da ativa e no hover. */}
                 {!active && !nextActive && (
-                  <span
-                    aria-hidden
-                    className="absolute top-3 right-0 bottom-3 w-px bg-border group-hover/tab:hidden"
-                  />
+                  <span aria-hidden className="absolute top-3 right-0 bottom-3 w-px bg-border group-hover/tab:hidden" />
                 )}
               </div>
             );

@@ -1,15 +1,7 @@
 import { Fragment, useState } from "react";
 import type { FocusEvent, FormEvent, ReactNode } from "react";
 import type { ContextTarget, Folder } from "../../types/editor";
-import {
-  ChevronRight,
-  FileText,
-  Files,
-  Folder as FolderIcon,
-  FolderOpen,
-  Search,
-  Settings,
-} from "lucide-react";
+import { ChevronRight, FileText, Files, Folder as FolderIcon, FolderOpen, Search, Settings } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
@@ -621,12 +613,7 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
             className="min-h-0 flex-1 gap-0"
           >
             {openTabs.length > 0 && (
-              <EditorTabList
-                tabs={openTabs}
-                activeTab={activeTab}
-                onClose={closeTab}
-                onNew={createUntitledFile}
-              />
+              <EditorTabList tabs={openTabs} activeTab={activeTab} onClose={closeTab} onNew={createUntitledFile} />
             )}
             {activeTab && (
               <TabsContent
