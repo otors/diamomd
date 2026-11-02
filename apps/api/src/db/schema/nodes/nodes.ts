@@ -1,8 +1,7 @@
-import { ne, sql } from "drizzle-orm";
-import { check, index, snakeCase, unique, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { users } from "../auth/users.js";
-import { pgEnum } from "drizzle-orm/pg-core";
 import { NODE_EXTENSIONS } from "@diamomd/shared/names";
+import { ne, sql } from "drizzle-orm";
+import { check, index, pgEnum, snakeCase, unique, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { users } from "../auth/users.js";
 
 export const nodeExtension = pgEnum("node_extension", NODE_EXTENSIONS);
 
