@@ -1,7 +1,10 @@
 import { ne, sql } from "drizzle-orm";
 import { check, index, snakeCase, unique, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { users } from "../auth/users.js";
-import { nodeExtension } from "./extensions.js";
+import { pgEnum } from "drizzle-orm/pg-core";
+import { NODE_EXTENSIONS } from "@diamomd/shared/names";
+
+export const nodeExtension = pgEnum("node_extension", NODE_EXTENSIONS);
 
 export const nodes = snakeCase.table(
   "nodes",
