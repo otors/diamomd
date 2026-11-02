@@ -23,10 +23,10 @@
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
     "postinstall": "pnpm --filter @diamomd/shared build",
-    "test": "pnpm -r test",
-    "lint": "pnpm -r lint",
+    "test": "pnpm -r --no-bail test",
+    "lint": "pnpm -r --no-bail lint",
     "lint:fix": "pnpm -r lint:fix",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm -r --no-bail typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
