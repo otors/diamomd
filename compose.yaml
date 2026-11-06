@@ -1,0 +1,86 @@
+# Local development stack: `docker compose up -d` starts what a contributor needs.
+# Today that is Postgres and pgAdmin (a web UI for the database).
+# API and web containers are planned for a later card.
+#
+# Zero config: every value below has a default that matches apps/api/.env.example.
+# To change one, copy .env.example to .env at the repo root.
+# Development only: the default passwords are public. Never reuse them anywhere real.
+
+# Fixed project name, so volumes are always called "diamomd_postgres_data" and so on
+# no matter what the repository folder is named.
+name: diamomd
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_to_a_strong_password}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+    ports:
+      # Bound to localhost only, so the development database is not reachable from your network.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # Postgres 18+ images keep their data in /var/lib/postgresql/18/docker, so the volume
+      # is mounted one level up. Mounting /var/lib/postgresql/data (the layout of 17 and
+      # older) is wrong for 18.
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      # -h 127.0.0.1 makes pg_isready use TCP. During first start the image runs a temporary
+      # server that only listens on a socket, and a socket check would report "healthy" too early.
+      # $$ keeps the variables for the container to expand instead of Compose.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  pgadmin:
+    # Pinned to a version, so everyone on the team sees the same UI. Bump it on purpose.
+    image: dpage/pgadmin4:9.10
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Required by the image. The email must look real: pgAdmin rejects reserved
+      # domains such as ".local". It is only used if you turn SERVER_MODE on.
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@example.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-change_me_to_a_strong_password}
+      # Desktop mode: no login screen. Safe here because the port is bound to localhost only.
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED: "False"
+      # Turns off the "new version available" check.
+      PGADMIN_CONFIG_UPGRADE_CHECK_ENABLED: "False"
+      # The server list below is imported on the FIRST start of an empty volume only.
+      PGADMIN_SERVER_JSON_FILE: /pgadmin4/servers.json
+    ports:
+      - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    configs:
+      - source: pgadmin_servers
+        target: /pgadmin4/servers.json
+
+configs:
+  # Registers the database in pgAdmin, so nobody has to type host, user or database.
+  # Inside the Compose network the host is the service name and the port is always 5432.
+  # The password is not stored here: pgAdmin asks once, and "Save password" keeps it in the volume.
+  pgadmin_servers:
+    content: |
+      {
+        "Servers": {
+          "1": {
+            "Name": "Diamo.md (local)",
+            "Group": "Servers",
+            "Host": "postgres",
+            "Port": 5432,
+            "MaintenanceDB": "${POSTGRES_DB:-postgres}",
+            "Username": "${POSTGRES_USER:-postgres}",
+            "SSLMode": "prefer"
+          }
+        }
+      }
+
+volumes:
+  postgres_data:
+  pgadmin_data:
