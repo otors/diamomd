@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   check:
-    name: Lint, typecheck and test
+    name: Format, lint, typecheck and test
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -47,8 +47,13 @@ jobs:
         id: install
         run: pnpm install --frozen-lockfile
 
-      # The three checks below run even when an earlier one failed, so a single run
+      # The four checks below run even when an earlier one failed, so a single run
       # shows every problem. They are skipped if the install itself failed.
+      # Same Prettier check as the pre-commit hook, for commits made with --no-verify.
+      - name: Check formatting
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm format:check
+
       - name: Lint
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm lint
