@@ -14,17 +14,20 @@
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.9.1",
+      "version": "12.18.0",
       "onFail": "download"
     }
   },
-  "packageManager": "pnpm@12.9.1",
+  "packageManager": "pnpm@12.18.0",
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
-    "test": "pnpm -r test",
-    "lint": "pnpm -r lint",
+    "postinstall": "pnpm --filter @diamomd/shared build",
+    "prepare": "husky",
+    "test": "pnpm -r --no-bail test",
+    "lint": "pnpm -r --no-bail lint",
     "lint:fix": "pnpm -r lint:fix",
+    "typecheck": "pnpm -r --no-bail typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -34,6 +37,8 @@
     "eslint": "^10.13.0",
     "eslint-config-prettier": "^10.1.8",
     "globals": "^17.12.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.0",
     "prettier": "^3.9.10",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.72.0"

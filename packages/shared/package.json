@@ -6,6 +6,10 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./names": {
       "types": "./dist/names/index.d.ts",
       "default": "./dist/names/index.js"
@@ -15,6 +19,7 @@
     "build": "tsc --build",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "typecheck": "tsc --build && tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest"
   },

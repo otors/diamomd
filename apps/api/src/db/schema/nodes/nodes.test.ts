@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { users } from "../auth/users.js";
 import { nodeContent } from "./content.js";
-import type { NodeExtension } from "./extensions.js";
+import type { NodeExtension } from "@diamomd/shared/names";
 import { nodes } from "./nodes.js";
 
 // Adjust to your drizzle `out` folder (relative to this file).
