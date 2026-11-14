@@ -2,6 +2,7 @@ export { NODE_EXTENSIONS, isNodeExtension, type NodeExtension } from "./extensio
 export { FORBIDDEN_CHARACTERS, FORBIDDEN_SEQUENCES, MAX_NAME_BYTES, MAX_PATH_BYTES, MAX_SEGMENTS } from "./limits.js";
 export { nameSchema, pathSchema } from "./schema.js";
 export {
+  NAME_ERROR_CODES,
   canonicalize,
   parseEncodedPath,
   parsePath,

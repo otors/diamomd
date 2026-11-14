@@ -13,6 +13,10 @@
     "./names": {
       "types": "./dist/names/index.d.ts",
       "default": "./dist/names/index.js"
+    },
+    "./notes": {
+      "types": "./dist/notes/index.d.ts",
+      "default": "./dist/notes/index.js"
     }
   },
   "scripts": {
