@@ -19,6 +19,6 @@
     "rootDir": "./src"
   },
   "include": ["src"],
-  "exclude": ["src/**/*.test.ts"],
+  "exclude": ["src/**/*.test.ts", "src/test"],
   "references": [{ "path": "../../packages/shared" }]
 }

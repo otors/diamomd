@@ -64,13 +64,13 @@ This starts both in watch mode. The API listens on <http://localhost:3333> (its 
 
 ## Everyday commands
 
-| Command                                  | What it does                                 |
-| ---------------------------------------- | -------------------------------------------- |
-| `pnpm lint`                              | ESLint in every package                      |
-| `pnpm typecheck`                         | TypeScript in every package, tests included  |
-| `pnpm test`                              | Tests in every package                       |
-| `pnpm format` / `pnpm format:check`      | Fix / check formatting with Prettier         |
-| `pnpm --filter @diamomd/api db:generate` | Create a migration after changing the schema |
+| Command                                  | What it does                                          |
+| ---------------------------------------- | ----------------------------------------------------- |
+| `pnpm lint`                              | ESLint in every package                               |
+| `pnpm typecheck`                         | TypeScript in every package, tests included           |
+| `pnpm test`                              | Tests in every package (needs `docker compose up -d`) |
+| `pnpm format` / `pnpm format:check`      | Fix / check formatting with Prettier                  |
+| `pnpm --filter @diamomd/api db:generate` | Create a migration after changing the schema          |
 
 A pre-commit hook checks staged files, and the same checks run in CI on every pull request. If the hook is missing after you pulled changes, run `pnpm exec husky` once.
 
