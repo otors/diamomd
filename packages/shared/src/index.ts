@@ -1,3 +1,4 @@
 export const APP_NAME = "diamomd";
 
 export * from "./names/index.js";
+export * from "./notes/index.js";

@@ -2,18 +2,21 @@ import { isNodeExtension } from "./extensions.js";
 import { FORBIDDEN_CHARACTERS, FORBIDDEN_SEQUENCES, MAX_NAME_BYTES, MAX_PATH_BYTES, MAX_SEGMENTS } from "./limits.js";
 
 /** Stable codes: use these for UI copy, translations and tests. `message` is English, for logs and API errors. */
-export type NameErrorCode =
-  | "empty"
-  | "dot_segment"
-  | "invalid_character"
-  | "surrounding_whitespace"
-  | "leading_dot"
-  | "trailing_dot"
-  | "typed_extension"
-  | "too_long"
-  | "too_many_segments"
-  | "path_too_long"
-  | "malformed_encoding";
+export const NAME_ERROR_CODES = [
+  "empty",
+  "dot_segment",
+  "invalid_character",
+  "surrounding_whitespace",
+  "leading_dot",
+  "trailing_dot",
+  "typed_extension",
+  "too_long",
+  "too_many_segments",
+  "path_too_long",
+  "malformed_encoding",
+] as const;
+
+export type NameErrorCode = (typeof NAME_ERROR_CODES)[number];
 
 export interface NameError {
   code: NameErrorCode;

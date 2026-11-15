@@ -59,6 +59,8 @@ pnpm-lock.yaml
 # Generated files
 *.generated.*
 tsconfig.tsbuildinfo
+# Rewritten by the TanStack Router plugin on every dev/build run; formatting it causes endless diffs.
+apps/web/src/route-tree.gen.ts
 
 # Database
 drizzle/
