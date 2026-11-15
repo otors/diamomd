@@ -10,18 +10,10 @@ import {
 } from "@diamomd/shared/notes";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
+import { fastifyErrorSchema } from "../../util/fastify-error-schema.js";
 import { getNoteText, openAnonymousNote, saveNoteText } from "./service.js";
 
-// Fastify serializes its own errors (validation, body too large) with the route's response
-// schema for that status code, so every documented error status must also accept this shape.
-const fastifyErrorSchema = z.object({
-  statusCode: z.number().int(),
-  code: z.string().optional(),
-  error: z.string(),
-  message: z.string(),
-});
-
-const notFound = { error: "NOTE_NOT_FOUND", message: "No anonymous note has this id." } as const;
+export const notFound = { error: "NOTE_NOT_FOUND", message: "No anonymous note has this id." } as const;
 
 export const notesRoutes: FastifyPluginAsyncZod = async (fastify) => {
   fastify.post(

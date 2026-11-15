@@ -45,6 +45,13 @@ export const noteNotFoundErrorSchema = z.object({
   message: z.string(),
 });
 
+export const syncTicketResponseSchema = z.object({
+  ticket: z
+    .string()
+    .describe("Single-use. Pass it as the `ticket` query parameter when opening the note's sync WebSocket."),
+  expiresAt: z.iso.datetime().describe("After this moment the ticket is refused. Request a new one per connection."),
+});
+
 export type OpenNoteBody = z.infer<typeof openNoteBodySchema>;
 export type OpenNoteResponse = z.infer<typeof openNoteResponseSchema>;
 export type NoteParams = z.infer<typeof noteParamsSchema>;
@@ -52,3 +59,4 @@ export type NoteResponse = z.infer<typeof noteResponseSchema>;
 export type SaveNoteBody = z.infer<typeof saveNoteBodySchema>;
 export type InvalidPathError = z.infer<typeof invalidPathErrorSchema>;
 export type NoteNotFoundError = z.infer<typeof noteNotFoundErrorSchema>;
+export type SyncTicketResponse = z.infer<typeof syncTicketResponseSchema>;

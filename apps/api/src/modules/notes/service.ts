@@ -7,7 +7,7 @@ import { nodeContent, nodes } from "../../db/schema.js";
 type Transaction = Parameters<Parameters<DrizzleDatabase["transaction"]>[0]>[0];
 type Executor = DrizzleDatabase | Transaction;
 
-const isAnonymousNote = (id: string) => and(eq(nodes.id, id), isNull(nodes.ownerId), eq(nodes.extension, "md"));
+export const isAnonymousNote = (id: string) => and(eq(nodes.id, id), isNull(nodes.ownerId), eq(nodes.extension, "md"));
 
 /**
  * Concurrency: a competing `INSERT … ON CONFLICT DO NOTHING` waits for the other transaction to
