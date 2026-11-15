@@ -24,7 +24,13 @@ async function openApiPlugin(fastify: FastifyInstance) {
 
   await fastify.register(ScalarApiReference, {
     routePrefix: "/docs",
-    configuration: { agent: { disabled: true, hideAddApi: true } },
+    configuration: {
+      agent: { disabled: true, hideAddApi: true },
+      sources: [
+        { title: "REST API", slug: "rest", url: "/docs/openapi.json", default: true },
+        { title: "Note sync (WebSocket)", slug: "sync", url: "/docs/asyncapi.json" },
+      ],
+    },
   });
 }
 

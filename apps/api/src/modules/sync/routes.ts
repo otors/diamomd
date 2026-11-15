@@ -9,6 +9,7 @@ import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { fastifyErrorSchema } from "../../util/fastify-error-schema.js";
 import { notFound } from "../notes/routes.js";
 import { canOpenSyncDocument } from "./access.js";
+import { buildSyncAsyncApi } from "./asyncapi.js";
 
 const invalidTicket = {
   error: "INVALID_SYNC_TICKET",
@@ -16,6 +17,10 @@ const invalidTicket = {
 } as const;
 
 export const syncRoutes: FastifyPluginAsyncZod = async (fastify) => {
+  fastify.get("/docs/asyncapi.json", { schema: { hide: true } }, async (request) =>
+    buildSyncAsyncApi({ host: request.host, secure: request.protocol === "https" }),
+  );
+
   fastify.post(
     "/notes/:id/sync-ticket",
     {
@@ -45,12 +50,8 @@ export const syncRoutes: FastifyPluginAsyncZod = async (fastify) => {
     "/sync/:id",
     {
       websocket: true,
+      // @fastify/websocket hides this route from OpenAPI; it is documented in /docs/asyncapi.json.
       schema: {
-        tags: ["Sync"],
-        summary: "Open a note's sync WebSocket",
-        description:
-          "Upgrades to a WebSocket that speaks the y-websocket protocol for the note's Yjs document. " +
-          "Every refusal happens before the upgrade, as a plain HTTP response.",
         params: noteParamsSchema,
         querystring: syncQuerySchema,
         response: {
