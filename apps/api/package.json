@@ -29,8 +29,10 @@
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.7.18",
     "@diamomd/shared": "workspace:*",
+    "@diamomd/sync": "workspace:*",
     "@fastify/swagger": "^9.9.3",
     "@fastify/type-provider-zod": "^1.0.3",
+    "@fastify/websocket": "^11.3.7",
     "@scalar/fastify-api-reference": "^1.77.0",
     "argon2": "^0.45.2",
     "better-auth": "^1.7.18",
@@ -46,6 +48,7 @@
     "@electric-sql/pglite": "^0.5.15",
     "@types/node": "^24.19.2",
     "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
     "drizzle-kit": "^1.0.0-rc.5",
     "eslint": "^10.14.0",
     "globals": "^17.14.0",

@@ -6,6 +6,7 @@ import appRoutes from "./modules/routes.js";
 import dbPlugin from "./plugins/db.js";
 import openApiPlugin from "./plugins/openapi.js";
 import passwordPlugin from "./plugins/password.js";
+import syncPlugin from "./plugins/sync.js";
 import { logger as loggerInstance } from "./util/logger.js";
 
 export async function buildApp() {
@@ -17,6 +18,7 @@ export async function buildApp() {
   await app.register(openApiPlugin);
   await app.register(dbPlugin);
   await app.register(passwordPlugin);
+  await app.register(syncPlugin);
 
   await app.register(appRoutes);
 

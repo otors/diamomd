@@ -52,6 +52,15 @@ export const syncTicketResponseSchema = z.object({
   expiresAt: z.iso.datetime().describe("After this moment the ticket is refused. Request a new one per connection."),
 });
 
+export const syncQuerySchema = z.object({
+  ticket: z.string().max(100).optional().describe("From `POST /notes/{id}/sync-ticket`. Single-use."),
+});
+
+export const invalidSyncTicketErrorSchema = z.object({
+  error: z.literal("INVALID_SYNC_TICKET"),
+  message: z.string(),
+});
+
 export type OpenNoteBody = z.infer<typeof openNoteBodySchema>;
 export type OpenNoteResponse = z.infer<typeof openNoteResponseSchema>;
 export type NoteParams = z.infer<typeof noteParamsSchema>;
@@ -60,3 +69,5 @@ export type SaveNoteBody = z.infer<typeof saveNoteBodySchema>;
 export type InvalidPathError = z.infer<typeof invalidPathErrorSchema>;
 export type NoteNotFoundError = z.infer<typeof noteNotFoundErrorSchema>;
 export type SyncTicketResponse = z.infer<typeof syncTicketResponseSchema>;
+export type SyncQuery = z.infer<typeof syncQuerySchema>;
+export type InvalidSyncTicketError = z.infer<typeof invalidSyncTicketErrorSchema>;

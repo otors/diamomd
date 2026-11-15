@@ -1,13 +1,21 @@
-import { noteNotFoundErrorSchema, noteParamsSchema, syncTicketResponseSchema } from "@diamomd/shared/notes";
+import {
+  invalidSyncTicketErrorSchema,
+  noteNotFoundErrorSchema,
+  noteParamsSchema,
+  syncQuerySchema,
+  syncTicketResponseSchema,
+} from "@diamomd/shared/notes";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { fastifyErrorSchema } from "../../util/fastify-error-schema.js";
 import { notFound } from "../notes/routes.js";
 import { canOpenSyncDocument } from "./access.js";
-import { SyncTicketStore } from "./tickets.js";
+
+const invalidTicket = {
+  error: "INVALID_SYNC_TICKET",
+  message: "The sync ticket is missing, already used, expired or for another note.",
+} as const;
 
 export const syncRoutes: FastifyPluginAsyncZod = async (fastify) => {
-  const tickets = new SyncTicketStore();
-
   fastify.post(
     "/notes/:id/sync-ticket",
     {
@@ -28,8 +36,54 @@ export const syncRoutes: FastifyPluginAsyncZod = async (fastify) => {
     async (request, reply) => {
       const { id } = request.params;
       if (!(await canOpenSyncDocument(fastify.db, id))) return reply.code(404).send(notFound);
-      const { ticket, expiresAt } = tickets.issue(id);
+      const { ticket, expiresAt } = fastify.syncTickets.issue(id);
       return { ticket, expiresAt: expiresAt.toISOString() };
+    },
+  );
+
+  fastify.get(
+    "/sync/:id",
+    {
+      websocket: true,
+      schema: {
+        tags: ["Sync"],
+        summary: "Open a note's sync WebSocket",
+        description:
+          "Upgrades to a WebSocket that speaks the y-websocket protocol for the note's Yjs document. " +
+          "Every refusal happens before the upgrade, as a plain HTTP response.",
+        params: noteParamsSchema,
+        querystring: syncQuerySchema,
+        response: {
+          400: fastifyErrorSchema,
+          401: invalidSyncTicketErrorSchema,
+          404: noteNotFoundErrorSchema,
+        },
+      },
+      // preHandler, not preValidation: it needs the validated id, and still runs before the upgrade.
+      preHandler: async (request, reply) => {
+        const { id } = request.params;
+        const { ticket } = request.query;
+        if (ticket === undefined || !fastify.syncTickets.consume(ticket, id)) {
+          return reply.code(401).send(invalidTicket);
+        }
+        if (!(await canOpenSyncDocument(fastify.db, id))) return reply.code(404).send(notFound);
+      },
+    },
+    (socket, request) => {
+      const connection = fastify.sync.handleConnection(
+        {
+          send: (data) => {
+            if (socket.readyState === socket.OPEN) socket.send(data);
+          },
+          close: (code, reason) => socket.close(code, reason),
+        },
+        request.params.id,
+      );
+      socket.on("message", (data) => {
+        if (Buffer.isBuffer(data)) connection.handleMessage(data);
+      });
+      socket.on("close", () => connection.handleClose());
+      socket.on("error", (error) => request.log.warn({ err: error }, "Sync socket error"));
     },
   );
 };
