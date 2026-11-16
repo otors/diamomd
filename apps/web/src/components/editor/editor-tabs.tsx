@@ -8,12 +8,14 @@ type EditorTabListProps = {
   activeTab: string;
   onClose: (tab: string) => void;
   onNew: () => void;
+  /** Tabs that must stay open (for example, the note that belongs to the current route). */
+  canClose?: (tab: string) => boolean;
 };
 
 // Precisa ficar dentro de um <Tabs> (Base UI), que já controla qual aba está ativa.
 // Visual estilo Obsidian: a aba ativa tem a mesma cor do painel e "funde" com ele por
 // cantos côncavos (::before / ::after); as inativas são transparentes e ganham uma "pílula" no hover.
-export function EditorTabList({ tabs, activeTab, onClose, onNew }: EditorTabListProps) {
+export function EditorTabList({ tabs, activeTab, onClose, onNew, canClose }: EditorTabListProps) {
   const listRef = useRef<HTMLDivElement>(null);
 
   // Mantém a aba ativa visível quando há mais abas do que cabe na barra.
@@ -32,6 +34,7 @@ export function EditorTabList({ tabs, activeTab, onClose, onNew }: EditorTabList
             const active = tab === activeTab;
             const nextActive = tabs[index + 1] === activeTab;
             const title = tab.split("/").pop()?.replace(/\.md$/i, "") ?? tab;
+            const closable = canClose?.(tab) ?? true;
 
             return (
               <div
@@ -46,7 +49,7 @@ export function EditorTabList({ tabs, activeTab, onClose, onNew }: EditorTabList
                 // Clique com o botão do meio fecha a aba, como no Obsidian.
                 onMouseDown={(event) => event.button === 1 && event.preventDefault()}
                 onAuxClick={(event) => {
-                  if (event.button === 1) {
+                  if (event.button === 1 && closable) {
                     event.preventDefault();
                     onClose(tab);
                   }
@@ -68,6 +71,7 @@ export function EditorTabList({ tabs, activeTab, onClose, onNew }: EditorTabList
                   className={cn(
                     "absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground",
                     active ? "opacity-100" : "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100",
+                    !closable && "hidden",
                   )}
                 >
                   <X className="size-4" />

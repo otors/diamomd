@@ -22,4 +22,11 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
   },
+  server: {
+    // The API has no CORS plugin; in development the browser talks to Vite and Vite forwards
+    // these requests to the API. Production is expected to serve both from the same origin.
+    proxy: {
+      "/notes": "http://localhost:3333",
+    },
+  },
 });

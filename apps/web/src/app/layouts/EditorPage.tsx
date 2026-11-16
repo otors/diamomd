@@ -1,8 +1,20 @@
 import { Fragment, useState } from "react";
 import type { FocusEvent, FormEvent, ReactNode } from "react";
 import type { ContextTarget, Folder } from "../../types/editor";
-import { ChevronRight, FileText, Files, Folder as FolderIcon, FolderOpen, Search, Settings } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  FileText,
+  Files,
+  Folder as FolderIcon,
+  FolderOpen,
+  Loader2,
+  Search,
+  Settings,
+  TriangleAlert,
+} from "lucide-react";
 import { Link } from "@tanstack/react-router";
+import type { AnonymousNoteController, NoteSaveState } from "@/app/hooks/use-anonymous-note";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
 import {
@@ -155,18 +167,87 @@ function EntryContextMenu({
   );
 }
 
-function EditorPage({ username, notePath }: { username?: string; notePath: string }) {
+function NoteLoading() {
+  return (
+    <div
+      className="flex min-h-0 flex-1 items-center justify-center gap-2 rounded-2xl border border-border bg-card text-sm text-muted-foreground"
+      role="status"
+      aria-live="polite"
+    >
+      <Loader2 className="size-4 animate-spin" aria-hidden />
+      Loading note…
+    </div>
+  );
+}
+
+function NoteLoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-card px-6 text-center"
+      role="alert"
+    >
+      <TriangleAlert className="size-5 text-destructive" aria-hidden />
+      <div className="space-y-1">
+        <p className="text-sm font-medium">Couldn't load this note</p>
+        <p className="max-w-md text-sm text-muted-foreground">{message}</p>
+      </div>
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+function SaveStatus({ state }: { state: NoteSaveState }) {
+  if (state === "idle") return null;
+
+  return (
+    <div className="ml-auto flex shrink-0 items-center gap-1.5 text-sm" aria-live="polite">
+      {state === "saving" && (
+        <>
+          <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-hidden />
+          <span className="text-muted-foreground">Saving…</span>
+        </>
+      )}
+      {state === "saved" && (
+        <>
+          <Check className="size-3.5 text-muted-foreground" aria-hidden />
+          <span className="text-muted-foreground">Saved</span>
+        </>
+      )}
+      {state === "error" && (
+        <>
+          <TriangleAlert className="size-3.5 text-destructive" aria-hidden />
+          <span className="text-destructive">Couldn't save. Your next edit will retry.</span>
+        </>
+      )}
+    </div>
+  );
+}
+
+function EditorPage({
+  username,
+  notePath,
+  anonymousNote,
+}: {
+  username?: string;
+  notePath: string;
+  anonymousNote?: AnonymousNoteController;
+}) {
   const { theme, setTheme } = useTheme();
-  const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
-  const [openTabs, setOpenTabs] = useState<string[]>([]);
-  const [activeTab, setActiveTab] = useState("");
+  const readyNote = anonymousNote?.load.status === "ready" ? anonymousNote.load.note : undefined;
+  const [markdown, setMarkdown] = useState(() => readyNote?.text ?? "# Testing write\n\nTest No Bold");
+  const [openTabs, setOpenTabs] = useState<string[]>(() => (readyNote ? [notePath] : []));
+  const [activeTab, setActiveTab] = useState(() => (readyNote ? notePath : ""));
   const [previewing, setPreviewing] = useState(false);
-  const [tabContents, setTabContents] = useState<Record<string, string>>({});
+  const [tabContents, setTabContents] = useState<Record<string, string>>(() =>
+    readyNote ? { [notePath]: readyNote.text } : {},
+  );
   const [activePanel, setActivePanel] = useState<"explorer" | "search">("explorer");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsCategory, setSettingsCategory] = useState<"appearance" | "editor" | "about">("appearance");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedFile, setSelectedFile] = useState("");
+  const [selectedFile, setSelectedFile] = useState(() => (readyNote ? notePath : ""));
   const [files, setFiles] = useState(["Welcome.md", "Getting started.md"]);
   const [folders, setFolders] = useState<Folder[]>([{ name: "Projects", files: ["roadmap.md", "ideas.md"] }]);
   const [openFolders, setOpenFolders] = useState<string[]>(["Projects"]);
@@ -179,6 +260,7 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
   const [editingValue, setEditingValue] = useState("");
 
   const prefix = username ? ["u", username] : ["a"];
+  const isNoteTab = readyNote !== undefined && activeTab === notePath;
 
   function openFile(file: string, folderName?: string, addToTabs = false, initialContent?: string) {
     const tabName = folderName ? `${folderName}/${file}` : file;
@@ -214,6 +296,8 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
   }
 
   function closeTab(tabName: string) {
+    // The route's note has no other entry point: closing its tab would make the note unreachable.
+    if (readyNote && tabName === notePath) return;
     const remaining = openTabs.filter((tab) => tab !== tabName);
     setOpenTabs(remaining);
     if (activeTab === tabName) {
@@ -445,6 +529,7 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
             </Fragment>
           ))}
         </div>
+        {readyNote && anonymousNote && <SaveStatus state={anonymousNote.save} />}
       </header>
       <div className="flex h-[calc(100vh-72px)] min-h-125 items-center p-1">
         <aside className="relative flex h-full max-h-[982px] w-[355px] rounded-2xl border border-border p-1 max-[900px]:w-[230px]">
@@ -607,57 +692,70 @@ function EditorPage({ username, notePath }: { username?: string; notePath: strin
           className="relative flex h-full max-h-[982px] w-[calc(100%-355px)] min-w-0 flex-col items-stretch justify-center overflow-hidden p-1 [scrollbar-width:none] max-[900px]:w-[calc(100%-230px)] [&::-webkit-scrollbar]:hidden"
           aria-label="Editor markdown"
         >
-          <Tabs
-            value={activeTab}
-            onValueChange={(value) => selectTab(value as string)}
-            className="min-h-0 flex-1 gap-0"
-          >
-            {openTabs.length > 0 && (
-              <EditorTabList tabs={openTabs} activeTab={activeTab} onClose={closeTab} onNew={createUntitledFile} />
-            )}
-            {activeTab && (
-              <TabsContent
-                value={activeTab}
-                className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-2xl border border-t-0 border-border bg-card"
-              >
-                {/* Flutua no canto do painel (fora do fluxo) para a área de escrita ficar colada nas abas.
+          {anonymousNote?.load.status === "loading" ? (
+            <NoteLoading />
+          ) : anonymousNote?.load.status === "error" ? (
+            <NoteLoadError message={anonymousNote.load.message} onRetry={anonymousNote.retry} />
+          ) : (
+            <Tabs
+              value={activeTab}
+              onValueChange={(value) => selectTab(value as string)}
+              className="min-h-0 flex-1 gap-0"
+            >
+              {openTabs.length > 0 && (
+                <EditorTabList
+                  tabs={openTabs}
+                  activeTab={activeTab}
+                  onClose={closeTab}
+                  onNew={createUntitledFile}
+                  canClose={(tab) => !readyNote || tab !== notePath}
+                />
+              )}
+              {activeTab && (
+                <TabsContent
+                  value={activeTab}
+                  className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-2xl border border-t-0 border-border bg-card"
+                >
+                  {/* Flutua no canto do painel (fora do fluxo) para a área de escrita ficar colada nas abas.
                     Em painéis estreitos a coluna de texto encosta na borda; aí o switch sai da frente da barra de rolagem. */}
-                <ViewModeSwitch
-                  className="absolute top-2.5 right-4 z-10 flex @max-[920px]:right-[calc((100cqw-min(760px,100cqw-64px))/2+1.25rem)]"
-                  previewing={previewing}
-                  onPreviewingChange={setPreviewing}
-                />
-                {/* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
+                  <ViewModeSwitch
+                    className="absolute top-2.5 right-4 z-10 flex @max-[920px]:right-[calc((100cqw-min(760px,100cqw-64px))/2+1.25rem)]"
+                    previewing={previewing}
+                    onPreviewingChange={setPreviewing}
+                  />
+                  {/* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
                 O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */}
-                <MarkdownEditor
-                  key={activeTab}
-                  value={markdown}
-                  onChange={(value) => {
-                    setMarkdown(value);
-                    setTabContents((current) => ({ ...current, [activeTab]: value }));
-                  }}
-                  className={cn(
-                    "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
-                    previewing && "hidden",
-                  )}
-                />
-                {/* Mesma rolagem nativa do editor: a barra fica na borda da coluna de escrita, não do painel. */}
-                {previewing && (
-                  <div
-                    tabIndex={0}
-                    aria-label="Viewer"
-                    className="mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 overflow-y-scroll border-x border-border px-18 pt-13 pb-40 outline-none [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
-                  >
-                    {markdown.trim() ? (
-                      <MarkdownPreview value={markdown} />
-                    ) : (
-                      <p className="text-muted-foreground">Nothing to preview yet.</p>
+                  <MarkdownEditor
+                    key={activeTab}
+                    value={markdown}
+                    onChange={(value) => {
+                      setMarkdown(value);
+                      setTabContents((current) => ({ ...current, [activeTab]: value }));
+                      if (isNoteTab) anonymousNote?.change(value);
+                    }}
+                    className={cn(
+                      "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
+                      previewing && "hidden",
                     )}
-                  </div>
-                )}
-              </TabsContent>
-            )}
-          </Tabs>
+                  />
+                  {/* Mesma rolagem nativa do editor: a barra fica na borda da coluna de escrita, não do painel. */}
+                  {previewing && (
+                    <div
+                      tabIndex={0}
+                      aria-label="Viewer"
+                      className="mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 overflow-y-scroll border-x border-border px-18 pt-13 pb-40 outline-none [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+                    >
+                      {markdown.trim() ? (
+                        <MarkdownPreview value={markdown} />
+                      ) : (
+                        <p className="text-muted-foreground">Nothing to preview yet.</p>
+                      )}
+                    </div>
+                  )}
+                </TabsContent>
+              )}
+            </Tabs>
+          )}
         </section>
       </div>
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
