@@ -1,6 +1,6 @@
-import type { OpenNoteResponse } from "@diamomd/shared/notes";
+import type { NoteResponse } from "@diamomd/shared/notes";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, anonymousPathFromLocation, openAnonymousNote, saveNoteText } from "@/lib/notes-api";
+import { ApiError, getNote, saveNoteText } from "@/lib/notes-api";
 
 /** How long the editor waits after the last keystroke before saving. */
 const SAVE_DELAY_MS = 700;
@@ -9,7 +9,7 @@ export type NoteLoadState =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; note: OpenNoteResponse };
+  | { status: "ready"; note: NoteResponse };
 
 export type NoteSaveState = "idle" | "saving" | "saved" | "error";
 
@@ -23,7 +23,7 @@ export type AnonymousNoteController = {
 };
 
 type LoadedState =
-  { key: string; status: "ready"; note: OpenNoteResponse } | { key: string; status: "error"; message: string };
+  { key: string; status: "ready"; note: NoteResponse } | { key: string; status: "error"; message: string };
 
 /** One note's save queue. Only one request is in flight, so writes reach the API in order. */
 type SaveSession = {
@@ -39,11 +39,11 @@ type SaveSession = {
 };
 
 function describeLoadError(error: unknown): string {
-  if (error instanceof ApiError && error.code === "INVALID_PATH") return error.message;
+  if (error instanceof ApiError && error.code === "NOTE_NOT_FOUND") return error.message;
   return "Couldn't open this note. Check that the API is running and try again.";
 }
 
-export function useAnonymousNote({ enabled, pathKey }: { enabled: boolean; pathKey: string }): AnonymousNoteController {
+export function useAnonymousNote({ noteId }: { noteId: string | null }): AnonymousNoteController {
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<LoadedState | null>(null);
   const [saveState, setSaveState] = useState<{ key: string; status: NoteSaveState }>({
@@ -51,9 +51,9 @@ export function useAnonymousNote({ enabled, pathKey }: { enabled: boolean; pathK
     status: "idle",
   });
   const sessionRef = useRef<SaveSession | null>(null);
-  const requestKey = `${pathKey}#${attempt}`;
+  const requestKey = noteId ? `${noteId}#${attempt}` : "";
 
-  const load: NoteLoadState = !enabled
+  const load: NoteLoadState = !noteId
     ? { status: "idle" }
     : loaded?.key === requestKey
       ? loaded.status === "ready"
@@ -62,12 +62,12 @@ export function useAnonymousNote({ enabled, pathKey }: { enabled: boolean; pathK
       : { status: "loading" };
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!noteId) return;
 
     const controller = new AbortController();
     const key = requestKey;
 
-    openAnonymousNote(anonymousPathFromLocation(), controller.signal)
+    getNote(noteId, controller.signal)
       .then((note) => {
         if (controller.signal.aborted) return;
         sessionRef.current = {
@@ -101,7 +101,7 @@ export function useAnonymousNote({ enabled, pathKey }: { enabled: boolean; pathK
       }
       sessionRef.current = null;
     };
-  }, [enabled, requestKey]);
+  }, [noteId, requestKey]);
 
   const flush = useCallback(async () => {
     const session = sessionRef.current;

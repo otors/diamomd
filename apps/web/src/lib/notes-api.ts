@@ -1,9 +1,4 @@
-import {
-  noteResponseSchema,
-  openNoteResponseSchema,
-  type NoteResponse,
-  type OpenNoteResponse,
-} from "@diamomd/shared/notes";
+import { noteResponseSchema, type NoteResponse } from "@diamomd/shared/notes";
 
 type ApiErrorBody = {
   error?: string;
@@ -35,24 +30,6 @@ export async function readError(response: Response): Promise<ApiError> {
     response.status,
     body?.error ?? body?.code,
   );
-}
-
-/** The note path exactly as it appears in the address bar (still percent-encoded). */
-export function anonymousPathFromLocation(): string {
-  const { pathname } = window.location;
-  return pathname.startsWith("/a/") ? pathname.slice("/a/".length) : pathname;
-}
-
-/** Opens (and creates, when missing) the anonymous note at an encoded path. */
-export async function openAnonymousNote(path: string, signal?: AbortSignal): Promise<OpenNoteResponse> {
-  const response = await fetch("/notes/anonymous/open", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ path }),
-    signal,
-  });
-  if (!response.ok) throw await readError(response);
-  return openNoteResponseSchema.parse(await response.json());
 }
 
 /** Reads a note's text by id. */

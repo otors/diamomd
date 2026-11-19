@@ -1,5 +1,7 @@
 import EditorPage from "@/app/layouts/EditorPage";
-import { useAnonymousNote } from "@/app/hooks/use-anonymous-note";
+import { useAnonymousNote, type AnonymousNoteController } from "@/app/hooks/use-anonymous-note";
+import { useResolveNote } from "@/app/hooks/use-resolve-note";
+import { useVault } from "@/app/hooks/use-vault";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 
 const DEFAULT_FILE_PATH = "Welcome";
@@ -33,7 +35,34 @@ function RouteComponent() {
   const { _splat } = Route.useParams();
   const navigate = useNavigate();
   const { root, subPath } = splitAnonymousPath(_splat);
-  const anonymousNote = useAnonymousNote({ enabled: Boolean(subPath), pathKey: _splat ?? "" });
+  const vault = useVault(root);
+  const resolved = useResolveNote({ vault, subPath });
+  const noteId = resolved.status === "ready" ? resolved.noteId : null;
+  const noteController = useAnonymousNote({ noteId });
+
+  const anonymousNote: AnonymousNoteController =
+    vault.status === "error"
+      ? {
+          load: { status: "error", message: vault.error ?? "Couldn't open this vault." },
+          save: noteController.save,
+          change: noteController.change,
+          retry: vault.retry,
+        }
+      : resolved.status === "error"
+        ? {
+            load: { status: "error", message: resolved.error ?? "Couldn't open this note." },
+            save: noteController.save,
+            change: noteController.change,
+            retry: resolved.retry,
+          }
+        : vault.status === "loading" || resolved.status === "loading" || resolved.status === "idle"
+          ? {
+              load: { status: "loading" },
+              save: noteController.save,
+              change: noteController.change,
+              retry: noteController.retry,
+            }
+          : noteController;
 
   return (
     <EditorPage
@@ -45,6 +74,8 @@ function RouteComponent() {
         void navigate({ to: "/a/$", params: { _splat: `${root}/${nextSubPath}` } });
       }}
       anonymousNote={anonymousNote}
+      vault={vault}
+      resolvedNoteId={noteId}
     />
   );
 }
