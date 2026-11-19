@@ -13,9 +13,11 @@ import {
   Settings,
   TriangleAlert,
 } from "lucide-react";
+import { canonicalize } from "@diamomd/shared/names";
 import { Link } from "@tanstack/react-router";
 import type { AnonymousNoteController, NoteSaveState } from "@/app/hooks/use-anonymous-note";
 import type { VaultState } from "@/app/hooks/use-vault";
+import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
 import {
@@ -134,14 +136,18 @@ type EntryActions = {
 function EntryContextMenu({
   target,
   actions,
+  vaultMode = false,
   className,
   children,
 }: {
   target: ContextTarget;
   actions: EntryActions;
+  vaultMode?: boolean;
   className?: string;
   children: ReactNode;
 }) {
+  const newFileParent = target.kind === "folder" ? (target.folderName ?? target.name) : target.folderName;
+
   return (
     <ContextMenu>
       <ContextMenuTrigger className={className}>{children}</ContextMenuTrigger>
@@ -150,21 +156,117 @@ function EntryContextMenu({
         {target.kind === "file" && (
           <ContextMenuItem onClick={() => actions.openInTab(target)}>Open in tab</ContextMenuItem>
         )}
-        <ContextMenuItem onClick={() => actions.newFile(target.kind === "folder" ? target.name : target.folderName)}>
-          New file
-        </ContextMenuItem>
-        <ContextMenuItem onClick={actions.newFolder}>New folder</ContextMenuItem>
+        <ContextMenuItem onClick={() => actions.newFile(newFileParent)}>New file</ContextMenuItem>
+        {!vaultMode && <ContextMenuItem onClick={actions.newFolder}>New folder</ContextMenuItem>}
         {target.kind !== "root" && (
           <>
             <ContextMenuSeparator />
-            <ContextMenuItem onClick={() => actions.rename(target)}>Rename</ContextMenuItem>
-            <ContextMenuItem variant="destructive" onClick={() => actions.remove(target)}>
-              Delete
-            </ContextMenuItem>
+            {vaultMode ? (
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger render={<div className="w-full" />}>
+                    <ContextMenuItem disabled>Rename</ContextMenuItem>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Coming soon</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger render={<div className="w-full" />}>
+                    <ContextMenuItem variant="destructive" disabled>
+                      Delete
+                    </ContextMenuItem>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Coming soon</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            ) : (
+              <>
+                <ContextMenuItem onClick={() => actions.rename(target)}>Rename</ContextMenuItem>
+                <ContextMenuItem variant="destructive" onClick={() => actions.remove(target)}>
+                  Delete
+                </ContextMenuItem>
+              </>
+            )}
           </>
         )}
       </ContextMenuContent>
     </ContextMenu>
+  );
+}
+
+function TreeNode({
+  node,
+  parentPath,
+  activeCanonicalPath,
+  openFolders,
+  onToggleFolder,
+  onOpenFile,
+  actions,
+  creatingFileFolder,
+  inlineFileForm,
+}: {
+  node: VaultTreeNode;
+  parentPath?: string;
+  activeCanonicalPath: string;
+  openFolders: readonly string[];
+  onToggleFolder: (path: string, open: boolean) => void;
+  onOpenFile: (path: string) => void;
+  actions: EntryActions;
+  creatingFileFolder?: string;
+  inlineFileForm: ReactNode;
+}) {
+  if (!node.isFolder) {
+    const selected = canonicalPath(node.path) === activeCanonicalPath;
+    return (
+      <EntryContextMenu
+        target={{ kind: "file", name: node.displayName, folderName: parentPath }}
+        actions={actions}
+        vaultMode
+      >
+        <FileRow name={`${node.displayName}.md`} selected={selected} onClick={() => onOpenFile(node.path)} />
+      </EntryContextMenu>
+    );
+  }
+
+  const isOpen = openFolders.includes(node.path);
+  return (
+    <Collapsible open={isOpen} onOpenChange={(open) => onToggleFolder(node.path, open)}>
+      <EntryContextMenu
+        target={{ kind: "folder", name: node.displayName, folderName: node.path }}
+        actions={actions}
+        vaultMode
+      >
+        <CollapsibleTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              className="group/folder h-7 w-full justify-start gap-1.5 px-2 font-normal"
+            />
+          }
+        >
+          <ChevronRight className="text-muted-foreground transition-transform group-data-panel-open/folder:rotate-90" />
+          {isOpen ? <FolderOpen className="text-primary" /> : <FolderIcon className="text-primary" />}
+          <span className="truncate">{node.displayName}</span>
+        </CollapsibleTrigger>
+      </EntryContextMenu>
+      <CollapsibleContent className="ml-3.5 flex flex-col gap-px border-l border-border pl-2">
+        {node.children.map((child) => (
+          <TreeNode
+            key={child.id}
+            node={child}
+            parentPath={node.path}
+            activeCanonicalPath={activeCanonicalPath}
+            openFolders={openFolders}
+            onToggleFolder={onToggleFolder}
+            onOpenFile={onOpenFile}
+            actions={actions}
+            creatingFileFolder={creatingFileFolder}
+            inlineFileForm={inlineFileForm}
+          />
+        ))}
+        {creatingFileFolder === node.path && inlineFileForm}
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -238,40 +340,21 @@ function toTabKey(subPath: string): string {
   return clean ? `${clean}.md` : "";
 }
 
-function buildInitialTree(initialTabKey: string) {
-  if (!initialTabKey) {
-    return { files: DEFAULT_FILES, folders: DEFAULT_FOLDERS, openFolders: ["Projects"] };
+function ancestorPaths(subPath: string): string[] {
+  const segments = stripMdExtension(subPath).split("/").filter(Boolean);
+  const paths: string[] = [];
+  for (let i = 1; i < segments.length; i++) {
+    paths.push(segments.slice(0, i).join("/"));
   }
+  return paths;
+}
 
-  const slashIndex = initialTabKey.indexOf("/");
-  if (slashIndex === -1) {
-    return {
-      files: DEFAULT_FILES.includes(initialTabKey) ? DEFAULT_FILES : [...DEFAULT_FILES, initialTabKey],
-      folders: DEFAULT_FOLDERS,
-      openFolders: ["Projects"],
-    };
-  }
-
-  const folderName = initialTabKey.slice(0, slashIndex);
-  const fileName = initialTabKey.slice(slashIndex + 1);
-  if (!fileName || fileName.includes("/")) {
-    return { files: DEFAULT_FILES, folders: DEFAULT_FOLDERS, openFolders: ["Projects"] };
-  }
-
-  const existingFolder = DEFAULT_FOLDERS.find((folder) => folder.name === folderName);
-  const folders = existingFolder
-    ? DEFAULT_FOLDERS.map((folder) =>
-        folder.name === folderName && !folder.files.includes(fileName)
-          ? { ...folder, files: [...folder.files, fileName] }
-          : folder,
-      )
-    : [...DEFAULT_FOLDERS, { name: folderName, files: [fileName] }];
-
-  return {
-    files: DEFAULT_FILES,
-    folders,
-    openFolders: folderName === "Projects" ? ["Projects"] : ["Projects", folderName],
-  };
+function canonicalPath(subPath: string): string {
+  return stripMdExtension(subPath)
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => canonicalize(segment))
+    .join("/");
 }
 
 function EditorPage({
@@ -280,6 +363,7 @@ function EditorPage({
   activeFilePath,
   onNavigateNote,
   anonymousNote,
+  vault,
 }: {
   username?: string;
   notePath: string;
@@ -290,9 +374,9 @@ function EditorPage({
   resolvedNoteId?: string | null;
 }) {
   const { theme, setTheme } = useTheme();
+  const isVaultMode = vault !== undefined;
   const readyNote = anonymousNote?.load.status === "ready" ? anonymousNote.load.note : undefined;
   const initialTabKey = activeFilePath ? toTabKey(activeFilePath) : "";
-  const [initialTree] = useState(() => buildInitialTree(initialTabKey));
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
   const [edited, setEdited] = useState<{ noteId: string; text: string } | null>(null);
   const [openTabs, setOpenTabs] = useState<string[]>(() => (initialTabKey ? [initialTabKey] : []));
@@ -305,9 +389,11 @@ function EditorPage({
   const [settingsCategory, setSettingsCategory] = useState<"appearance" | "editor" | "about">("appearance");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFile, setSelectedFile] = useState(() => initialTabKey);
-  const [files, setFiles] = useState(initialTree.files);
-  const [folders, setFolders] = useState<Folder[]>(initialTree.folders);
-  const [openFolders, setOpenFolders] = useState<string[]>(initialTree.openFolders);
+  const [files, setFiles] = useState(DEFAULT_FILES);
+  const [folders, setFolders] = useState<Folder[]>(DEFAULT_FOLDERS);
+  const [openFolders, setOpenFolders] = useState<string[]>(() =>
+    isVaultMode ? ancestorPaths(activeFilePath ?? "") : ["Projects"],
+  );
   const [newFileName, setNewFileName] = useState("");
   const [newFolderName, setNewFolderName] = useState("");
   const [creatingFileFolder, setCreatingFileFolder] = useState<string | undefined>();
@@ -325,11 +411,44 @@ function EditorPage({
         setSelectedFile(nextTabKey);
         setOpenTabs((current) => (current.includes(nextTabKey) ? current : [...current, nextTabKey]));
       }
+      if (isVaultMode) {
+        const ancestors = ancestorPaths(activeFilePath);
+        if (ancestors.length > 0) {
+          setOpenFolders((current) => {
+            const missing = ancestors.filter((path) => !current.includes(path));
+            return missing.length > 0 ? [...current, ...missing] : current;
+          });
+        }
+      }
     }
   }
 
   const prefix = username ? ["u", username] : ["a"];
   const currentMarkdown = readyNote ? (edited?.noteId === readyNote.id ? edited.text : readyNote.text) : markdown;
+  const vaultTree =
+    isVaultMode && vault.status === "ready" && vault.vault ? buildTree(vault.nodes, vault.vault.id) : [];
+
+  function openVaultFile(subPath: string, addToTabs = false) {
+    const tabName = toTabKey(subPath);
+    if (!tabName) return;
+    setSelectedFile(tabName);
+    setActiveTab(tabName);
+    setOpenTabs((current) => {
+      if (current.includes(tabName)) return current;
+      if (addToTabs) return [...current, tabName];
+      if (current.length === 0) return [tabName];
+      return current.map((tab) => (tab === activeTab ? tabName : tab));
+    });
+    const ancestors = ancestorPaths(subPath);
+    if (ancestors.length > 0) {
+      setOpenFolders((current) => {
+        const missing = ancestors.filter((path) => !current.includes(path));
+        return missing.length > 0 ? [...current, ...missing] : current;
+      });
+    }
+    setActivePanel("explorer");
+    onNavigateNote?.(stripMdExtension(subPath));
+  }
 
   function openFile(file: string, folderName?: string, addToTabs = false, initialContent?: string) {
     const tabName = folderName ? `${folderName}/${file}` : file;
@@ -361,6 +480,16 @@ function EditorPage({
 
   // Botão "+" das abas: cria "Untitled.md" (ou "Untitled 1.md", ...) na raiz e já abre numa aba nova.
   function createUntitledFile() {
+    if (isVaultMode) {
+      const vaultId = vault.vault?.id;
+      const rootNames = new Set(
+        vaultId ? vault.nodes.filter((node) => node.parentId === vaultId).map((node) => node.name) : [],
+      );
+      let candidate = "Untitled";
+      for (let n = 1; rootNames.has(canonicalize(candidate)); n++) candidate = `Untitled ${n}`;
+      openVaultFile(candidate, true);
+      return;
+    }
     let fileName = "Untitled.md";
     for (let n = 1; files.includes(fileName); n++) fileName = `Untitled ${n}.md`;
     setFiles((current) => [...current, fileName]);
@@ -493,8 +622,18 @@ function EditorPage({
     event.preventDefault();
     const name = newFileName.trim();
     if (!name) return;
-    const fileName = name.endsWith(".md") ? name : `${name}.md`;
     const folderName = creatingFileFolder;
+    if (isVaultMode) {
+      const cleanName = stripMdExtension(name);
+      if (!cleanName) return;
+      const subPath = folderName ? `${folderName}/${cleanName}` : cleanName;
+      setCreatingFileFolder(undefined);
+      setNewFileName("");
+      setNewFolderName("");
+      openVaultFile(subPath, true);
+      return;
+    }
+    const fileName = name.endsWith(".md") ? name : `${name}.md`;
     const exists = folderName
       ? (folders.find((folder) => folder.name === folderName)?.files.includes(fileName) ?? false)
       : files.includes(fileName);
@@ -534,7 +673,14 @@ function EditorPage({
   }
 
   const entryActions: EntryActions = {
-    openInTab: (target) => openFile(target.name, target.folderName, true),
+    openInTab: (target) => {
+      if (isVaultMode) {
+        const subPath = target.folderName ? `${target.folderName}/${target.name}` : target.name;
+        openVaultFile(subPath, true);
+      } else {
+        openFile(target.name, target.folderName, true);
+      }
+    },
     newFile: createFileIn,
     newFolder: createFolderFromMenu,
     rename: renameTarget,
@@ -573,16 +719,21 @@ function EditorPage({
   );
 
   const query = searchQuery.trim().toLowerCase();
-  const searchResults = query
-    ? [
-        ...files.filter((file) => file.toLowerCase().includes(query)).map((file) => ({ file, folderName: undefined })),
-        ...folders.flatMap((folder) =>
-          folder.files
+  const vaultSearchResults =
+    isVaultMode && query ? collectTreeFiles(vaultTree).filter((node) => node.path.toLowerCase().includes(query)) : [];
+  const searchResults =
+    !isVaultMode && query
+      ? [
+          ...files
             .filter((file) => file.toLowerCase().includes(query))
-            .map((file) => ({ file, folderName: folder.name as string | undefined })),
-        ),
-      ]
-    : [];
+            .map((file) => ({ file, folderName: undefined })),
+          ...folders.flatMap((folder) =>
+            folder.files
+              .filter((file) => file.toLowerCase().includes(query))
+              .map((file) => ({ file, folderName: folder.name as string | undefined })),
+          ),
+        ]
+      : [];
 
   return (
     <main className="min-h-screen min-w-80 overflow-hidden bg-background text-foreground">
@@ -626,6 +777,7 @@ function EditorPage({
           <EntryContextMenu
             target={{ kind: "root", name: "" }}
             actions={entryActions}
+            vaultMode={isVaultMode}
             className="flex w-[300px] min-w-0 flex-col rounded-r-xl bg-background max-[900px]:w-[175px]"
           >
             <h2 className="border-b border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground">
@@ -634,94 +786,121 @@ function EditorPage({
             <ScrollArea className="min-h-0 flex-1">
               <div className="min-h-full p-3">
                 {activePanel === "explorer" ? (
-                  <div className="flex flex-col gap-px">
-                    {files.map((file) =>
-                      editingTarget?.kind === "file" && editingTarget.name === file && !editingTarget.folderName ? (
-                        <RenameInput
-                          key={file}
-                          value={editingValue}
-                          onChange={setEditingValue}
-                          onCommit={commitRename}
-                        />
-                      ) : (
-                        <EntryContextMenu key={file} target={{ kind: "file", name: file }} actions={entryActions}>
-                          <FileRow name={file} selected={selectedFile === file} onClick={() => openFile(file)} />
-                        </EntryContextMenu>
-                      ),
-                    )}
-                    {!creatingFileFolder && newFileName !== "" && inlineFileForm}
-                    {folders.map((folder) => {
-                      const isOpen = openFolders.includes(folder.name);
-                      return (
-                        <Collapsible
-                          key={folder.name}
-                          open={isOpen}
-                          onOpenChange={(open) =>
+                  isVaultMode ? (
+                    <div className="flex flex-col gap-px">
+                      {vaultTree.map((node) => (
+                        <TreeNode
+                          key={node.id}
+                          node={node}
+                          activeCanonicalPath={canonicalPath(activeFilePath ?? "")}
+                          openFolders={openFolders}
+                          onToggleFolder={(path, open) =>
                             setOpenFolders((current) =>
                               open
-                                ? current.includes(folder.name)
+                                ? current.includes(path)
                                   ? current
-                                  : [...current, folder.name]
-                                : current.filter((name) => name !== folder.name),
+                                  : [...current, path]
+                                : current.filter((item) => item !== path),
                             )
                           }
-                        >
-                          {editingTarget?.kind === "folder" && editingTarget.name === folder.name ? (
-                            <RenameInput value={editingValue} onChange={setEditingValue} onCommit={commitRename} />
-                          ) : (
-                            <EntryContextMenu target={{ kind: "folder", name: folder.name }} actions={entryActions}>
-                              <CollapsibleTrigger
-                                render={
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="group/folder h-7 w-full justify-start gap-1.5 px-2 font-normal"
-                                  />
-                                }
-                              >
-                                <ChevronRight className="text-muted-foreground transition-transform group-data-panel-open/folder:rotate-90" />
-                                {isOpen ? (
-                                  <FolderOpen className="text-primary" />
-                                ) : (
-                                  <FolderIcon className="text-primary" />
-                                )}
-                                <span className="truncate">{folder.name}</span>
-                              </CollapsibleTrigger>
-                            </EntryContextMenu>
-                          )}
-                          <CollapsibleContent className="ml-3.5 flex flex-col gap-px border-l border-border pl-2">
-                            {folder.files.map((file) =>
-                              editingTarget?.folderName === folder.name && editingTarget.name === file ? (
-                                <RenameInput
-                                  key={file}
-                                  value={editingValue}
-                                  onChange={setEditingValue}
-                                  onCommit={commitRename}
-                                />
-                              ) : (
-                                <EntryContextMenu
-                                  key={file}
-                                  target={{ kind: "file", name: file, folderName: folder.name }}
-                                  actions={entryActions}
+                          onOpenFile={(path) => openVaultFile(path)}
+                          actions={entryActions}
+                          creatingFileFolder={creatingFileFolder}
+                          inlineFileForm={inlineFileForm}
+                        />
+                      ))}
+                      {!creatingFileFolder && newFileName !== "" && inlineFileForm}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-px">
+                      {files.map((file) =>
+                        editingTarget?.kind === "file" && editingTarget.name === file && !editingTarget.folderName ? (
+                          <RenameInput
+                            key={file}
+                            value={editingValue}
+                            onChange={setEditingValue}
+                            onCommit={commitRename}
+                          />
+                        ) : (
+                          <EntryContextMenu key={file} target={{ kind: "file", name: file }} actions={entryActions}>
+                            <FileRow name={file} selected={selectedFile === file} onClick={() => openFile(file)} />
+                          </EntryContextMenu>
+                        ),
+                      )}
+                      {!creatingFileFolder && newFileName !== "" && inlineFileForm}
+                      {folders.map((folder) => {
+                        const isOpen = openFolders.includes(folder.name);
+                        return (
+                          <Collapsible
+                            key={folder.name}
+                            open={isOpen}
+                            onOpenChange={(open) =>
+                              setOpenFolders((current) =>
+                                open
+                                  ? current.includes(folder.name)
+                                    ? current
+                                    : [...current, folder.name]
+                                  : current.filter((name) => name !== folder.name),
+                              )
+                            }
+                          >
+                            {editingTarget?.kind === "folder" && editingTarget.name === folder.name ? (
+                              <RenameInput value={editingValue} onChange={setEditingValue} onCommit={commitRename} />
+                            ) : (
+                              <EntryContextMenu target={{ kind: "folder", name: folder.name }} actions={entryActions}>
+                                <CollapsibleTrigger
+                                  render={
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="group/folder h-7 w-full justify-start gap-1.5 px-2 font-normal"
+                                    />
+                                  }
                                 >
-                                  <FileRow
-                                    name={file}
-                                    selected={selectedFile === `${folder.name}/${file}`}
-                                    onClick={() => openFile(file, folder.name)}
+                                  <ChevronRight className="text-muted-foreground transition-transform group-data-panel-open/folder:rotate-90" />
+                                  {isOpen ? (
+                                    <FolderOpen className="text-primary" />
+                                  ) : (
+                                    <FolderIcon className="text-primary" />
+                                  )}
+                                  <span className="truncate">{folder.name}</span>
+                                </CollapsibleTrigger>
+                              </EntryContextMenu>
+                            )}
+                            <CollapsibleContent className="ml-3.5 flex flex-col gap-px border-l border-border pl-2">
+                              {folder.files.map((file) =>
+                                editingTarget?.folderName === folder.name && editingTarget.name === file ? (
+                                  <RenameInput
+                                    key={file}
+                                    value={editingValue}
+                                    onChange={setEditingValue}
+                                    onCommit={commitRename}
                                   />
-                                </EntryContextMenu>
-                              ),
-                            )}
-                            {creatingFileFolder === folder.name && newFileName !== "" && inlineFileForm}
-                            {folder.files.length === 0 && !creatingFileFolder && (
-                              <span className="px-2 py-1 text-sm text-muted-foreground italic">Empty folder</span>
-                            )}
-                          </CollapsibleContent>
-                        </Collapsible>
-                      );
-                    })}
-                    {newFolderName !== "" && inlineFolderForm}
-                  </div>
+                                ) : (
+                                  <EntryContextMenu
+                                    key={file}
+                                    target={{ kind: "file", name: file, folderName: folder.name }}
+                                    actions={entryActions}
+                                  >
+                                    <FileRow
+                                      name={file}
+                                      selected={selectedFile === `${folder.name}/${file}`}
+                                      onClick={() => openFile(file, folder.name)}
+                                    />
+                                  </EntryContextMenu>
+                                ),
+                              )}
+                              {creatingFileFolder === folder.name && newFileName !== "" && inlineFileForm}
+                              {folder.files.length === 0 && !creatingFileFolder && (
+                                <span className="px-2 py-1 text-sm text-muted-foreground italic">Empty folder</span>
+                              )}
+                            </CollapsibleContent>
+                          </Collapsible>
+                        );
+                      })}
+                      {newFolderName !== "" && inlineFolderForm}
+                    </div>
+                  )
                 ) : (
                   <div className="flex flex-col gap-3">
                     <InputGroup className="h-8">
@@ -737,19 +916,32 @@ function EditorPage({
                     </InputGroup>
                     {query && (
                       <div className="flex flex-col gap-px">
-                        {searchResults.map(({ file, folderName }) => (
-                          <Button
-                            key={`${folderName ?? ""}/${file}`}
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground"
-                            onClick={() => openFile(file, folderName)}
-                          >
-                            <FileText />
-                            <span className="truncate">{folderName ? `${folderName} / ${file}` : file}</span>
-                          </Button>
-                        ))}
-                        {searchResults.length === 0 && (
+                        {isVaultMode
+                          ? vaultSearchResults.map((node) => (
+                              <Button
+                                key={node.id}
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground"
+                                onClick={() => openVaultFile(node.path)}
+                              >
+                                <FileText />
+                                <span className="truncate">{node.path.split("/").join(" / ")}.md</span>
+                              </Button>
+                            ))
+                          : searchResults.map(({ file, folderName }) => (
+                              <Button
+                                key={`${folderName ?? ""}/${file}`}
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground"
+                                onClick={() => openFile(file, folderName)}
+                              >
+                                <FileText />
+                                <span className="truncate">{folderName ? `${folderName} / ${file}` : file}</span>
+                              </Button>
+                            ))}
+                        {(isVaultMode ? vaultSearchResults.length : searchResults.length) === 0 && (
                           <span className="px-2 py-1 text-sm text-muted-foreground italic">No files found</span>
                         )}
                       </div>
