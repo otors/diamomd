@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseEncodedPath } from "../names/index.js";
 import {
+  createVaultFolderBodySchema,
   listVaultNodesResponseSchema,
+  nodeParamsSchema,
   openVaultBodySchema,
   openVaultNoteBodySchema,
+  renameNodeBodySchema,
   vaultNodeSchema,
 } from "./index.js";
 
@@ -72,13 +75,14 @@ describe("openVaultNoteBodySchema", () => {
 });
 
 describe("vaultNodeSchema", () => {
-  it("accepts parentId as null or a uuid", () => {
+  it("accepts parentId as null or a uuid and requires isFolder", () => {
     const rootChild = {
       id: SAMPLE_UUID,
       name: "welcome",
       displayName: "Welcome",
       extension: "md" as const,
       parentId: null,
+      isFolder: false,
     };
     const nestedChild = {
       id: SAMPLE_UUID,
@@ -86,6 +90,7 @@ describe("vaultNodeSchema", () => {
       displayName: "Roadmap",
       extension: "md" as const,
       parentId: PARENT_UUID,
+      isFolder: true,
     };
 
     expect(vaultNodeSchema.parse(rootChild)).toEqual(rootChild);
@@ -93,5 +98,49 @@ describe("vaultNodeSchema", () => {
     expect(listVaultNodesResponseSchema.parse({ nodes: [rootChild, nestedChild] })).toEqual({
       nodes: [rootChild, nestedChild],
     });
+    expect(
+      vaultNodeSchema.safeParse({
+        id: SAMPLE_UUID,
+        name: "missing-flag",
+        displayName: "missing-flag",
+        extension: "md",
+        parentId: null,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("createVaultFolderBodySchema", () => {
+  it("accepts valid single or nested percent-encoded folder paths", () => {
+    expect(createVaultFolderBodySchema.parse({ path: "projects" })).toEqual({ path: "projects" });
+    expect(createVaultFolderBodySchema.parse({ path: "caf%C3%A9/my%20folder" })).toEqual({
+      path: "caf%C3%A9/my%20folder",
+    });
+  });
+
+  it("rejects empty, '..' and 'a//b' folder paths", () => {
+    expect(createVaultFolderBodySchema.safeParse({ path: "" }).success).toBe(false);
+    expect(createVaultFolderBodySchema.safeParse({ path: ".." }).success).toBe(false);
+    expect(createVaultFolderBodySchema.safeParse({ path: "a//b" }).success).toBe(false);
+  });
+});
+
+describe("renameNodeBodySchema", () => {
+  it("accepts valid plain-text names including accents and spaces", () => {
+    expect(renameNodeBodySchema.parse({ name: "My Note" })).toEqual({ name: "My Note" });
+    expect(renameNodeBodySchema.parse({ name: "café notes" })).toEqual({ name: "café notes" });
+  });
+
+  it("rejects names with '/', empty, or ending in '.md'", () => {
+    expect(renameNodeBodySchema.safeParse({ name: "a/b" }).success).toBe(false);
+    expect(renameNodeBodySchema.safeParse({ name: "" }).success).toBe(false);
+    expect(renameNodeBodySchema.safeParse({ name: "note.md" }).success).toBe(false);
+  });
+});
+
+describe("nodeParamsSchema", () => {
+  it("accepts a valid uuid and rejects non-uuid nodeId", () => {
+    expect(nodeParamsSchema.parse({ nodeId: SAMPLE_UUID })).toEqual({ nodeId: SAMPLE_UUID });
+    expect(nodeParamsSchema.safeParse({ nodeId: "not-a-uuid" }).success).toBe(false);
   });
 });

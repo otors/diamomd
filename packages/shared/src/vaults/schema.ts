@@ -1,9 +1,24 @@
 import { z } from "zod";
 import { NODE_EXTENSIONS } from "../names/extensions.js";
 import { MAX_NAME_BYTES, MAX_PATH_BYTES } from "../names/limits.js";
+import { nameSchema } from "../names/schema.js";
 import { parseEncodedPath } from "../names/validate.js";
 
 export { invalidPathErrorSchema, noteNotFoundErrorSchema, openNoteResponseSchema } from "../notes/schema.js";
+
+const encodedRelativePathSchema = z
+  .string()
+  .max(MAX_PATH_BYTES * 3)
+  .superRefine((value, ctx) => {
+    const result = parseEncodedPath(value);
+    if (!result.ok) {
+      ctx.addIssue({
+        code: "custom",
+        message: result.error.message,
+        params: { reason: result.error.code, segmentIndex: result.error.segmentIndex },
+      });
+    }
+  });
 
 export const openVaultBodySchema = z.object({
   name: z
@@ -46,6 +61,7 @@ export const vaultNodeSchema = z.object({
   displayName: z.string(),
   extension: z.enum(NODE_EXTENSIONS),
   parentId: z.uuid().nullable(),
+  isFolder: z.boolean(),
 });
 
 export const listVaultNodesResponseSchema = z.object({
@@ -53,27 +69,50 @@ export const listVaultNodesResponseSchema = z.object({
 });
 
 export const openVaultNoteBodySchema = z.object({
-  path: z
-    .string()
-    .max(MAX_PATH_BYTES * 3)
-    .superRefine((value, ctx) => {
-      const result = parseEncodedPath(value);
-      if (!result.ok) {
-        ctx.addIssue({
-          code: "custom",
-          message: result.error.message,
-          params: { reason: result.error.code, segmentIndex: result.error.segmentIndex },
-        });
-      }
-    })
-    .describe(
-      "Note path relative to the vault, still percent-encoded. " +
-        'Each "/" starts a subnote. Example: "shopping/my%20list".',
-    ),
+  path: encodedRelativePathSchema.describe(
+    "Note path relative to the vault, still percent-encoded. " +
+      'Each "/" starts a subnote. Example: "shopping/my%20list".',
+  ),
+});
+
+export const createVaultFolderBodySchema = z.object({
+  path: encodedRelativePathSchema.describe(
+    'Folder path relative to the vault, still percent-encoded. Each "/" starts a subfolder. Example: "projects/2026".',
+  ),
+});
+
+export const createVaultFolderResponseSchema = z.object({
+  id: z.uuid(),
+  displayPath: z.array(z.string()),
+  created: z.boolean().describe("True if this request created the target folder itself."),
+});
+
+export const nodeParamsSchema = z.object({
+  nodeId: z.uuid(),
+});
+
+export const renameNodeBodySchema = z.object({
+  name: nameSchema.describe("New plain-text name for the node (single segment, not percent-encoded)."),
+});
+
+export const renameNodeResponseSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  displayName: z.string(),
 });
 
 export const vaultNotFoundErrorSchema = z.object({
   error: z.literal("VAULT_NOT_FOUND"),
+  message: z.string(),
+});
+
+export const nodeNotFoundErrorSchema = z.object({
+  error: z.literal("NODE_NOT_FOUND"),
+  message: z.string(),
+});
+
+export const nameConflictErrorSchema = z.object({
+  error: z.literal("NAME_CONFLICT"),
   message: z.string(),
 });
 
@@ -83,4 +122,11 @@ export type VaultParams = z.infer<typeof vaultParamsSchema>;
 export type VaultNode = z.infer<typeof vaultNodeSchema>;
 export type ListVaultNodesResponse = z.infer<typeof listVaultNodesResponseSchema>;
 export type OpenVaultNoteBody = z.infer<typeof openVaultNoteBodySchema>;
+export type CreateVaultFolderBody = z.infer<typeof createVaultFolderBodySchema>;
+export type CreateVaultFolderResponse = z.infer<typeof createVaultFolderResponseSchema>;
+export type NodeParams = z.infer<typeof nodeParamsSchema>;
+export type RenameNodeBody = z.infer<typeof renameNodeBodySchema>;
+export type RenameNodeResponse = z.infer<typeof renameNodeResponseSchema>;
 export type VaultNotFoundError = z.infer<typeof vaultNotFoundErrorSchema>;
+export type NodeNotFoundError = z.infer<typeof nodeNotFoundErrorSchema>;
+export type NameConflictError = z.infer<typeof nameConflictErrorSchema>;
