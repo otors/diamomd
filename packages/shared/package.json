@@ -17,6 +17,10 @@
     "./notes": {
       "types": "./dist/notes/index.d.ts",
       "default": "./dist/notes/index.js"
+    },
+    "./vaults": {
+      "types": "./dist/vaults/index.d.ts",
+      "default": "./dist/vaults/index.js"
     }
   },
   "scripts": {

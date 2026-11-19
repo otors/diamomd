@@ -1,0 +1,86 @@
+import { z } from "zod";
+import { NODE_EXTENSIONS } from "../names/extensions.js";
+import { MAX_NAME_BYTES, MAX_PATH_BYTES } from "../names/limits.js";
+import { parseEncodedPath } from "../names/validate.js";
+
+export { invalidPathErrorSchema, noteNotFoundErrorSchema, openNoteResponseSchema } from "../notes/schema.js";
+
+export const openVaultBodySchema = z.object({
+  name: z
+    .string()
+    .max(MAX_NAME_BYTES * 3)
+    .superRefine((value, ctx) => {
+      const result = parseEncodedPath(value);
+      if (!result.ok) {
+        ctx.addIssue({
+          code: "custom",
+          message: result.error.message,
+          params: { reason: result.error.code, segmentIndex: result.error.segmentIndex },
+        });
+        return;
+      }
+      if (result.segments.length !== 1) {
+        ctx.addIssue({
+          code: "custom",
+          message: 'The name cannot contain "/".',
+          params: { reason: "invalid_character" },
+        });
+      }
+    })
+    .describe("Vault name as a single percent-encoded segment (no '/' separators). Example: \"my%20vault\"."),
+});
+
+export const openVaultResponseSchema = z.object({
+  id: z.uuid(),
+  displayName: z.string(),
+  created: z.boolean().describe("True if this request created the vault itself."),
+});
+
+export const vaultParamsSchema = z.object({
+  vaultId: z.uuid(),
+});
+
+export const vaultNodeSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  displayName: z.string(),
+  extension: z.enum(NODE_EXTENSIONS),
+  parentId: z.uuid().nullable(),
+});
+
+export const listVaultNodesResponseSchema = z.object({
+  nodes: z.array(vaultNodeSchema),
+});
+
+export const openVaultNoteBodySchema = z.object({
+  path: z
+    .string()
+    .max(MAX_PATH_BYTES * 3)
+    .superRefine((value, ctx) => {
+      const result = parseEncodedPath(value);
+      if (!result.ok) {
+        ctx.addIssue({
+          code: "custom",
+          message: result.error.message,
+          params: { reason: result.error.code, segmentIndex: result.error.segmentIndex },
+        });
+      }
+    })
+    .describe(
+      "Note path relative to the vault, still percent-encoded. " +
+        'Each "/" starts a subnote. Example: "shopping/my%20list".',
+    ),
+});
+
+export const vaultNotFoundErrorSchema = z.object({
+  error: z.literal("VAULT_NOT_FOUND"),
+  message: z.string(),
+});
+
+export type OpenVaultBody = z.infer<typeof openVaultBodySchema>;
+export type OpenVaultResponse = z.infer<typeof openVaultResponseSchema>;
+export type VaultParams = z.infer<typeof vaultParamsSchema>;
+export type VaultNode = z.infer<typeof vaultNodeSchema>;
+export type ListVaultNodesResponse = z.infer<typeof listVaultNodesResponseSchema>;
+export type OpenVaultNoteBody = z.infer<typeof openVaultNoteBodySchema>;
+export type VaultNotFoundError = z.infer<typeof vaultNotFoundErrorSchema>;
