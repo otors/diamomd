@@ -1,8 +1,15 @@
 import { parseEncodedPath } from "@diamomd/shared/names";
-import { invalidPathErrorSchema, openVaultBodySchema, openVaultResponseSchema } from "@diamomd/shared/vaults";
+import {
+  invalidPathErrorSchema,
+  listVaultNodesResponseSchema,
+  openVaultBodySchema,
+  openVaultResponseSchema,
+  vaultNotFoundErrorSchema,
+  vaultParamsSchema,
+} from "@diamomd/shared/vaults";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
-import { openVault } from "./service.js";
+import { listVaultNodes, openVault } from "./service.js";
 
 const fastifyErrorSchema = z.object({
   statusCode: z.number().int(),
@@ -10,6 +17,8 @@ const fastifyErrorSchema = z.object({
   error: z.string(),
   message: z.string(),
 });
+
+const vaultNotFound = { error: "VAULT_NOT_FOUND", message: "No anonymous vault has this id." } as const;
 
 export const vaultRoutes: FastifyPluginAsyncZod = async (fastify) => {
   fastify.post(
@@ -42,6 +51,27 @@ export const vaultRoutes: FastifyPluginAsyncZod = async (fastify) => {
         });
       }
       return openVault(fastify.db, segment);
+    },
+  );
+
+  fastify.get(
+    "/vaults/:vaultId/nodes",
+    {
+      schema: {
+        tags: ["Vaults"],
+        summary: "List all nodes inside an anonymous vault",
+        params: vaultParamsSchema,
+        response: {
+          200: listVaultNodesResponseSchema,
+          400: fastifyErrorSchema,
+          404: vaultNotFoundErrorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const nodes = await listVaultNodes(fastify.db, request.params.vaultId);
+      if (!nodes) return reply.code(404).send(vaultNotFound);
+      return { nodes };
     },
   );
 };

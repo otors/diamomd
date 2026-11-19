@@ -1,4 +1,5 @@
-import type { OpenVaultResponse } from "@diamomd/shared/vaults";
+import type { OpenNoteResponse } from "@diamomd/shared/notes";
+import type { ListVaultNodesResponse, OpenVaultResponse } from "@diamomd/shared/vaults";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
@@ -20,11 +21,25 @@ beforeEach(async () => {
 });
 
 const open = (name: string) => app.inject({ method: "POST", url: "/vaults/open", payload: { name } });
+const listNodes = (vaultId: string) => app.inject({ method: "GET", url: `/vaults/${vaultId}/nodes` });
+const openNote = (path: string) => app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path } });
 
 async function openOk(name: string) {
   const response = await open(name);
   expect(response.statusCode).toBe(200);
   return response.json<OpenVaultResponse>();
+}
+
+async function openNoteOk(path: string) {
+  const response = await openNote(path);
+  expect(response.statusCode).toBe(200);
+  return response.json<OpenNoteResponse>();
+}
+
+async function listNodesOk(vaultId: string) {
+  const response = await listNodes(vaultId);
+  expect(response.statusCode).toBe(200);
+  return response.json<ListVaultNodesResponse>();
 }
 
 const allNodes = () => app.db.select().from(nodes);
@@ -73,5 +88,81 @@ describe("POST /vaults/open", () => {
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ statusCode: 400, code: "FST_ERR_VALIDATION" });
     expect(await allNodes()).toHaveLength(0);
+  });
+});
+
+describe("GET /vaults/:vaultId/nodes", () => {
+  it("returns an empty list for a newly created empty vault", async () => {
+    const vault = await openOk("vault");
+
+    expect(await listNodesOk(vault.id)).toEqual({ nodes: [] });
+  });
+
+  it("lists all descendants with correct parentIds and excludes the vault itself", async () => {
+    const vault = await openOk("vault");
+    const noteA = await openNoteOk("vault/a");
+    const noteB = await openNoteOk("vault/pasta/b");
+    const noteC = await openNoteOk("vault/pasta/sub/c");
+
+    const { nodes: result } = await listNodesOk(vault.id);
+    const byName = new Map(result.map((node) => [node.name, node]));
+
+    expect(result).toHaveLength(5);
+    expect(byName.has("vault")).toBe(false);
+    expect(byName.get("a")).toMatchObject({ id: noteA.id, parentId: vault.id, extension: "md" });
+    expect(byName.get("pasta")).toMatchObject({ parentId: vault.id, extension: "md" });
+    expect(byName.get("b")).toMatchObject({ id: noteB.id, parentId: byName.get("pasta")?.id, extension: "md" });
+    expect(byName.get("sub")).toMatchObject({ parentId: byName.get("pasta")?.id, extension: "md" });
+    expect(byName.get("c")).toMatchObject({ id: noteC.id, parentId: byName.get("sub")?.id, extension: "md" });
+  });
+
+  it("isolates nodes between different vaults", async () => {
+    const vault1 = await openOk("vault1");
+    const vault2 = await openOk("vault2");
+    await openNoteOk("vault1/only-one");
+    await openNoteOk("vault2/only-two");
+
+    const res1 = await listNodesOk(vault1.id);
+    const res2 = await listNodesOk(vault2.id);
+
+    expect(res1.nodes.map((n) => n.name)).toEqual(["only-one"]);
+    expect(res2.nodes.map((n) => n.name)).toEqual(["only-two"]);
+  });
+
+  it("returns 404 VAULT_NOT_FOUND for an unknown uuid", async () => {
+    const response = await listNodes("00000000-0000-4000-8000-000000000000");
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ error: "VAULT_NOT_FOUND" });
+  });
+
+  it("returns 404 VAULT_NOT_FOUND when the id belongs to a non-root node", async () => {
+    await openOk("vault");
+    const noteA = await openNoteOk("vault/a");
+
+    const response = await listNodes(noteA.id);
+
+    expect(response.statusCode).toBe(404);
+    expect(response.json()).toMatchObject({ error: "VAULT_NOT_FOUND" });
+  });
+
+  it("returns 400 when vaultId is not a uuid", async () => {
+    const response = await listNodes("not-a-uuid");
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ statusCode: 400, code: "FST_ERR_VALIDATION" });
+  });
+
+  it("returns nodes in deterministic order across consecutive calls", async () => {
+    const vault = await openOk("vault");
+    await openNoteOk("vault/z");
+    await openNoteOk("vault/pasta/b");
+    await openNoteOk("vault/a");
+    await openNoteOk("vault/pasta/a");
+
+    const first = await listNodesOk(vault.id);
+    const second = await listNodesOk(vault.id);
+
+    expect(first).toEqual(second);
   });
 });
