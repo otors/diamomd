@@ -371,7 +371,6 @@ function EditorPage({
   onNavigateNote?: (subPath: string) => void;
   anonymousNote?: AnonymousNoteController;
   vault?: VaultState;
-  resolvedNoteId?: string | null;
 }) {
   const { theme, setTheme } = useTheme();
   const isVaultMode = vault !== undefined;

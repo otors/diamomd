@@ -75,7 +75,6 @@ function RouteComponent() {
       }}
       anonymousNote={anonymousNote}
       vault={vault}
-      resolvedNoteId={noteId}
     />
   );
 }
