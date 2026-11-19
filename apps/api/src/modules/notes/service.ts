@@ -3,8 +3,8 @@ import type { NoteResponse, OpenNoteResponse } from "@diamomd/shared/notes";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { DrizzleDatabase } from "../../db/client.js";
 import { nodeContent, nodes } from "../../db/schema.js";
+import { findOrCreateSegment, type Transaction } from "../nodes/segments.js";
 
-type Transaction = Parameters<Parameters<DrizzleDatabase["transaction"]>[0]>[0];
 type Executor = DrizzleDatabase | Transaction;
 
 const isAnonymousNote = (id: string) => and(eq(nodes.id, id), isNull(nodes.ownerId), eq(nodes.extension, "md"));
@@ -36,28 +36,6 @@ export async function openAnonymousNote(
     const text = (await readNoteText(tx, id))?.text ?? "";
     return { id, displayPath, text, created };
   });
-}
-
-async function findOrCreateSegment(tx: Transaction, { name, displayName }: ParsedName, parentId: string | null) {
-  const [inserted] = await tx
-    .insert(nodes)
-    .values({ name, displayName, parentId, ownerId: null })
-    .onConflictDoNothing()
-    .returning({ id: nodes.id, displayName: nodes.displayName });
-  if (inserted) return { ...inserted, created: true };
-
-  const [existing] = await tx
-    .select({ id: nodes.id, displayName: nodes.displayName })
-    .from(nodes)
-    .where(
-      and(
-        isNull(nodes.ownerId),
-        parentId === null ? isNull(nodes.parentId) : eq(nodes.parentId, parentId),
-        eq(nodes.name, name),
-      ),
-    );
-  if (!existing) throw new Error(`Node "${name}" conflicted on insert but could not be read back`);
-  return { ...existing, created: false };
 }
 
 async function readNoteText(db: Executor, id: string): Promise<NoteResponse | undefined> {
