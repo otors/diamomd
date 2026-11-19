@@ -1,15 +1,17 @@
-import { parseEncodedPath } from "@diamomd/shared/names";
+import { MAX_SEGMENTS, parseEncodedPath } from "@diamomd/shared/names";
 import {
   invalidPathErrorSchema,
   listVaultNodesResponseSchema,
+  openNoteResponseSchema,
   openVaultBodySchema,
+  openVaultNoteBodySchema,
   openVaultResponseSchema,
   vaultNotFoundErrorSchema,
   vaultParamsSchema,
 } from "@diamomd/shared/vaults";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
-import { listVaultNodes, openVault } from "./service.js";
+import { listVaultNodes, openVault, openVaultNote } from "./service.js";
 
 const fastifyErrorSchema = z.object({
   statusCode: z.number().int(),
@@ -72,6 +74,42 @@ export const vaultRoutes: FastifyPluginAsyncZod = async (fastify) => {
       const nodes = await listVaultNodes(fastify.db, request.params.vaultId);
       if (!nodes) return reply.code(404).send(vaultNotFound);
       return { nodes };
+    },
+  );
+
+  fastify.post(
+    "/vaults/:vaultId/notes",
+    {
+      schema: {
+        tags: ["Vaults"],
+        summary: "Open a note inside an anonymous vault by relative path",
+        description:
+          "Returns the note at this relative path inside the vault, creating it and every missing parent folder. " +
+          "Safe to call concurrently: the same path is only ever created once.",
+        params: vaultParamsSchema,
+        body: openVaultNoteBodySchema,
+        response: {
+          200: openNoteResponseSchema,
+          400: z.union([invalidPathErrorSchema, fastifyErrorSchema]),
+          404: vaultNotFoundErrorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const parsed = parseEncodedPath(request.body.path);
+      if (!parsed.ok) {
+        return reply.code(400).send({ error: "INVALID_PATH" as const, ...parsed.error });
+      }
+      if (1 + parsed.segments.length > MAX_SEGMENTS) {
+        return reply.code(400).send({
+          error: "INVALID_PATH" as const,
+          code: "too_many_segments" as const,
+          message: `The path has too many levels (maximum ${MAX_SEGMENTS}).`,
+        });
+      }
+      const note = await openVaultNote(fastify.db, request.params.vaultId, parsed.segments);
+      if (!note) return reply.code(404).send(vaultNotFound);
+      return note;
     },
   );
 };

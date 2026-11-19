@@ -1,3 +1,4 @@
+import { MAX_SEGMENTS } from "@diamomd/shared/names";
 import type { OpenNoteResponse } from "@diamomd/shared/notes";
 import type { ListVaultNodesResponse, OpenVaultResponse } from "@diamomd/shared/vaults";
 import { sql } from "drizzle-orm";
@@ -23,6 +24,10 @@ beforeEach(async () => {
 const open = (name: string) => app.inject({ method: "POST", url: "/vaults/open", payload: { name } });
 const listNodes = (vaultId: string) => app.inject({ method: "GET", url: `/vaults/${vaultId}/nodes` });
 const openNote = (path: string) => app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path } });
+const openVaultNote = (vaultId: string, path: string) =>
+  app.inject({ method: "POST", url: `/vaults/${vaultId}/notes`, payload: { path } });
+const saveNote = (id: string, text: string) =>
+  app.inject({ method: "PUT", url: `/notes/${id}/text`, payload: { text } });
 
 async function openOk(name: string) {
   const response = await open(name);
@@ -40,6 +45,12 @@ async function listNodesOk(vaultId: string) {
   const response = await listNodes(vaultId);
   expect(response.statusCode).toBe(200);
   return response.json<ListVaultNodesResponse>();
+}
+
+async function openVaultNoteOk(vaultId: string, path: string) {
+  const response = await openVaultNote(vaultId, path);
+  expect(response.statusCode).toBe(200);
+  return response.json<OpenNoteResponse>();
 }
 
 const allNodes = () => app.db.select().from(nodes);
@@ -164,5 +175,107 @@ describe("GET /vaults/:vaultId/nodes", () => {
     const second = await listNodesOk(vault.id);
 
     expect(first).toEqual(second);
+  });
+});
+
+describe("POST /vaults/:vaultId/notes", () => {
+  it("creates a new note inside an existing vault and lists it under the vault", async () => {
+    const vault = await openOk("vault");
+
+    const note = await openVaultNoteOk(vault.id, "welcome");
+
+    expect(note).toMatchObject({ displayPath: ["welcome"], text: "", created: true });
+    const { nodes: result } = await listNodesOk(vault.id);
+    expect(result).toEqual([
+      { id: note.id, name: "welcome", displayName: "welcome", extension: "md", parentId: vault.id },
+    ]);
+  });
+
+  it("returns an existing note with the same id and created = false", async () => {
+    const vault = await openOk("vault");
+    const first = await openVaultNoteOk(vault.id, "welcome");
+
+    const second = await openVaultNoteOk(vault.id, "welcome");
+
+    expect(second).toEqual({ id: first.id, displayPath: ["welcome"], text: "", created: false });
+  });
+
+  it("creates multi-folder hierarchies with the vault as ancestor and returns relative displayPath", async () => {
+    const vault = await openOk("vault");
+
+    const note = await openVaultNoteOk(vault.id, "pasta/sub/c");
+
+    expect(note).toMatchObject({ displayPath: ["pasta", "sub", "c"], text: "", created: true });
+    const { nodes: result } = await listNodesOk(vault.id);
+    const byName = new Map(result.map((n) => [n.name, n]));
+    expect(result).toHaveLength(3);
+    expect(byName.get("pasta")?.parentId).toBe(vault.id);
+    expect(byName.get("sub")?.parentId).toBe(byName.get("pasta")?.id);
+    expect(byName.get("c")).toMatchObject({ id: note.id, parentId: byName.get("sub")?.id });
+  });
+
+  it("returns saved text when reopening a note after PUT /notes/:id/text", async () => {
+    const vault = await openOk("vault");
+    const created = await openVaultNoteOk(vault.id, "todo");
+    expect((await saveNote(created.id, "buy milk")).statusCode).toBe(204);
+
+    const reopened = await openVaultNoteOk(vault.id, "todo");
+
+    expect(reopened).toEqual({ id: created.id, displayPath: ["todo"], text: "buy milk", created: false });
+  });
+
+  it("accepts percent-encoded accents and spaces and returns decoded displayPath", async () => {
+    const vault = await openOk("vault");
+
+    const note = await openVaultNoteOk(vault.id, "Caf%C3%A9/My%20Note");
+
+    expect(note).toMatchObject({ displayPath: ["Café", "My Note"], text: "", created: true });
+  });
+
+  it("returns 404 VAULT_NOT_FOUND for unknown or non-root vaultId, and 400 for non-uuid", async () => {
+    const vault = await openOk("vault");
+    const note = await openVaultNoteOk(vault.id, "child");
+
+    const missing = await openVaultNote("00000000-0000-4000-8000-000000000000", "a");
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toMatchObject({ error: "VAULT_NOT_FOUND" });
+
+    const nonRoot = await openVaultNote(note.id, "a");
+    expect(nonRoot.statusCode).toBe(404);
+    expect(nonRoot.json()).toMatchObject({ error: "VAULT_NOT_FOUND" });
+
+    const badUuid = await openVaultNote("not-a-uuid", "a");
+    expect(badUuid.statusCode).toBe(400);
+    expect(badUuid.json()).toMatchObject({ statusCode: 400, code: "FST_ERR_VALIDATION" });
+  });
+
+  it.each(["", "a//b", "..", "note.md"])("rejects invalid path %j with 400", async (path) => {
+    const vault = await openOk("vault");
+
+    const response = await openVaultNote(vault.id, path);
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ statusCode: 400, code: "FST_ERR_VALIDATION" });
+    expect(await listNodesOk(vault.id)).toEqual({ nodes: [] });
+  });
+
+  it("rejects paths exceeding MAX_SEGMENTS when accounting for the vault level", async () => {
+    const vault = await openOk("vault");
+    const tooDeep = Array.from({ length: MAX_SEGMENTS }, (_, i) => `s${i}`).join("/");
+
+    const response = await openVaultNote(vault.id, tooDeep);
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: "INVALID_PATH", code: "too_many_segments" });
+  });
+
+  it("creates distinct notes for the same relative path in different vaults", async () => {
+    const vault1 = await openOk("vault1");
+    const vault2 = await openOk("vault2");
+
+    const note1 = await openVaultNoteOk(vault1.id, "shared/name");
+    const note2 = await openVaultNoteOk(vault2.id, "shared/name");
+
+    expect(note1.id).not.toBe(note2.id);
   });
 });

@@ -26,3 +26,22 @@ export async function findOrCreateSegment(tx: Transaction, { name, displayName }
   if (!existing) throw new Error(`Node "${name}" conflicted on insert but could not be read back`);
   return { ...existing, created: false };
 }
+
+export async function openSegmentPath(
+  tx: Transaction,
+  segments: readonly ParsedName[],
+  initialParentId: string | null,
+) {
+  let parentId = initialParentId;
+  let created = false;
+  const displayPath: string[] = [];
+
+  for (const segment of segments) {
+    const node = await findOrCreateSegment(tx, segment, parentId);
+    parentId = node.id;
+    created = node.created;
+    displayPath.push(node.displayName);
+  }
+
+  return { id: parentId!, displayPath, created };
+}
