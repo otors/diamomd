@@ -1,7 +1,10 @@
 import { MAX_SEGMENTS, parseEncodedPath } from "@diamomd/shared/names";
 import {
+  createVaultFolderBodySchema,
+  createVaultFolderResponseSchema,
   invalidPathErrorSchema,
   listVaultNodesResponseSchema,
+  nameConflictErrorSchema,
   openNoteResponseSchema,
   openVaultBodySchema,
   openVaultNoteBodySchema,
@@ -10,8 +13,9 @@ import {
   vaultParamsSchema,
 } from "@diamomd/shared/vaults";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
+import type { FastifyReply } from "fastify";
 import { z } from "zod";
-import { listVaultNodes, openVault, openVaultNote } from "./service.js";
+import { createVaultFolder, listVaultNodes, openVault, openVaultNote } from "./service.js";
 
 const fastifyErrorSchema = z.object({
   statusCode: z.number().int(),
@@ -21,6 +25,23 @@ const fastifyErrorSchema = z.object({
 });
 
 const vaultNotFound = { error: "VAULT_NOT_FOUND", message: "No anonymous vault has this id." } as const;
+
+function parseVaultRelativePath(rawPath: string, reply: FastifyReply) {
+  const parsed = parseEncodedPath(rawPath);
+  if (!parsed.ok) {
+    void reply.code(400).send({ error: "INVALID_PATH" as const, ...parsed.error });
+    return null;
+  }
+  if (1 + parsed.segments.length > MAX_SEGMENTS) {
+    void reply.code(400).send({
+      error: "INVALID_PATH" as const,
+      code: "too_many_segments" as const,
+      message: `The path has too many levels (maximum ${MAX_SEGMENTS}).`,
+    });
+    return null;
+  }
+  return parsed.segments;
+}
 
 export const vaultRoutes: FastifyPluginAsyncZod = async (fastify) => {
   fastify.post(
@@ -92,24 +113,56 @@ export const vaultRoutes: FastifyPluginAsyncZod = async (fastify) => {
           200: openNoteResponseSchema,
           400: z.union([invalidPathErrorSchema, fastifyErrorSchema]),
           404: vaultNotFoundErrorSchema,
+          409: nameConflictErrorSchema,
         },
       },
     },
     async (request, reply) => {
-      const parsed = parseEncodedPath(request.body.path);
-      if (!parsed.ok) {
-        return reply.code(400).send({ error: "INVALID_PATH" as const, ...parsed.error });
-      }
-      if (1 + parsed.segments.length > MAX_SEGMENTS) {
-        return reply.code(400).send({
-          error: "INVALID_PATH" as const,
-          code: "too_many_segments" as const,
-          message: `The path has too many levels (maximum ${MAX_SEGMENTS}).`,
+      const segments = parseVaultRelativePath(request.body.path, reply);
+      if (!segments) return;
+      const result = await openVaultNote(fastify.db, request.params.vaultId, segments);
+      if (result.status === "vault_not_found") return reply.code(404).send(vaultNotFound);
+      if (result.status === "conflict") {
+        return reply.code(409).send({
+          error: "NAME_CONFLICT" as const,
+          message: "A folder with this name already exists.",
         });
       }
-      const note = await openVaultNote(fastify.db, request.params.vaultId, parsed.segments);
-      if (!note) return reply.code(404).send(vaultNotFound);
-      return note;
+      return result.note;
+    },
+  );
+
+  fastify.post(
+    "/vaults/:vaultId/folders",
+    {
+      schema: {
+        tags: ["Vaults"],
+        summary: "Create a folder inside an anonymous vault by relative path",
+        description:
+          "Creates the folder at this relative path inside the vault along with any missing parent folders. " +
+          "Returns 409 if the target already exists as a note.",
+        params: vaultParamsSchema,
+        body: createVaultFolderBodySchema,
+        response: {
+          200: createVaultFolderResponseSchema,
+          400: z.union([invalidPathErrorSchema, fastifyErrorSchema]),
+          404: vaultNotFoundErrorSchema,
+          409: nameConflictErrorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const segments = parseVaultRelativePath(request.body.path, reply);
+      if (!segments) return;
+      const result = await createVaultFolder(fastify.db, request.params.vaultId, segments);
+      if (result.status === "vault_not_found") return reply.code(404).send(vaultNotFound);
+      if (result.status === "conflict") {
+        return reply.code(409).send({
+          error: "NAME_CONFLICT" as const,
+          message: "A note with this name already exists.",
+        });
+      }
+      return result.folder;
     },
   );
 };

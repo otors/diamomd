@@ -5,16 +5,21 @@ import { nodes } from "../../db/schema.js";
 
 export type Transaction = Parameters<Parameters<DrizzleDatabase["transaction"]>[0]>[0];
 
-export async function findOrCreateSegment(tx: Transaction, { name, displayName }: ParsedName, parentId: string | null) {
+export async function findOrCreateSegment(
+  tx: Transaction,
+  { name, displayName }: ParsedName,
+  parentId: string | null,
+  isFolder: boolean,
+) {
   const [inserted] = await tx
     .insert(nodes)
-    .values({ name, displayName, parentId, ownerId: null })
+    .values({ name, displayName, parentId, ownerId: null, isFolder })
     .onConflictDoNothing()
-    .returning({ id: nodes.id, displayName: nodes.displayName });
+    .returning({ id: nodes.id, displayName: nodes.displayName, isFolder: nodes.isFolder });
   if (inserted) return { ...inserted, created: true };
 
   const [existing] = await tx
-    .select({ id: nodes.id, displayName: nodes.displayName })
+    .select({ id: nodes.id, displayName: nodes.displayName, isFolder: nodes.isFolder })
     .from(nodes)
     .where(
       and(
@@ -31,17 +36,23 @@ export async function openSegmentPath(
   tx: Transaction,
   segments: readonly ParsedName[],
   initialParentId: string | null,
+  options?: { asFolder?: boolean },
 ) {
+  const asFolder = options?.asFolder ?? false;
   let parentId = initialParentId;
   let created = false;
+  let isTargetFolder = false;
   const displayPath: string[] = [];
 
-  for (const segment of segments) {
-    const node = await findOrCreateSegment(tx, segment, parentId);
+  for (const [index, segment] of segments.entries()) {
+    const isLast = index === segments.length - 1;
+    const isFolder = isLast ? asFolder : true;
+    const node = await findOrCreateSegment(tx, segment, parentId, isFolder);
     parentId = node.id;
     created = node.created;
+    isTargetFolder = node.isFolder;
     displayPath.push(node.displayName);
   }
 
-  return { id: parentId!, displayPath, created };
+  return { id: parentId!, displayPath, created, isFolder: isTargetFolder };
 }

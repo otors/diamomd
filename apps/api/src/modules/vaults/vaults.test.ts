@@ -1,6 +1,6 @@
 import { MAX_SEGMENTS } from "@diamomd/shared/names";
 import type { OpenNoteResponse } from "@diamomd/shared/notes";
-import type { ListVaultNodesResponse, OpenVaultResponse } from "@diamomd/shared/vaults";
+import type { CreateVaultFolderResponse, ListVaultNodesResponse, OpenVaultResponse } from "@diamomd/shared/vaults";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
@@ -26,6 +26,8 @@ const listNodes = (vaultId: string) => app.inject({ method: "GET", url: `/vaults
 const openNote = (path: string) => app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path } });
 const openVaultNote = (vaultId: string, path: string) =>
   app.inject({ method: "POST", url: `/vaults/${vaultId}/notes`, payload: { path } });
+const createVaultFolder = (vaultId: string, path: string) =>
+  app.inject({ method: "POST", url: `/vaults/${vaultId}/folders`, payload: { path } });
 const saveText = (id: string, text: string) =>
   app.db
     .insert(nodeContent)
@@ -56,6 +58,12 @@ async function openVaultNoteOk(vaultId: string, path: string) {
   return response.json<OpenNoteResponse>();
 }
 
+async function createVaultFolderOk(vaultId: string, path: string) {
+  const response = await createVaultFolder(vaultId, path);
+  expect(response.statusCode).toBe(200);
+  return response.json<CreateVaultFolderResponse>();
+}
+
 const allNodes = () => app.db.select().from(nodes);
 const allContent = () => app.db.select().from(nodeContent);
 
@@ -66,7 +74,7 @@ describe("POST /vaults/open", () => {
     expect(vault).toMatchObject({ displayName: "my-vault", created: true });
     const rows = await allNodes();
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ id: vault.id, ownerId: null, parentId: null, extension: "md" });
+    expect(rows[0]).toMatchObject({ id: vault.id, ownerId: null, parentId: null, extension: "md", isFolder: true });
     expect(await allContent()).toHaveLength(0);
   });
 
@@ -190,7 +198,7 @@ describe("POST /vaults/:vaultId/notes", () => {
     expect(note).toMatchObject({ displayPath: ["welcome"], text: "", created: true });
     const { nodes: result } = await listNodesOk(vault.id);
     expect(result).toEqual([
-      { id: note.id, name: "welcome", displayName: "welcome", extension: "md", parentId: vault.id },
+      { id: note.id, name: "welcome", displayName: "welcome", extension: "md", parentId: vault.id, isFolder: false },
     ]);
   });
 
@@ -212,9 +220,9 @@ describe("POST /vaults/:vaultId/notes", () => {
     const { nodes: result } = await listNodesOk(vault.id);
     const byName = new Map(result.map((n) => [n.name, n]));
     expect(result).toHaveLength(3);
-    expect(byName.get("pasta")?.parentId).toBe(vault.id);
-    expect(byName.get("sub")?.parentId).toBe(byName.get("pasta")?.id);
-    expect(byName.get("c")).toMatchObject({ id: note.id, parentId: byName.get("sub")?.id });
+    expect(byName.get("pasta")).toMatchObject({ parentId: vault.id, isFolder: true });
+    expect(byName.get("sub")).toMatchObject({ parentId: byName.get("pasta")?.id, isFolder: true });
+    expect(byName.get("c")).toMatchObject({ id: note.id, parentId: byName.get("sub")?.id, isFolder: false });
   });
 
   it("returns existing text when reopening a note", async () => {
@@ -280,5 +288,71 @@ describe("POST /vaults/:vaultId/notes", () => {
     const note2 = await openVaultNoteOk(vault2.id, "shared/name");
 
     expect(note1.id).not.toBe(note2.id);
+  });
+
+  it("returns 409 NAME_CONFLICT when opening a path that already exists as a folder", async () => {
+    const vault = await openOk("vault");
+    await createVaultFolderOk(vault.id, "docs");
+
+    const response = await openVaultNote(vault.id, "docs");
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: "NAME_CONFLICT" });
+  });
+
+  it("keeps an existing note x as isFolder = false when opening child x/y", async () => {
+    const vault = await openOk("vault");
+    const noteX = await openVaultNoteOk(vault.id, "x");
+    const noteY = await openVaultNoteOk(vault.id, "x/y");
+
+    const { nodes: result } = await listNodesOk(vault.id);
+    const byId = new Map(result.map((n) => [n.id, n]));
+    expect(byId.get(noteX.id)?.isFolder).toBe(false);
+    expect(byId.get(noteY.id)).toMatchObject({ parentId: noteX.id, isFolder: false });
+  });
+});
+
+describe("POST /vaults/:vaultId/folders", () => {
+  it("creates an empty folder and lists it in GET /vaults/:vaultId/nodes with isFolder = true", async () => {
+    const vault = await openOk("vault");
+
+    const folder = await createVaultFolderOk(vault.id, "empty");
+
+    expect(folder).toMatchObject({ displayPath: ["empty"], created: true });
+    expect(await listNodesOk(vault.id)).toEqual({
+      nodes: [
+        { id: folder.id, name: "empty", displayName: "empty", extension: "md", parentId: vault.id, isFolder: true },
+      ],
+    });
+  });
+
+  it("creates nested folder hierarchies with isFolder = true on every level", async () => {
+    const vault = await openOk("vault");
+
+    const folder = await createVaultFolderOk(vault.id, "a/b/c");
+
+    expect(folder).toMatchObject({ displayPath: ["a", "b", "c"], created: true });
+    const { nodes: result } = await listNodesOk(vault.id);
+    expect(result).toHaveLength(3);
+    expect(result.every((n) => n.isFolder)).toBe(true);
+  });
+
+  it("reopens an existing folder with the same id and created = false", async () => {
+    const vault = await openOk("vault");
+    const first = await createVaultFolderOk(vault.id, "projects");
+
+    const second = await createVaultFolderOk(vault.id, "projects");
+
+    expect(second).toEqual({ id: first.id, displayPath: ["projects"], created: false });
+  });
+
+  it("returns 409 NAME_CONFLICT when creating a folder over an existing note", async () => {
+    const vault = await openOk("vault");
+    await openVaultNoteOk(vault.id, "readme");
+
+    const response = await createVaultFolder(vault.id, "readme");
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: "NAME_CONFLICT" });
   });
 });
