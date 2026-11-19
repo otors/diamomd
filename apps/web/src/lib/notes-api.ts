@@ -1,4 +1,9 @@
-import { openNoteResponseSchema, type OpenNoteResponse } from "@diamomd/shared/notes";
+import {
+  noteResponseSchema,
+  openNoteResponseSchema,
+  type NoteResponse,
+  type OpenNoteResponse,
+} from "@diamomd/shared/notes";
 
 type ApiErrorBody = {
   error?: string;
@@ -18,7 +23,7 @@ export class ApiError extends Error {
   }
 }
 
-async function readError(response: Response): Promise<ApiError> {
+export async function readError(response: Response): Promise<ApiError> {
   let body: ApiErrorBody | undefined;
   try {
     body = (await response.json()) as ApiErrorBody;
@@ -48,6 +53,13 @@ export async function openAnonymousNote(path: string, signal?: AbortSignal): Pro
   });
   if (!response.ok) throw await readError(response);
   return openNoteResponseSchema.parse(await response.json());
+}
+
+/** Reads a note's text by id. */
+export async function getNote(id: string, signal?: AbortSignal): Promise<NoteResponse> {
+  const response = await fetch(`/notes/${encodeURIComponent(id)}`, { signal });
+  if (!response.ok) throw await readError(response);
+  return noteResponseSchema.parse(await response.json());
 }
 
 /** Replaces a note's whole text. The API answers 204, so there is no body to read. */

@@ -27,6 +27,7 @@ export default defineConfig({
     // these requests to the API. Production is expected to serve both from the same origin.
     proxy: {
       "/notes": "http://localhost:3333",
+      "/vaults": "http://localhost:3333",
     },
   },
 });

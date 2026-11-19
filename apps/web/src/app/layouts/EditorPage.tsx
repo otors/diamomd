@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { AnonymousNoteController, NoteSaveState } from "@/app/hooks/use-anonymous-note";
+import type { VaultState } from "@/app/hooks/use-vault";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
 import {
@@ -285,6 +286,8 @@ function EditorPage({
   activeFilePath?: string;
   onNavigateNote?: (subPath: string) => void;
   anonymousNote?: AnonymousNoteController;
+  vault?: VaultState;
+  resolvedNoteId?: string | null;
 }) {
   const { theme, setTheme } = useTheme();
   const readyNote = anonymousNote?.load.status === "ready" ? anonymousNote.load.note : undefined;
