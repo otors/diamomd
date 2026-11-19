@@ -94,6 +94,10 @@ export function useAnonymousNote({ enabled, pathKey }: { enabled: boolean; pathK
         session.disposed = true;
         session.controller?.abort();
         if (session.timer !== null) clearTimeout(session.timer);
+        if (session.lastSavedText !== session.latestText) {
+          // Flush pending edits for this note before switching to another note.
+          void saveNoteText(session.noteId, session.latestText, { keepalive: true }).catch(() => {});
+        }
       }
       sessionRef.current = null;
     };
@@ -114,7 +118,7 @@ export function useAnonymousNote({ enabled, pathKey }: { enabled: boolean; pathK
         const text = session.latestText;
         setSaveState({ key: session.key, status: "saving" });
         try {
-          await saveNoteText(session.noteId, text, controller.signal);
+          await saveNoteText(session.noteId, text, { signal: controller.signal });
         } catch {
           if (session.disposed) return;
           // Unknown whether the server stored this text, so make the next edit save again.
@@ -156,6 +160,24 @@ export function useAnonymousNote({ enabled, pathKey }: { enabled: boolean; pathK
     },
     [flush],
   );
+
+  useEffect(() => {
+    const flushOnPageHide = () => {
+      const session = sessionRef.current;
+      if (!session || session.disposed || session.lastSavedText === session.latestText) return;
+
+      if (session.timer !== null) {
+        clearTimeout(session.timer);
+        session.timer = null;
+      }
+
+      // Best-effort flush when the user closes or reloads the tab before the debounce fires.
+      void saveNoteText(session.noteId, session.latestText, { keepalive: true }).catch(() => {});
+    };
+
+    window.addEventListener("pagehide", flushOnPageHide);
+    return () => window.removeEventListener("pagehide", flushOnPageHide);
+  }, []);
 
   const retry = useCallback(() => setAttempt((current) => current + 1), []);
 

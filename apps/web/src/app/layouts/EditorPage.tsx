@@ -225,32 +225,86 @@ function SaveStatus({ state }: { state: NoteSaveState }) {
   );
 }
 
+const DEFAULT_FILES = ["Welcome.md", "Getting started.md"];
+const DEFAULT_FOLDERS: Folder[] = [{ name: "Projects", files: ["roadmap.md", "ideas.md"] }];
+
+function stripMdExtension(path: string): string {
+  return path.replace(/\.md$/i, "");
+}
+
+function toTabKey(subPath: string): string {
+  const clean = stripMdExtension(subPath);
+  return clean ? `${clean}.md` : "";
+}
+
+function buildInitialTree(initialTabKey: string) {
+  if (!initialTabKey) {
+    return { files: DEFAULT_FILES, folders: DEFAULT_FOLDERS, openFolders: ["Projects"] };
+  }
+
+  const slashIndex = initialTabKey.indexOf("/");
+  if (slashIndex === -1) {
+    return {
+      files: DEFAULT_FILES.includes(initialTabKey) ? DEFAULT_FILES : [...DEFAULT_FILES, initialTabKey],
+      folders: DEFAULT_FOLDERS,
+      openFolders: ["Projects"],
+    };
+  }
+
+  const folderName = initialTabKey.slice(0, slashIndex);
+  const fileName = initialTabKey.slice(slashIndex + 1);
+  if (!fileName || fileName.includes("/")) {
+    return { files: DEFAULT_FILES, folders: DEFAULT_FOLDERS, openFolders: ["Projects"] };
+  }
+
+  const existingFolder = DEFAULT_FOLDERS.find((folder) => folder.name === folderName);
+  const folders = existingFolder
+    ? DEFAULT_FOLDERS.map((folder) =>
+        folder.name === folderName && !folder.files.includes(fileName)
+          ? { ...folder, files: [...folder.files, fileName] }
+          : folder,
+      )
+    : [...DEFAULT_FOLDERS, { name: folderName, files: [fileName] }];
+
+  return {
+    files: DEFAULT_FILES,
+    folders,
+    openFolders: folderName === "Projects" ? ["Projects"] : ["Projects", folderName],
+  };
+}
+
 function EditorPage({
   username,
   notePath,
+  activeFilePath,
+  onNavigateNote,
   anonymousNote,
 }: {
   username?: string;
   notePath: string;
+  activeFilePath?: string;
+  onNavigateNote?: (subPath: string) => void;
   anonymousNote?: AnonymousNoteController;
 }) {
   const { theme, setTheme } = useTheme();
   const readyNote = anonymousNote?.load.status === "ready" ? anonymousNote.load.note : undefined;
-  const [markdown, setMarkdown] = useState(() => readyNote?.text ?? "# Testing write\n\nTest No Bold");
-  const [openTabs, setOpenTabs] = useState<string[]>(() => (readyNote ? [notePath] : []));
-  const [activeTab, setActiveTab] = useState(() => (readyNote ? notePath : ""));
+  const initialTabKey = activeFilePath ? toTabKey(activeFilePath) : "";
+  const [initialTree] = useState(() => buildInitialTree(initialTabKey));
+  const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
+  const [edited, setEdited] = useState<{ noteId: string; text: string } | null>(null);
+  const [openTabs, setOpenTabs] = useState<string[]>(() => (initialTabKey ? [initialTabKey] : []));
+  const [activeTab, setActiveTab] = useState(() => initialTabKey);
+  const [syncedFilePath, setSyncedFilePath] = useState(activeFilePath);
   const [previewing, setPreviewing] = useState(false);
-  const [tabContents, setTabContents] = useState<Record<string, string>>(() =>
-    readyNote ? { [notePath]: readyNote.text } : {},
-  );
+  const [tabContents, setTabContents] = useState<Record<string, string>>({});
   const [activePanel, setActivePanel] = useState<"explorer" | "search">("explorer");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsCategory, setSettingsCategory] = useState<"appearance" | "editor" | "about">("appearance");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedFile, setSelectedFile] = useState(() => (readyNote ? notePath : ""));
-  const [files, setFiles] = useState(["Welcome.md", "Getting started.md"]);
-  const [folders, setFolders] = useState<Folder[]>([{ name: "Projects", files: ["roadmap.md", "ideas.md"] }]);
-  const [openFolders, setOpenFolders] = useState<string[]>(["Projects"]);
+  const [selectedFile, setSelectedFile] = useState(() => initialTabKey);
+  const [files, setFiles] = useState(initialTree.files);
+  const [folders, setFolders] = useState<Folder[]>(initialTree.folders);
+  const [openFolders, setOpenFolders] = useState<string[]>(initialTree.openFolders);
   const [newFileName, setNewFileName] = useState("");
   const [newFolderName, setNewFolderName] = useState("");
   const [creatingFileFolder, setCreatingFileFolder] = useState<string | undefined>();
@@ -259,22 +313,36 @@ function EditorPage({
   const [editingTarget, setEditingTarget] = useState<ContextTarget | null>(null);
   const [editingValue, setEditingValue] = useState("");
 
+  if (activeFilePath !== syncedFilePath) {
+    setSyncedFilePath(activeFilePath);
+    if (activeFilePath) {
+      const nextTabKey = toTabKey(activeFilePath);
+      if (nextTabKey) {
+        setActiveTab(nextTabKey);
+        setSelectedFile(nextTabKey);
+        setOpenTabs((current) => (current.includes(nextTabKey) ? current : [...current, nextTabKey]));
+      }
+    }
+  }
+
   const prefix = username ? ["u", username] : ["a"];
-  const isNoteTab = readyNote !== undefined && activeTab === notePath;
+  const currentMarkdown = readyNote ? (edited?.noteId === readyNote.id ? edited.text : readyNote.text) : markdown;
 
   function openFile(file: string, folderName?: string, addToTabs = false, initialContent?: string) {
     const tabName = folderName ? `${folderName}/${file}` : file;
-    // Prioridade: o que já foi digitado nessa aba > conteúdo inicial (arquivo novo) > texto de exemplo.
-    const content =
-      tabContents[tabName] ??
-      initialContent ??
-      (folderName
-        ? `# ${file.replace(".md", "")}\n\nWrite your markdown here.`
-        : file === "Welcome.md"
-          ? "# Testing write\n\nTest No Bold"
-          : "# Getting started\n\nWrite your markdown here.");
-    setMarkdown(content);
-    setTabContents((current) => (tabName in current ? current : { ...current, [tabName]: content }));
+    if (!onNavigateNote) {
+      // Prioridade: o que já foi digitado nessa aba > conteúdo inicial (arquivo novo) > texto de exemplo.
+      const content =
+        tabContents[tabName] ??
+        initialContent ??
+        (folderName
+          ? `# ${file.replace(".md", "")}\n\nWrite your markdown here.`
+          : file === "Welcome.md"
+            ? "# Testing write\n\nTest No Bold"
+            : "# Getting started\n\nWrite your markdown here.");
+      setMarkdown(content);
+      setTabContents((current) => (tabName in current ? current : { ...current, [tabName]: content }));
+    }
     setSelectedFile(tabName);
     setActiveTab(tabName);
     setOpenTabs((current) => {
@@ -285,6 +353,7 @@ function EditorPage({
     });
     if (folderName) setOpenFolders((current) => (current.includes(folderName) ? current : [...current, folderName]));
     setActivePanel("explorer");
+    onNavigateNote?.(stripMdExtension(tabName));
   }
 
   // Botão "+" das abas: cria "Untitled.md" (ou "Untitled 1.md", ...) na raiz e já abre numa aba nova.
@@ -296,8 +365,7 @@ function EditorPage({
   }
 
   function closeTab(tabName: string) {
-    // The route's note has no other entry point: closing its tab would make the note unreachable.
-    if (readyNote && tabName === notePath) return;
+    if (onNavigateNote && openTabs.length <= 1) return;
     const remaining = openTabs.filter((tab) => tab !== tabName);
     setOpenTabs(remaining);
     if (activeTab === tabName) {
@@ -338,7 +406,8 @@ function EditorPage({
   function selectTab(tabName: string) {
     setActiveTab(tabName);
     setSelectedFile(tabName);
-    setMarkdown(tabContents[tabName] ?? "");
+    if (!onNavigateNote) setMarkdown(tabContents[tabName] ?? "");
+    onNavigateNote?.(stripMdExtension(tabName));
   }
 
   function createFileIn(folderName?: string) {
@@ -692,7 +761,7 @@ function EditorPage({
           className="relative flex h-full max-h-[982px] w-[calc(100%-355px)] min-w-0 flex-col items-stretch justify-center overflow-hidden p-1 [scrollbar-width:none] max-[900px]:w-[calc(100%-230px)] [&::-webkit-scrollbar]:hidden"
           aria-label="Editor markdown"
         >
-          {anonymousNote?.load.status === "loading" ? (
+          {anonymousNote?.load.status === "loading" || anonymousNote?.load.status === "idle" ? (
             <NoteLoading />
           ) : anonymousNote?.load.status === "error" ? (
             <NoteLoadError message={anonymousNote.load.message} onRetry={anonymousNote.retry} />
@@ -708,7 +777,7 @@ function EditorPage({
                   activeTab={activeTab}
                   onClose={closeTab}
                   onNew={createUntitledFile}
-                  canClose={(tab) => !readyNote || tab !== notePath}
+                  canClose={(tab) => !onNavigateNote || openTabs.length > 1 || tab !== activeTab}
                 />
               )}
               {activeTab && (
@@ -726,12 +795,16 @@ function EditorPage({
                   {/* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
                 O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */}
                   <MarkdownEditor
-                    key={activeTab}
-                    value={markdown}
+                    key={readyNote ? `${activeTab}:${readyNote.id}` : activeTab}
+                    value={currentMarkdown}
                     onChange={(value) => {
-                      setMarkdown(value);
-                      setTabContents((current) => ({ ...current, [activeTab]: value }));
-                      if (isNoteTab) anonymousNote?.change(value);
+                      if (readyNote) {
+                        setEdited({ noteId: readyNote.id, text: value });
+                        anonymousNote?.change(value);
+                      } else {
+                        setMarkdown(value);
+                        setTabContents((current) => ({ ...current, [activeTab]: value }));
+                      }
                     }}
                     className={cn(
                       "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
@@ -745,8 +818,8 @@ function EditorPage({
                       aria-label="Viewer"
                       className="mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 overflow-y-scroll border-x border-border px-18 pt-13 pb-40 outline-none [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
                     >
-                      {markdown.trim() ? (
-                        <MarkdownPreview value={markdown} />
+                      {currentMarkdown.trim() ? (
+                        <MarkdownPreview value={currentMarkdown} />
                       ) : (
                         <p className="text-muted-foreground">Nothing to preview yet.</p>
                       )}

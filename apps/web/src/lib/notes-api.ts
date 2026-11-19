@@ -51,12 +51,17 @@ export async function openAnonymousNote(path: string, signal?: AbortSignal): Pro
 }
 
 /** Replaces a note's whole text. The API answers 204, so there is no body to read. */
-export async function saveNoteText(id: string, text: string, signal?: AbortSignal): Promise<void> {
+export async function saveNoteText(
+  id: string,
+  text: string,
+  options?: { signal?: AbortSignal; keepalive?: boolean },
+): Promise<void> {
   const response = await fetch(`/notes/${encodeURIComponent(id)}/text`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text }),
-    signal,
+    signal: options?.signal,
+    keepalive: options?.keepalive,
   });
   if (!response.ok) throw await readError(response);
 }
