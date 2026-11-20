@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { FocusEvent, FormEvent, ReactNode } from "react";
 import type { ContextTarget, Folder } from "../../types/editor";
 import {
@@ -13,11 +13,14 @@ import {
   Settings,
   TriangleAlert,
 } from "lucide-react";
-import { canonicalize } from "@diamomd/shared/names";
+import { canonicalize, validateName } from "@diamomd/shared/names";
 import { Link } from "@tanstack/react-router";
 import type { AnonymousNoteController, NoteSaveState } from "@/app/hooks/use-anonymous-note";
 import type { VaultState } from "@/app/hooks/use-vault";
 import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
+import { deleteNode, renameNode } from "@/lib/nodes-api";
+import { ApiError } from "@/lib/notes-api";
+import { createVaultFolder, listVaultNodes } from "@/lib/vaults-api";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
 import {
@@ -128,7 +131,7 @@ function RenameInput({
 type EntryActions = {
   openInTab: (target: ContextTarget) => void;
   newFile: (folderName?: string) => void;
-  newFolder: () => void;
+  newFolder: (folderName?: string) => void;
   rename: (target: ContextTarget) => void;
   remove: (target: ContextTarget) => void;
 };
@@ -136,17 +139,15 @@ type EntryActions = {
 function EntryContextMenu({
   target,
   actions,
-  vaultMode = false,
   className,
   children,
 }: {
   target: ContextTarget;
   actions: EntryActions;
-  vaultMode?: boolean;
   className?: string;
   children: ReactNode;
 }) {
-  const newFileParent = target.kind === "folder" ? (target.folderName ?? target.name) : target.folderName;
+  const parentFolder = target.kind === "folder" ? (target.folderName ?? target.name) : target.folderName;
 
   return (
     <ContextMenu>
@@ -156,36 +157,15 @@ function EntryContextMenu({
         {target.kind === "file" && (
           <ContextMenuItem onClick={() => actions.openInTab(target)}>Open in tab</ContextMenuItem>
         )}
-        <ContextMenuItem onClick={() => actions.newFile(newFileParent)}>New file</ContextMenuItem>
-        {!vaultMode && <ContextMenuItem onClick={actions.newFolder}>New folder</ContextMenuItem>}
+        <ContextMenuItem onClick={() => actions.newFile(parentFolder)}>New file</ContextMenuItem>
+        <ContextMenuItem onClick={() => actions.newFolder(parentFolder)}>New folder</ContextMenuItem>
         {target.kind !== "root" && (
           <>
             <ContextMenuSeparator />
-            {vaultMode ? (
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger render={<div className="w-full" />}>
-                    <ContextMenuItem disabled>Rename</ContextMenuItem>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">Coming soon</TooltipContent>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger render={<div className="w-full" />}>
-                    <ContextMenuItem variant="destructive" disabled>
-                      Delete
-                    </ContextMenuItem>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">Coming soon</TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            ) : (
-              <>
-                <ContextMenuItem onClick={() => actions.rename(target)}>Rename</ContextMenuItem>
-                <ContextMenuItem variant="destructive" onClick={() => actions.remove(target)}>
-                  Delete
-                </ContextMenuItem>
-              </>
-            )}
+            <ContextMenuItem onClick={() => actions.rename(target)}>Rename</ContextMenuItem>
+            <ContextMenuItem variant="destructive" onClick={() => actions.remove(target)}>
+              Delete
+            </ContextMenuItem>
           </>
         )}
       </ContextMenuContent>
@@ -201,8 +181,14 @@ function TreeNode({
   onToggleFolder,
   onOpenFile,
   actions,
+  editingTarget,
+  editingValue,
+  onEditingValueChange,
+  onCommitRename,
   creatingFileFolder,
   inlineFileForm,
+  creatingFolderParent,
+  inlineFolderForm,
 }: {
   node: VaultTreeNode;
   parentPath?: string;
@@ -211,16 +197,26 @@ function TreeNode({
   onToggleFolder: (path: string, open: boolean) => void;
   onOpenFile: (path: string) => void;
   actions: EntryActions;
+  editingTarget: ContextTarget | null;
+  editingValue: string;
+  onEditingValueChange: (value: string) => void;
+  onCommitRename: () => void;
   creatingFileFolder?: string;
   inlineFileForm: ReactNode;
+  creatingFolderParent?: string;
+  inlineFolderForm: ReactNode;
 }) {
+  const isEditing = editingTarget?.nodeId === node.id;
+
   if (!node.isFolder) {
+    if (isEditing) {
+      return <RenameInput value={editingValue} onChange={onEditingValueChange} onCommit={onCommitRename} />;
+    }
     const selected = canonicalPath(node.path) === activeCanonicalPath;
     return (
       <EntryContextMenu
-        target={{ kind: "file", name: node.displayName, folderName: parentPath }}
+        target={{ kind: "file", name: node.displayName, folderName: parentPath, nodeId: node.id, nodePath: node.path }}
         actions={actions}
-        vaultMode
       >
         <FileRow name={`${node.displayName}.md`} selected={selected} onClick={() => onOpenFile(node.path)} />
       </EntryContextMenu>
@@ -230,25 +226,34 @@ function TreeNode({
   const isOpen = openFolders.includes(node.path);
   return (
     <Collapsible open={isOpen} onOpenChange={(open) => onToggleFolder(node.path, open)}>
-      <EntryContextMenu
-        target={{ kind: "folder", name: node.displayName, folderName: node.path }}
-        actions={actions}
-        vaultMode
-      >
-        <CollapsibleTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="sm"
-              className="group/folder h-7 w-full justify-start gap-1.5 px-2 font-normal"
-            />
-          }
+      {isEditing ? (
+        <RenameInput value={editingValue} onChange={onEditingValueChange} onCommit={onCommitRename} />
+      ) : (
+        <EntryContextMenu
+          target={{
+            kind: "folder",
+            name: node.displayName,
+            folderName: node.path,
+            nodeId: node.id,
+            nodePath: node.path,
+          }}
+          actions={actions}
         >
-          <ChevronRight className="text-muted-foreground transition-transform group-data-panel-open/folder:rotate-90" />
-          {isOpen ? <FolderOpen className="text-primary" /> : <FolderIcon className="text-primary" />}
-          <span className="truncate">{node.displayName}</span>
-        </CollapsibleTrigger>
-      </EntryContextMenu>
+          <CollapsibleTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="sm"
+                className="group/folder h-7 w-full justify-start gap-1.5 px-2 font-normal"
+              />
+            }
+          >
+            <ChevronRight className="text-muted-foreground transition-transform group-data-panel-open/folder:rotate-90" />
+            {isOpen ? <FolderOpen className="text-primary" /> : <FolderIcon className="text-primary" />}
+            <span className="truncate">{node.displayName}</span>
+          </CollapsibleTrigger>
+        </EntryContextMenu>
+      )}
       <CollapsibleContent className="ml-3.5 flex flex-col gap-px border-l border-border pl-2">
         {node.children.map((child) => (
           <TreeNode
@@ -260,11 +265,18 @@ function TreeNode({
             onToggleFolder={onToggleFolder}
             onOpenFile={onOpenFile}
             actions={actions}
+            editingTarget={editingTarget}
+            editingValue={editingValue}
+            onEditingValueChange={onEditingValueChange}
+            onCommitRename={onCommitRename}
             creatingFileFolder={creatingFileFolder}
             inlineFileForm={inlineFileForm}
+            creatingFolderParent={creatingFolderParent}
+            inlineFolderForm={inlineFolderForm}
           />
         ))}
         {creatingFileFolder === node.path && inlineFileForm}
+        {creatingFolderParent === node.path && inlineFolderForm}
       </CollapsibleContent>
     </Collapsible>
   );
@@ -283,7 +295,15 @@ function NoteLoading() {
   );
 }
 
-function NoteLoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+function NoteLoadError({
+  message,
+  onRetry,
+  fallbackPath,
+}: {
+  message: string;
+  onRetry: () => void;
+  fallbackPath?: string;
+}) {
   return (
     <div
       className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-card px-6 text-center"
@@ -294,9 +314,15 @@ function NoteLoadError({ message, onRetry }: { message: string; onRetry: () => v
         <p className="text-sm font-medium">Couldn't load this note</p>
         <p className="max-w-md text-sm text-muted-foreground">{message}</p>
       </div>
-      <Button variant="outline" size="sm" onClick={onRetry}>
-        Try again
-      </Button>
+      {fallbackPath ? (
+        <Button variant="outline" size="sm" render={<Link to="/a/$" params={{ _splat: fallbackPath }} />}>
+          Back to Welcome
+        </Button>
+      ) : (
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
     </div>
   );
 }
@@ -368,7 +394,7 @@ function EditorPage({
   username?: string;
   notePath: string;
   activeFilePath?: string;
-  onNavigateNote?: (subPath: string) => void;
+  onNavigateNote?: (subPath: string, options?: { replace?: boolean }) => void;
   anonymousNote?: AnonymousNoteController;
   vault?: VaultState;
 }) {
@@ -396,10 +422,18 @@ function EditorPage({
   const [newFileName, setNewFileName] = useState("");
   const [newFolderName, setNewFolderName] = useState("");
   const [creatingFileFolder, setCreatingFileFolder] = useState<string | undefined>();
+  const [creatingFolderParent, setCreatingFolderParent] = useState<string | undefined>();
+  const [sidebarError, setSidebarError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ContextTarget | null>(null);
   const [editingTarget, setEditingTarget] = useState<ContextTarget | null>(null);
   const [editingValue, setEditingValue] = useState("");
+
+  useEffect(() => {
+    if (!sidebarError) return;
+    const timer = setTimeout(() => setSidebarError(null), 4000);
+    return () => clearTimeout(timer);
+  }, [sidebarError]);
 
   if (activeFilePath !== syncedFilePath) {
     setSyncedFilePath(activeFilePath);
@@ -547,7 +581,9 @@ function EditorPage({
     setNewFileName(" ");
   }
 
-  function createFolderFromMenu() {
+  function createFolderFromMenu(folderName?: string) {
+    setCreatingFolderParent(folderName);
+    if (folderName) setOpenFolders((current) => (current.includes(folderName) ? current : [...current, folderName]));
     setNewFolderName(" ");
   }
 
@@ -556,11 +592,75 @@ function EditorPage({
     setEditingValue(target.name);
   }
 
-  function commitRename() {
+  async function commitRename() {
     const target = editingTarget;
-    const typedName = editingValue.trim();
-    if (!target || !typedName) return setEditingTarget(null);
-    const name = target.kind === "file" && !typedName.toLowerCase().endsWith(".md") ? `${typedName}.md` : typedName;
+    const typedRaw = editingValue.trim();
+    if (!target || !typedRaw) return setEditingTarget(null);
+
+    if (isVaultMode) {
+      setEditingTarget(null);
+      const typedName = stripMdExtension(typedRaw);
+      if (!typedName || typedName === target.name || !target.nodeId || !target.nodePath) return;
+
+      const parsed = validateName(typedName);
+      if (!parsed.ok) {
+        setSidebarError(parsed.error.message);
+        return;
+      }
+
+      try {
+        const updated = await renameNode(target.nodeId, typedName);
+        vault.updateNode(updated.id, { name: updated.name, displayName: updated.displayName });
+
+        const oldPath = target.nodePath;
+        const slashIndex = oldPath.lastIndexOf("/");
+        const newPath =
+          slashIndex === -1 ? updated.displayName : `${oldPath.slice(0, slashIndex)}/${updated.displayName}`;
+        const oldTab = toTabKey(oldPath);
+        const newTab = toTabKey(newPath);
+
+        const remapTab = (key: string) => {
+          if (target.kind === "folder") {
+            return key.startsWith(`${oldPath}/`) ? `${newPath}/${key.slice(oldPath.length + 1)}` : key;
+          }
+          return key === oldTab ? newTab : key;
+        };
+
+        const remapFolder = (path: string) =>
+          path === oldPath
+            ? newPath
+            : path.startsWith(`${oldPath}/`)
+              ? `${newPath}/${path.slice(oldPath.length + 1)}`
+              : path;
+
+        setOpenTabs((current) => current.map(remapTab));
+        if (target.kind === "folder") {
+          setOpenFolders((current) => current.map(remapFolder));
+        }
+
+        const nextActive = remapTab(activeTab);
+        if (nextActive !== activeTab) {
+          const nextSubPath = stripMdExtension(nextActive);
+          setActiveTab(nextActive);
+          setSelectedFile(nextActive);
+          setSyncedFilePath(nextSubPath);
+          onNavigateNote?.(nextSubPath, { replace: true });
+        } else if (selectedFile === oldTab) {
+          setSelectedFile(newTab);
+        }
+      } catch (error) {
+        if (error instanceof ApiError && error.code === "NAME_CONFLICT") {
+          setSidebarError("An item with this name already exists in this folder");
+        } else if (error instanceof ApiError && error.code === "NODE_NOT_FOUND") {
+          setSidebarError("This item no longer exists.");
+        } else {
+          setSidebarError("Couldn't rename this item.");
+        }
+      }
+      return;
+    }
+
+    const name = target.kind === "file" && !typedRaw.toLowerCase().endsWith(".md") ? `${typedRaw}.md` : typedRaw;
     if (name === target.name) return setEditingTarget(null);
     const siblings =
       target.kind === "folder"
@@ -596,9 +696,71 @@ function EditorPage({
     setDeleteOpen(true);
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     const target = pendingDelete;
     if (!target) return;
+
+    if (isVaultMode) {
+      if (!target.nodeId || !target.nodePath) {
+        setDeleteOpen(false);
+        return;
+      }
+
+      const targetId = target.nodeId;
+      const targetPath = target.nodePath;
+
+      // Collect target and all descendant node ids so pending saves cannot resurrect deleted notes.
+      const toDiscard = new Set<string>([targetId]);
+      let added = true;
+      while (added) {
+        added = false;
+        for (const node of vault.nodes) {
+          if (node.parentId && toDiscard.has(node.parentId) && !toDiscard.has(node.id)) {
+            toDiscard.add(node.id);
+            added = true;
+          }
+        }
+      }
+      for (const id of toDiscard) anonymousNote?.discard?.(id);
+
+      try {
+        await deleteNode(targetId);
+      } catch (error) {
+        const alreadyGone = error instanceof ApiError && error.status === 404 && error.code === "NODE_NOT_FOUND";
+        if (!alreadyGone) {
+          setSidebarError("Couldn't delete this item.");
+          setDeleteOpen(false);
+          return;
+        }
+      }
+
+      vault.removeNodes(targetId);
+      const targetTab = toTabKey(targetPath);
+      const shouldRemoveTab = (key: string) =>
+        target.kind === "folder" ? key.startsWith(`${targetPath}/`) : key === targetTab;
+
+      const remaining = openTabs.filter((tab) => !shouldRemoveTab(tab));
+      setOpenTabs(remaining);
+      if (target.kind === "folder") {
+        setOpenFolders((current) =>
+          current.filter((path) => path !== targetPath && !path.startsWith(`${targetPath}/`)),
+        );
+      }
+
+      if (shouldRemoveTab(activeTab)) {
+        const nextTab = remaining[remaining.length - 1];
+        if (nextTab) {
+          selectTab(nextTab);
+        } else {
+          setActiveTab("");
+          setSelectedFile("");
+          onNavigateNote?.("Welcome", { replace: true });
+        }
+      }
+      setDeleteOpen(false);
+      return;
+    }
+
     if (target.kind === "folder") setFolders((current) => current.filter((folder) => folder.name !== target.name));
     else if (target.folderName)
       setFolders((current) =>
@@ -652,10 +814,62 @@ function EditorPage({
     openFile(fileName, folderName, true, exists ? undefined : "");
   }
 
-  function createFolder(event: FormEvent<HTMLFormElement>) {
+  async function createFolder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = newFolderName.trim();
-    if (!name || folders.some((folder) => folder.name === name)) return;
+    if (!name) return;
+
+    if (isVaultMode) {
+      const vaultId = vault.vault?.id;
+      if (!vaultId) return;
+
+      const parsed = validateName(name);
+      if (!parsed.ok) {
+        setSidebarError(parsed.error.message);
+        return;
+      }
+
+      const parentPath = creatingFolderParent;
+      const relativePath = parentPath ? `${parentPath}/${name}` : name;
+      setNewFolderName("");
+      setCreatingFolderParent(undefined);
+
+      try {
+        const created = await createVaultFolder(vaultId, relativePath);
+        if (created.displayPath.length === 1) {
+          const displayName = created.displayPath[0]!;
+          vault.addNodes([
+            {
+              id: created.id,
+              name: canonicalize(displayName),
+              displayName,
+              extension: "md",
+              parentId: vaultId,
+              isFolder: true,
+            },
+          ]);
+        } else {
+          const { nodes } = await listVaultNodes(vaultId);
+          vault.addNodes(nodes);
+        }
+
+        const folderPath = created.displayPath.join("/");
+        const toOpen = [...ancestorPaths(folderPath), folderPath];
+        setOpenFolders((current) => {
+          const missing = toOpen.filter((path) => !current.includes(path));
+          return missing.length > 0 ? [...current, ...missing] : current;
+        });
+      } catch (error) {
+        if (error instanceof ApiError && (error.code === "NAME_CONFLICT" || error.status === 409)) {
+          setSidebarError("A note with this name already exists");
+        } else {
+          setSidebarError(error instanceof Error ? error.message : "Couldn't create folder.");
+        }
+      }
+      return;
+    }
+
+    if (folders.some((folder) => folder.name === name)) return;
     setFolders((current) => [...current, { name, files: [] }]);
     setOpenFolders((current) => [...current, name]);
     setNewFolderName("");
@@ -665,6 +879,7 @@ function EditorPage({
     setNewFileName("");
     setNewFolderName("");
     setCreatingFileFolder(undefined);
+    setCreatingFolderParent(undefined);
   }
 
   function cancelOnOutsideFocus(event: FocusEvent<HTMLFormElement>) {
@@ -776,12 +991,20 @@ function EditorPage({
           <EntryContextMenu
             target={{ kind: "root", name: "" }}
             actions={entryActions}
-            vaultMode={isVaultMode}
             className="flex w-[300px] min-w-0 flex-col rounded-r-xl bg-background max-[900px]:w-[175px]"
           >
             <h2 className="border-b border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground">
               {activePanel === "explorer" ? "Explorer" : "Search"}
             </h2>
+            {sidebarError && (
+              <div
+                role="alert"
+                className="flex items-center gap-1.5 border-b border-border bg-destructive/10 px-3 py-1.5 text-xs text-destructive"
+              >
+                <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">{sidebarError}</span>
+              </div>
+            )}
             <ScrollArea className="min-h-0 flex-1">
               <div className="min-h-full p-3">
                 {activePanel === "explorer" ? (
@@ -804,11 +1027,18 @@ function EditorPage({
                           }
                           onOpenFile={(path) => openVaultFile(path)}
                           actions={entryActions}
+                          editingTarget={editingTarget}
+                          editingValue={editingValue}
+                          onEditingValueChange={setEditingValue}
+                          onCommitRename={commitRename}
                           creatingFileFolder={creatingFileFolder}
                           inlineFileForm={inlineFileForm}
+                          creatingFolderParent={creatingFolderParent}
+                          inlineFolderForm={inlineFolderForm}
                         />
                       ))}
                       {!creatingFileFolder && newFileName !== "" && inlineFileForm}
+                      {!creatingFolderParent && newFolderName !== "" && inlineFolderForm}
                     </div>
                   ) : (
                     <div className="flex flex-col gap-px">
@@ -958,7 +1188,15 @@ function EditorPage({
           {anonymousNote?.load.status === "loading" || anonymousNote?.load.status === "idle" ? (
             <NoteLoading />
           ) : anonymousNote?.load.status === "error" ? (
-            <NoteLoadError message={anonymousNote.load.message} onRetry={anonymousNote.retry} />
+            <NoteLoadError
+              message={anonymousNote.load.message}
+              onRetry={anonymousNote.retry}
+              fallbackPath={
+                anonymousNote.load.fallbackSubPath
+                  ? `${notePath.split("/")[0]}/${anonymousNote.load.fallbackSubPath}`
+                  : undefined
+              }
+            />
           ) : (
             <Tabs
               value={activeTab}
@@ -989,7 +1227,7 @@ function EditorPage({
                   {/* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
                 O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */}
                   <MarkdownEditor
-                    key={readyNote ? `${activeTab}:${readyNote.id}` : activeTab}
+                    key={readyNote ? readyNote.id : activeTab}
                     value={currentMarkdown}
                     onChange={(value) => {
                       if (readyNote) {

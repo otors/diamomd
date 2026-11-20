@@ -9,11 +9,13 @@ export type ResolvedNoteState = {
   status: "idle" | "loading" | "ready" | "error";
   noteId: string | null;
   error: string | null;
+  isFolderError?: boolean;
   retry: () => void;
 };
 
 type ResolveResult =
-  { key: string; status: "ready"; noteId: string } | { key: string; status: "error"; message: string };
+  | { key: string; status: "ready"; noteId: string }
+  | { key: string; status: "error"; message: string; isFolderError?: boolean };
 
 /**
  * Walks the flat node list from `vaultId` down through `subPath` segments,
@@ -93,7 +95,8 @@ export function useResolveNote({ vault, subPath }: { vault: VaultState; subPath:
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setResolved({ key, status: "error", message: describeResolveError(error) });
+        const isFolderError = error instanceof ApiError && (error.code === "NAME_CONFLICT" || error.status === 409);
+        setResolved({ key, status: "error", message: describeResolveError(error), isFolderError });
       });
 
     return () => controller.abort();
@@ -114,7 +117,7 @@ export function useResolveNote({ vault, subPath }: { vault: VaultState; subPath:
   }
 
   if (isKnownFolder) {
-    return { status: "error", noteId: null, error: "This path is a folder", retry };
+    return { status: "error", noteId: null, error: "This path is a folder", isFolderError: true, retry };
   }
 
   if (existingId) {
@@ -124,7 +127,7 @@ export function useResolveNote({ vault, subPath }: { vault: VaultState; subPath:
   if (resolved?.key === requestKey) {
     return resolved.status === "ready"
       ? { status: "ready", noteId: resolved.noteId, error: null, retry }
-      : { status: "error", noteId: null, error: resolved.message, retry };
+      : { status: "error", noteId: null, error: resolved.message, isFolderError: resolved.isFolderError, retry };
   }
 
   return { status: "loading", noteId: null, error: null, retry };
