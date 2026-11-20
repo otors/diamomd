@@ -22,7 +22,7 @@
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
-    "postinstall": "pnpm --filter @diamomd/shared build",
+    "postinstall": "pnpm --filter \"./packages/*\" build",
     "prepare": "husky",
     "test": "pnpm -r --no-bail test",
     "lint": "pnpm -r --no-bail lint",

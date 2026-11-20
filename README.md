@@ -18,7 +18,7 @@ cd diamomd
 pnpm install
 ```
 
-`pnpm install` also builds `packages/shared` (the other packages need it) and installs the pre-commit hook.
+`pnpm install` also builds the packages in `packages/` (the apps need them) and installs the pre-commit hook.
 
 ## Environment variables
 
