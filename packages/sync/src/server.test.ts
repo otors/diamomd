@@ -2,11 +2,12 @@ import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { applyAwarenessUpdate, Awareness } from "y-protocols/awareness";
 import { readSyncMessage } from "y-protocols/sync";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import * as Y from "yjs";
-import { ConnectionTimeout, ResetConnection, ServerShutdown } from "./close-events.js";
+import { ConnectionTimeout, InternalError, ResetConnection, ServerShutdown } from "./close-events.js";
 import type { SyncConnection } from "./connection.js";
 import { awarenessMessage, MessageType, syncStep1Message, updateMessage } from "./messages.js";
+import type { PersistenceErrorContext, SyncPersistence } from "./persistence.js";
 import { SyncServer } from "./server.js";
 
 interface AwarenessChanges {
@@ -83,6 +84,45 @@ class TestClient {
   }
 }
 
+class MemoryPersistence implements SyncPersistence {
+  readonly states = new Map<string, Uint8Array>();
+  loads = 0;
+  failingLoads = 0;
+  #gate: Promise<void> | undefined;
+  #release: (() => void) | undefined;
+
+  hold() {
+    this.#gate = new Promise((resolve) => (this.#release = resolve));
+  }
+
+  release() {
+    this.#release?.();
+    this.#gate = undefined;
+  }
+
+  storeText(documentName: string, text: string) {
+    const doc = new Y.Doc();
+    doc.getText("content").insert(0, text);
+    this.states.set(documentName, Y.encodeStateAsUpdate(doc));
+    doc.destroy();
+  }
+
+  async load(documentName: string, doc: Y.Doc) {
+    this.loads++;
+    await this.#gate;
+    if (this.failingLoads > 0) {
+      this.failingLoads--;
+      throw new Error("load failed");
+    }
+    const state = this.states.get(documentName);
+    if (state) Y.applyUpdate(doc, state);
+  }
+
+  async store(documentName: string, doc: Y.Doc) {
+    this.states.set(documentName, Y.encodeStateAsUpdate(doc));
+  }
+}
+
 let server: SyncServer;
 const clients: TestClient[] = [];
 
@@ -94,6 +134,11 @@ function connect(documentName = "note") {
 
 function settle() {
   while (clients.some((client) => client.pump()));
+}
+
+async function flush() {
+  await new Promise((resolve) => setImmediate(resolve));
+  settle();
 }
 
 afterEach(async () => {
@@ -224,5 +269,125 @@ describe("SyncServer", () => {
     expect(a.closedWith).toEqual({ code: ResetConnection.code, reason: ResetConnection.reason });
     expect(b.closedWith).toBeUndefined();
     expect(server.hasDocument("note")).toBe(true);
+  });
+});
+
+describe("SyncServer loading stored documents", () => {
+  let persistence: MemoryPersistence;
+  let onError: Mock<(error: unknown, context: PersistenceErrorContext) => void>;
+
+  function start() {
+    persistence = new MemoryPersistence();
+    onError = vi.fn();
+    server = new SyncServer({ persistence, onError });
+  }
+
+  it("gives a client the stored content", async () => {
+    start();
+    persistence.storeText("note", "stored");
+
+    const a = connect();
+    await flush();
+
+    expect(a.text.toString()).toBe("stored");
+  });
+
+  it("sends nothing until the document has loaded, and keeps what the client sent meanwhile", async () => {
+    start();
+    persistence.storeText("note", "stored ");
+    persistence.hold();
+
+    const a = connect();
+    a.text.insert(0, "typed");
+    a.setPresence({ name: "a" });
+    settle();
+    expect(a.receivedTypes).toEqual([]);
+
+    persistence.release();
+    await flush();
+
+    const b = connect();
+    settle();
+    expect(b.text.toString()).toBe(a.text.toString());
+    expect(b.text.toString()).toContain("stored ");
+    expect(b.text.toString()).toContain("typed");
+    expect(b.awareness.getStates().get(a.doc.clientID)).toEqual({ name: "a" });
+  });
+
+  it("loads a document once for clients that connect while it is loading", async () => {
+    start();
+    persistence.storeText("note", "shared");
+    persistence.hold();
+
+    const a = connect();
+    const b = connect();
+    persistence.release();
+    await flush();
+
+    expect(persistence.loads).toBe(1);
+    expect(a.text.toString()).toBe("shared");
+    expect(b.text.toString()).toBe("shared");
+  });
+
+  it("closes waiting clients with 1011 when loading fails, and loads again for the next client", async () => {
+    start();
+    persistence.storeText("note", "second try");
+    persistence.failingLoads = 1;
+
+    const a = connect();
+    const b = connect();
+    await flush();
+
+    expect(a.closedWith).toEqual({ code: InternalError.code, reason: InternalError.reason });
+    expect(b.closedWith).toEqual({ code: InternalError.code, reason: InternalError.reason });
+    expect(server.hasDocument("note")).toBe(false);
+    expect(onError).toHaveBeenCalledWith(expect.any(Error), { documentName: "note", operation: "load" });
+
+    const next = connect();
+    await flush();
+    expect(persistence.loads).toBe(2);
+    expect(next.text.toString()).toBe("second try");
+  });
+
+  it("drops a document whose only client left while it was loading", async () => {
+    start();
+    persistence.hold();
+
+    const a = connect();
+    a.leave();
+    expect(server.hasDocument("note")).toBe(true);
+
+    persistence.release();
+    await flush();
+    expect(server.hasDocument("note")).toBe(false);
+  });
+
+  it("closes waiting clients with 1001 on destroy and waits for the load to finish", async () => {
+    start();
+    persistence.hold();
+    const a = connect();
+
+    let destroyed = false;
+    const destroying = server.destroy().then(() => (destroyed = true));
+    expect(a.closedWith?.code).toBe(ServerShutdown.code);
+    await flush();
+    expect(destroyed).toBe(false);
+
+    persistence.release();
+    await destroying;
+    expect(server.hasDocument("note")).toBe(false);
+  });
+
+  it("resets a client that sends too much while the document is loading", async () => {
+    start();
+    persistence.hold();
+
+    const a = connect();
+    for (let i = 0; i <= 1000; i++) a.connection.handleMessage(awarenessMessage(a.awareness, []));
+
+    expect(a.closedWith).toEqual({ code: ResetConnection.code, reason: ResetConnection.reason });
+    persistence.release();
+    await flush();
+    expect(server.hasDocument("note")).toBe(false);
   });
 });

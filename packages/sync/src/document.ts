@@ -14,6 +14,8 @@ export class SyncDocument {
   readonly awareness = new Awareness(this.doc);
   /** Each connection with the awareness client ids it has announced, so they can be removed when it leaves. */
   readonly #connections = new Map<Connection, Set<number>>();
+  readonly #waiting = new Set<Connection>();
+  loading: Promise<void> | undefined;
 
   constructor(readonly name: string) {
     this.awareness.setLocalState(null);
@@ -22,11 +24,21 @@ export class SyncDocument {
   }
 
   get connectionCount(): number {
-    return this.#connections.size;
+    return this.#connections.size + this.#waiting.size;
   }
 
   connections(): Connection[] {
-    return [...this.#connections.keys()];
+    return [...this.#connections.keys(), ...this.#waiting];
+  }
+
+  addWaitingConnection(connection: Connection): void {
+    this.#waiting.add(connection);
+  }
+
+  takeWaitingConnections(): Connection[] {
+    const waiting = [...this.#waiting];
+    this.#waiting.clear();
+    return waiting;
   }
 
   addConnection(connection: Connection): void {
@@ -34,6 +46,7 @@ export class SyncDocument {
   }
 
   removeConnection(connection: Connection): void {
+    this.#waiting.delete(connection);
     const clients = this.#connections.get(connection);
     if (!clients) return;
     this.#connections.delete(connection);

@@ -18,6 +18,9 @@ export interface SyncConnection {
   handleClose(): void;
 }
 
+const MAX_QUEUED_MESSAGES = 1000;
+const MAX_QUEUED_BYTES = 5 * 1024 * 1024;
+
 export class Connection implements SyncConnection {
   readonly #socket: SyncSocket;
   readonly #document: SyncDocument;
@@ -25,6 +28,8 @@ export class Connection implements SyncConnection {
   readonly #onClosed: (connection: Connection) => void;
   #closed = false;
   #idleTimer: ReturnType<typeof setTimeout> | undefined;
+  #queue: Uint8Array[] | undefined = [];
+  #queuedBytes = 0;
 
   constructor(
     socket: SyncSocket,
@@ -36,11 +41,18 @@ export class Connection implements SyncConnection {
     this.#document = document;
     this.#idleTimeoutMs = idleTimeoutMs;
     this.#onClosed = onClosed;
-    document.addConnection(this);
-    this.send(syncStep1Message(document.doc));
-    const clients = [...document.awareness.getStates().keys()];
-    if (clients.length > 0) this.send(awarenessMessage(document.awareness, clients));
     this.#resetIdleTimer();
+  }
+
+  attach(): void {
+    if (this.#closed || !this.#queue) return;
+    const queued = this.#queue;
+    this.#queue = undefined;
+    this.#document.addConnection(this);
+    this.send(syncStep1Message(this.#document.doc));
+    const clients = [...this.#document.awareness.getStates().keys()];
+    if (clients.length > 0) this.send(awarenessMessage(this.#document.awareness, clients));
+    for (const data of queued) this.#handleMessage(data);
   }
 
   send(data: Uint8Array): void {
@@ -50,9 +62,13 @@ export class Connection implements SyncConnection {
   handleMessage(data: Uint8Array): void {
     if (this.#closed) return;
     this.#resetIdleTimer();
-    try {
-      this.#readMessage(data);
-    } catch {
+    if (!this.#queue) {
+      this.#handleMessage(data);
+      return;
+    }
+    this.#queue.push(data);
+    this.#queuedBytes += data.byteLength;
+    if (this.#queue.length > MAX_QUEUED_MESSAGES || this.#queuedBytes > MAX_QUEUED_BYTES) {
       this.close(ResetConnection);
     }
   }
@@ -60,6 +76,7 @@ export class Connection implements SyncConnection {
   handleClose(): void {
     if (this.#closed) return;
     this.#closed = true;
+    this.#queue = undefined;
     clearTimeout(this.#idleTimer);
     this.#onClosed(this);
   }
@@ -68,6 +85,15 @@ export class Connection implements SyncConnection {
     if (this.#closed) return;
     this.#socket.close(event.code, event.reason);
     this.handleClose();
+  }
+
+  #handleMessage(data: Uint8Array): void {
+    if (this.#closed) return;
+    try {
+      this.#readMessage(data);
+    } catch {
+      this.close(ResetConnection);
+    }
   }
 
   #readMessage(data: Uint8Array): void {
