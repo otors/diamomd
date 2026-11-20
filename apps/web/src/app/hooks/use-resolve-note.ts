@@ -19,23 +19,33 @@ type ResolveResult =
  * Walks the flat node list from `vaultId` down through `subPath` segments,
  * matching each segment by its canonical `name`. Returns `null` if any segment is missing.
  */
-export function findNodeIdByPath(nodes: readonly VaultNode[], vaultId: string, subPath: string): string | null {
+export function findNodeByPath(nodes: readonly VaultNode[], vaultId: string, subPath: string): VaultNode | null {
   if (!subPath) return null;
   const segments = subPath.split("/");
   if (segments.some((segment) => segment === "")) return null;
 
   let parentId = vaultId;
+  let current: VaultNode | null = null;
   for (const segment of segments) {
     const targetName = canonicalize(segment);
     const match = nodes.find((node) => node.parentId === parentId && node.name === targetName);
     if (!match) return null;
+    current = match;
     parentId = match.id;
   }
-  return parentId;
+  return current;
+}
+
+export function findNodeIdByPath(nodes: readonly VaultNode[], vaultId: string, subPath: string): string | null {
+  const node = findNodeByPath(nodes, vaultId, subPath);
+  return node && !node.isFolder ? node.id : null;
 }
 
 function describeResolveError(error: unknown): string {
-  if (error instanceof ApiError && error.code === "INVALID_PATH") return error.message;
+  if (error instanceof ApiError) {
+    if (error.code === "NAME_CONFLICT" || error.status === 409) return "This path is a folder";
+    if (error.code === "INVALID_PATH") return error.message;
+  }
   return "Couldn't open this note. Check that the API is running and try again.";
 }
 
@@ -44,12 +54,14 @@ export function useResolveNote({ vault, subPath }: { vault: VaultState; subPath:
   const [resolved, setResolved] = useState<ResolveResult | null>(null);
 
   const vaultId = vault.vault?.id ?? "";
-  const existingId = vault.status === "ready" && vaultId ? findNodeIdByPath(vault.nodes, vaultId, subPath) : null;
+  const existingNode = vault.status === "ready" && vaultId ? findNodeByPath(vault.nodes, vaultId, subPath) : null;
+  const existingId = existingNode && !existingNode.isFolder ? existingNode.id : null;
+  const isKnownFolder = existingNode?.isFolder ?? false;
   const requestKey = `${vaultId}:${subPath}#${attempt}`;
   const addNodes = vault.addNodes;
 
   useEffect(() => {
-    if (vault.status !== "ready" || !vaultId || !subPath || existingId) return;
+    if (vault.status !== "ready" || !vaultId || !subPath || existingNode) return;
 
     const controller = new AbortController();
     const key = requestKey;
@@ -67,6 +79,7 @@ export function useResolveNote({ vault, subPath }: { vault: VaultState; subPath:
               displayName,
               extension: "md",
               parentId: vaultId,
+              isFolder: false,
             },
           ]);
         } else {
@@ -84,7 +97,7 @@ export function useResolveNote({ vault, subPath }: { vault: VaultState; subPath:
       });
 
     return () => controller.abort();
-  }, [vault.status, vaultId, subPath, existingId, requestKey, addNodes]);
+  }, [vault.status, vaultId, subPath, existingNode, requestKey, addNodes]);
 
   const retry = useCallback(() => setAttempt((current) => current + 1), []);
 
@@ -98,6 +111,10 @@ export function useResolveNote({ vault, subPath }: { vault: VaultState; subPath:
 
   if (vault.status === "loading") {
     return { status: "loading", noteId: null, error: null, retry };
+  }
+
+  if (isKnownFolder) {
+    return { status: "error", noteId: null, error: "This path is a folder", retry };
   }
 
   if (existingId) {

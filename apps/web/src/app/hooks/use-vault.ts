@@ -15,6 +15,8 @@ export type VaultState = {
   error: string | null;
   retry: () => void;
   addNodes: (newNodes: readonly VaultNode[]) => void;
+  updateNode: (id: string, patch: { name: string; displayName: string }) => void;
+  removeNodes: (rootId: string) => void;
 };
 
 type VaultLoaded =
@@ -73,16 +75,64 @@ export function useVault(vaultName: string): VaultState {
     [requestKey],
   );
 
+  const updateNode = useCallback(
+    (id: string, patch: { name: string; displayName: string }) => {
+      setLoaded((current) => {
+        if (!current || current.key !== requestKey || current.status !== "ready") return current;
+        return {
+          ...current,
+          nodes: current.nodes.map((node) =>
+            node.id === id ? { ...node, name: patch.name, displayName: patch.displayName } : node,
+          ),
+        };
+      });
+    },
+    [requestKey],
+  );
+
+  const removeNodes = useCallback(
+    (rootId: string) => {
+      setLoaded((current) => {
+        if (!current || current.key !== requestKey || current.status !== "ready") return current;
+        const toRemove = new Set<string>([rootId]);
+        let added = true;
+        while (added) {
+          added = false;
+          for (const node of current.nodes) {
+            if (node.parentId && toRemove.has(node.parentId) && !toRemove.has(node.id)) {
+              toRemove.add(node.id);
+              added = true;
+            }
+          }
+        }
+        return {
+          ...current,
+          nodes: current.nodes.filter((node) => !toRemove.has(node.id)),
+        };
+      });
+    },
+    [requestKey],
+  );
+
   if (!vaultName) {
-    return { status: "error", vault: null, nodes: [], error: "Invalid vault name.", retry, addNodes };
+    return {
+      status: "error",
+      vault: null,
+      nodes: [],
+      error: "Invalid vault name.",
+      retry,
+      addNodes,
+      updateNode,
+      removeNodes,
+    };
   }
 
   if (loaded?.key !== requestKey) {
-    return { status: "loading", vault: null, nodes: [], error: null, retry, addNodes };
+    return { status: "loading", vault: null, nodes: [], error: null, retry, addNodes, updateNode, removeNodes };
   }
 
   if (loaded.status === "error") {
-    return { status: "error", vault: null, nodes: [], error: loaded.message, retry, addNodes };
+    return { status: "error", vault: null, nodes: [], error: loaded.message, retry, addNodes, updateNode, removeNodes };
   }
 
   return {
@@ -92,5 +142,7 @@ export function useVault(vaultName: string): VaultState {
     error: null,
     retry,
     addNodes,
+    updateNode,
+    removeNodes,
   };
 }

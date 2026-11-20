@@ -1,7 +1,9 @@
 import {
+  createVaultFolderResponseSchema,
   listVaultNodesResponseSchema,
   openNoteResponseSchema,
   openVaultResponseSchema,
+  type CreateVaultFolderResponse,
   type ListVaultNodesResponse,
   type OpenVaultResponse,
 } from "@diamomd/shared/vaults";
@@ -48,4 +50,20 @@ export async function openVaultNote(
   });
   if (!response.ok) throw await readError(response);
   return openNoteResponseSchema.parse(await response.json());
+}
+
+/** Creates a folder (and missing parent folders) inside a vault at a relative path. */
+export async function createVaultFolder(
+  vaultId: string,
+  relativePath: string,
+  signal?: AbortSignal,
+): Promise<CreateVaultFolderResponse> {
+  const response = await fetch(`/vaults/${encodeURIComponent(vaultId)}/folders`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ path: encodePathSegments(relativePath) }),
+    signal,
+  });
+  if (!response.ok) throw await readError(response);
+  return createVaultFolderResponseSchema.parse(await response.json());
 }
