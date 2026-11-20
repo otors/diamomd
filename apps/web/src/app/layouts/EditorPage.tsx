@@ -2,7 +2,6 @@ import { Fragment, useEffect, useState } from "react";
 import type { FocusEvent, FormEvent, ReactNode } from "react";
 import type { ContextTarget, Folder } from "../../types/editor";
 import {
-  Check,
   ChevronRight,
   FileText,
   Files,
@@ -15,7 +14,7 @@ import {
 } from "lucide-react";
 import { canonicalize, validateName } from "@diamomd/shared/names";
 import { Link } from "@tanstack/react-router";
-import type { AnonymousNoteController, NoteSaveState } from "@/app/hooks/use-anonymous-note";
+import type { AnonymousNoteController } from "@/app/hooks/use-anonymous-note";
 import type { VaultState } from "@/app/hooks/use-vault";
 import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
 import { deleteNode, renameNode } from "@/lib/nodes-api";
@@ -36,6 +35,7 @@ import {
 import { MarkdownPreview } from "@/components/editor/markdown-preview";
 import { EditorTabList } from "@/components/editor/editor-tabs";
 import { MarkdownEditor } from "@/components/editor/markdown-editor";
+import { SaveStatus } from "@/components/editor/save-status";
 import { ViewModeSwitch } from "@/components/editor/view-mode-switch";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -322,33 +322,6 @@ function NoteLoadError({
         <Button variant="outline" size="sm" onClick={onRetry}>
           Try again
         </Button>
-      )}
-    </div>
-  );
-}
-
-function SaveStatus({ state }: { state: NoteSaveState }) {
-  if (state === "idle") return null;
-
-  return (
-    <div className="ml-auto flex shrink-0 items-center gap-1.5 text-sm" aria-live="polite">
-      {state === "saving" && (
-        <>
-          <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-hidden />
-          <span className="text-muted-foreground">Saving…</span>
-        </>
-      )}
-      {state === "saved" && (
-        <>
-          <Check className="size-3.5 text-muted-foreground" aria-hidden />
-          <span className="text-muted-foreground">Saved</span>
-        </>
-      )}
-      {state === "error" && (
-        <>
-          <TriangleAlert className="size-3.5 text-destructive" aria-hidden />
-          <span className="text-destructive">Couldn't save. Your next edit will retry.</span>
-        </>
       )}
     </div>
   );
