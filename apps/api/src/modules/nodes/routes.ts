@@ -7,7 +7,7 @@ import {
 } from "@diamomd/shared/vaults";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
-import { renameNode } from "./service.js";
+import { deleteNode, renameNode } from "./service.js";
 
 const fastifyErrorSchema = z.object({
   statusCode: z.number().int(),
@@ -46,6 +46,29 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
         });
       }
       return result.node;
+    },
+  );
+
+  fastify.delete(
+    "/nodes/:nodeId",
+    {
+      schema: {
+        tags: ["Nodes"],
+        summary: "Delete an anonymous note or folder",
+        description:
+          "Deletes a note or folder and all of its descendants inside an anonymous vault. Vault root nodes cannot be deleted here.",
+        params: nodeParamsSchema,
+        response: {
+          204: z.null().describe("Deleted"),
+          400: fastifyErrorSchema,
+          404: nodeNotFoundErrorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const deleted = await deleteNode(fastify.db, request.params.nodeId);
+      if (!deleted) return reply.code(404).send(nodeNotFound);
+      return reply.code(204).send(null);
     },
   );
 };

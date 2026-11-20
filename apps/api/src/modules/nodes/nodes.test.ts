@@ -8,6 +8,7 @@ import type {
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
+import { nodeContent } from "../../db/schema.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 
@@ -35,6 +36,7 @@ const saveNote = (id: string, text: string) =>
   app.inject({ method: "PUT", url: `/notes/${id}/text`, payload: { text } });
 const rename = (nodeId: string, name: string) =>
   app.inject({ method: "PATCH", url: `/nodes/${nodeId}`, payload: { name } });
+const removeNode = (nodeId: string) => app.inject({ method: "DELETE", url: `/nodes/${nodeId}` });
 
 async function openVaultOk(name: string) {
   const response = await openVault(name);
@@ -171,5 +173,106 @@ describe("PATCH /nodes/:nodeId", () => {
       name: "café com leite",
       displayName: "Café com Leite",
     });
+  });
+});
+
+describe("DELETE /nodes/:nodeId", () => {
+  it("deletes a note, removes it from vault listing, and returns 404 on GET /notes/:id", async () => {
+    const vault = await openVaultOk("vault");
+    const note = await openVaultNoteOk(vault.id, "temp");
+
+    const response = await removeNode(note.id);
+
+    expect(response.statusCode).toBe(204);
+    expect(response.body).toBe("");
+    expect((await listNodes(vault.id)).json<ListVaultNodesResponse>()).toEqual({ nodes: [] });
+    const getRes = await readNote(note.id);
+    expect(getRes.statusCode).toBe(404);
+    expect(getRes.json()).toMatchObject({ error: "NOTE_NOT_FOUND" });
+  });
+
+  it("deletes a folder and all its descendants while keeping the vault and siblings", async () => {
+    const vault = await openVaultOk("vault");
+    const folder = await createFolderOk(vault.id, "pasta");
+    await openVaultNoteOk(vault.id, "pasta/b");
+    await openVaultNoteOk(vault.id, "pasta/sub/c");
+    const sibling = await openVaultNoteOk(vault.id, "sibling");
+
+    const response = await removeNode(folder.id);
+
+    expect(response.statusCode).toBe(204);
+    expect((await listNodes(vault.id)).json<ListVaultNodesResponse>()).toEqual({
+      nodes: [
+        {
+          id: sibling.id,
+          name: "sibling",
+          displayName: "sibling",
+          extension: "md",
+          parentId: vault.id,
+          isFolder: false,
+        },
+      ],
+    });
+  });
+
+  it("cascades deletion to node_content and recreating the same path starts empty", async () => {
+    const vault = await openVaultOk("vault");
+    const note = await openVaultNoteOk(vault.id, "todo");
+    expect((await saveNote(note.id, "secret text")).statusCode).toBe(204);
+
+    expect((await removeNode(note.id)).statusCode).toBe(204);
+    expect(await app.db.select().from(nodeContent)).toHaveLength(0);
+
+    const recreated = await openVaultNoteOk(vault.id, "todo");
+    expect(recreated.id).not.toBe(note.id);
+    expect(recreated).toMatchObject({ created: true, text: "" });
+  });
+
+  it("deletes a note that also has children", async () => {
+    const vault = await openVaultOk("vault");
+    const x = await openVaultNoteOk(vault.id, "x");
+    expect((await saveNote(x.id, "x text")).statusCode).toBe(204);
+    await openVaultNoteOk(vault.id, "x/y");
+
+    expect((await removeNode(x.id)).statusCode).toBe(204);
+    expect((await listNodes(vault.id)).json<ListVaultNodesResponse>()).toEqual({ nodes: [] });
+  });
+
+  it("returns 404 for a vault root or unknown uuid, and 400 for non-uuid", async () => {
+    const vault = await openVaultOk("vault");
+
+    const vaultDelete = await removeNode(vault.id);
+    expect(vaultDelete.statusCode).toBe(404);
+    expect(vaultDelete.json()).toMatchObject({ error: "NODE_NOT_FOUND" });
+    expect((await listNodes(vault.id)).statusCode).toBe(200);
+
+    const missing = await removeNode("00000000-0000-4000-8000-000000000000");
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toMatchObject({ error: "NODE_NOT_FOUND" });
+
+    const badUuid = await removeNode("not-a-uuid");
+    expect(badUuid.statusCode).toBe(400);
+    expect(badUuid.json()).toMatchObject({ statusCode: 400, code: "FST_ERR_VALIDATION" });
+  });
+
+  it("returns 204 on first delete and 404 on second delete", async () => {
+    const vault = await openVaultOk("vault");
+    const note = await openVaultNoteOk(vault.id, "once");
+
+    expect((await removeNode(note.id)).statusCode).toBe(204);
+    const second = await removeNode(note.id);
+    expect(second.statusCode).toBe(404);
+    expect(second.json()).toMatchObject({ error: "NODE_NOT_FOUND" });
+  });
+
+  it("isolates deletion to the target vault", async () => {
+    const vault1 = await openVaultOk("vault1");
+    const vault2 = await openVaultOk("vault2");
+    const note1 = await openVaultNoteOk(vault1.id, "shared");
+    const note2 = await openVaultNoteOk(vault2.id, "shared");
+
+    expect((await removeNode(note1.id)).statusCode).toBe(204);
+    expect((await listNodes(vault1.id)).json<ListVaultNodesResponse>()).toEqual({ nodes: [] });
+    expect((await listNodes(vault2.id)).json<ListVaultNodesResponse>().nodes.map((n) => n.id)).toEqual([note2.id]);
   });
 });
