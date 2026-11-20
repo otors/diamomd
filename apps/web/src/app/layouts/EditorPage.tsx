@@ -283,14 +283,25 @@ function TreeNode({
 }
 
 function NoteLoading() {
+  const [showIndicator, setShowIndicator] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShowIndicator(true), 150);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <div
-      className="flex min-h-0 flex-1 items-center justify-center gap-2 rounded-2xl border border-border bg-card text-sm text-muted-foreground"
+      className="mx-auto flex min-h-0 w-[min(760px,calc(100%-64px))] flex-1 items-center justify-center gap-2 border-x border-border text-sm text-muted-foreground"
       role="status"
       aria-live="polite"
     >
-      <Loader2 className="size-4 animate-spin" aria-hidden />
-      Loading note…
+      {showIndicator && (
+        <>
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          Loading note…
+        </>
+      )}
     </div>
   );
 }
@@ -305,10 +316,7 @@ function NoteLoadError({
   fallbackPath?: string;
 }) {
   return (
-    <div
-      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-card px-6 text-center"
-      role="alert"
-    >
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center" role="alert">
       <TriangleAlert className="size-5 text-destructive" aria-hidden />
       <div className="space-y-1">
         <p className="text-sm font-medium">Couldn't load this note</p>
@@ -1158,82 +1166,84 @@ function EditorPage({
           className="relative flex h-full max-h-[982px] w-[calc(100%-355px)] min-w-0 flex-col items-stretch justify-center overflow-hidden p-1 [scrollbar-width:none] max-[900px]:w-[calc(100%-230px)] [&::-webkit-scrollbar]:hidden"
           aria-label="Editor markdown"
         >
-          {anonymousNote?.load.status === "loading" || anonymousNote?.load.status === "idle" ? (
-            <NoteLoading />
-          ) : anonymousNote?.load.status === "error" ? (
-            <NoteLoadError
-              message={anonymousNote.load.message}
-              onRetry={anonymousNote.retry}
-              fallbackPath={
-                anonymousNote.load.fallbackSubPath
-                  ? `${notePath.split("/")[0]}/${anonymousNote.load.fallbackSubPath}`
-                  : undefined
-              }
-            />
-          ) : (
-            <Tabs
-              value={activeTab}
-              onValueChange={(value) => selectTab(value as string)}
-              className="min-h-0 flex-1 gap-0"
-            >
-              {openTabs.length > 0 && (
-                <EditorTabList
-                  tabs={openTabs}
-                  activeTab={activeTab}
-                  onClose={closeTab}
-                  onNew={createUntitledFile}
-                  canClose={(tab) => !onNavigateNote || openTabs.length > 1 || tab !== activeTab}
-                />
-              )}
-              {activeTab && (
-                <TabsContent
-                  value={activeTab}
-                  className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-2xl border border-t-0 border-border bg-card"
-                >
-                  {/* Flutua no canto do painel (fora do fluxo) para a área de escrita ficar colada nas abas.
-                    Em painéis estreitos a coluna de texto encosta na borda; aí o switch sai da frente da barra de rolagem. */}
-                  <ViewModeSwitch
-                    className="absolute top-2.5 right-4 z-10 flex @max-[920px]:right-[calc((100cqw-min(760px,100cqw-64px))/2+1.25rem)]"
-                    previewing={previewing}
-                    onPreviewingChange={setPreviewing}
+          <Tabs
+            value={activeTab}
+            onValueChange={(value) => selectTab(value as string)}
+            className="min-h-0 flex-1 gap-0"
+          >
+            {openTabs.length > 0 && (
+              <EditorTabList
+                tabs={openTabs}
+                activeTab={activeTab}
+                onClose={closeTab}
+                onNew={createUntitledFile}
+                canClose={(tab) => !onNavigateNote || openTabs.length > 1 || tab !== activeTab}
+              />
+            )}
+            {activeTab && (
+              <TabsContent
+                value={activeTab}
+                className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-2xl border border-t-0 border-border bg-card"
+              >
+                {anonymousNote?.load.status === "loading" || anonymousNote?.load.status === "idle" ? (
+                  <NoteLoading />
+                ) : anonymousNote?.load.status === "error" ? (
+                  <NoteLoadError
+                    message={anonymousNote.load.message}
+                    onRetry={anonymousNote.retry}
+                    fallbackPath={
+                      anonymousNote.load.fallbackSubPath
+                        ? `${notePath.split("/")[0]}/${anonymousNote.load.fallbackSubPath}`
+                        : undefined
+                    }
                   />
-                  {/* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
-                O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */}
-                  <MarkdownEditor
-                    key={readyNote ? readyNote.id : activeTab}
-                    value={currentMarkdown}
-                    onChange={(value) => {
-                      if (readyNote) {
-                        setEdited({ noteId: readyNote.id, text: value });
-                        anonymousNote?.change(value);
-                      } else {
-                        setMarkdown(value);
-                        setTabContents((current) => ({ ...current, [activeTab]: value }));
-                      }
-                    }}
-                    className={cn(
-                      "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
-                      previewing && "hidden",
-                    )}
-                  />
-                  {/* Mesma rolagem nativa do editor: a barra fica na borda da coluna de escrita, não do painel. */}
-                  {previewing && (
-                    <div
-                      tabIndex={0}
-                      aria-label="Viewer"
-                      className="mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 overflow-y-scroll border-x border-border px-18 pt-13 pb-40 outline-none [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
-                    >
-                      {currentMarkdown.trim() ? (
-                        <MarkdownPreview value={currentMarkdown} />
-                      ) : (
-                        <p className="text-muted-foreground">Nothing to preview yet.</p>
+                ) : (
+                  <>
+                    {/* Flutua no canto do painel (fora do fluxo) para a área de escrita ficar colada nas abas.
+                      Em painéis estreitos a coluna de texto encosta na borda; aí o switch sai da frente da barra de rolagem. */}
+                    <ViewModeSwitch
+                      className="absolute top-2.5 right-4 z-10 flex @max-[920px]:right-[calc((100cqw-min(760px,100cqw-64px))/2+1.25rem)]"
+                      previewing={previewing}
+                      onPreviewingChange={setPreviewing}
+                    />
+                    {/* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
+                  O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */}
+                    <MarkdownEditor
+                      key={readyNote ? readyNote.id : activeTab}
+                      value={currentMarkdown}
+                      onChange={(value) => {
+                        if (readyNote) {
+                          setEdited({ noteId: readyNote.id, text: value });
+                          anonymousNote?.change(value);
+                        } else {
+                          setMarkdown(value);
+                          setTabContents((current) => ({ ...current, [activeTab]: value }));
+                        }
+                      }}
+                      className={cn(
+                        "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
+                        previewing && "hidden",
                       )}
-                    </div>
-                  )}
-                </TabsContent>
-              )}
-            </Tabs>
-          )}
+                    />
+                    {/* Mesma rolagem nativa do editor: a barra fica na borda da coluna de escrita, não do painel. */}
+                    {previewing && (
+                      <div
+                        tabIndex={0}
+                        aria-label="Viewer"
+                        className="mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 overflow-y-scroll border-x border-border px-18 pt-13 pb-40 outline-none [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+                      >
+                        {currentMarkdown.trim() ? (
+                          <MarkdownPreview value={currentMarkdown} />
+                        ) : (
+                          <p className="text-muted-foreground">Nothing to preview yet.</p>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </TabsContent>
+            )}
+          </Tabs>
         </section>
       </div>
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
