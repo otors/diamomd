@@ -30,6 +30,7 @@ Every refusal happens before the upgrade, as a plain HTTP response:
 |---|---|
 | 1001 | The server is shutting down. Reconnect with a new ticket. |
 | 1009 | A frame was larger than 1 MiB. |
+| 1011 | The note could not be loaded. Reconnect with a new ticket. |
 | 4205 | A frame could not be decoded. |
 | 4408 | Nothing was received for 30 s. \`y-websocket\` sends awareness every ~15 s, so this means the client stalled. |
 
