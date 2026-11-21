@@ -2,6 +2,7 @@ import { Awareness, removeAwarenessStates } from "y-protocols/awareness";
 import * as Y from "yjs";
 import type { Connection } from "./connection.js";
 import { awarenessMessage, updateMessage } from "./messages.js";
+import type { DocumentSaver } from "./saver.js";
 
 interface AwarenessChanges {
   added: number[];
@@ -16,6 +17,7 @@ export class SyncDocument {
   readonly #connections = new Map<Connection, Set<number>>();
   readonly #waiting = new Set<Connection>();
   loading: Promise<void> | undefined;
+  saver: DocumentSaver | undefined;
 
   constructor(readonly name: string) {
     this.awareness.setLocalState(null);
@@ -54,6 +56,7 @@ export class SyncDocument {
   }
 
   destroy(): void {
+    this.saver?.dispose();
     this.awareness.destroy();
     this.doc.destroy();
   }
