@@ -117,8 +117,9 @@ describe("note persistence", () => {
         id,
       ]);
       const loading = load(id);
+      // Not on `other`: inside its open transaction pg_stat_activity is a snapshot that never updates.
       await vi.waitFor(async () => {
-        const result = await other.query(
+        const result = await app.db.$client.query(
           `SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE 'update "node_content"%'`,
         );
         expect(result.rows).toHaveLength(1);
