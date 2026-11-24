@@ -1,0 +1,68 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "b42b2123-6d38-434b-9d79-1c8edb1505f5",
+  "prevIds": [
+    "7fdaf2e3-2da0-47f9-8053-b5ef869c1266"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "nodes",
+        "is_folder"
+      ],
+      "writes": [
+        "s|col|public.nodes.is_folder",
+        "n|col|public.nodes.is_folder",
+        "e|col|public.nodes.is_folder"
+      ],
+      "reads": [
+        "n|tbl|public.nodes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "node_extension"
+      ],
+      "writes": [
+        "s|enum|public.node_extension",
+        "n|enum|public.node_extension",
+        "e|enum|public.node_extension",
+        "n|type|public.node_extension"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "nodes",
+        "name": "is_folder",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"node_extension\"]"
+    }
+  ]
+}

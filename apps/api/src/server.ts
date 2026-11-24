@@ -10,3 +10,16 @@ app.listen({ port: env.PORT, host: "0.0.0.0" }, (err: Error | null, addr: string
   }
   app.log.info(`Docs available at ${addr}/docs`);
 });
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    app.log.info(`${signal} received, shutting down`);
+    app.close().then(
+      () => process.exit(0),
+      (err: unknown) => {
+        app.log.error(err, "Shutdown failed");
+        process.exit(1);
+      },
+    );
+  });
+}

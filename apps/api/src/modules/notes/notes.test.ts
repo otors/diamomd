@@ -2,8 +2,7 @@ import type { InvalidPathError, NoteResponse, OpenNoteResponse } from "@diamomd/
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
-import { BODY_LIMIT_BYTES } from "../../config/constants.js";
-import { nodes } from "../../db/schema.js";
+import { nodeContent, nodes } from "../../db/schema.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 
@@ -22,7 +21,11 @@ beforeEach(async () => {
 
 const open = (path: string) => app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path } });
 const read = (id: string) => app.inject({ method: "GET", url: `/notes/${id}` });
-const save = (id: string, text: string) => app.inject({ method: "PUT", url: `/notes/${id}/text`, payload: { text } });
+const saveText = (id: string, text: string) =>
+  app.db
+    .insert(nodeContent)
+    .values({ nodeId: id, plainText: text })
+    .onConflictDoUpdate({ target: nodeContent.nodeId, set: { plainText: text } });
 
 async function openOk(path: string) {
   const response = await open(path);
@@ -44,7 +47,7 @@ describe("POST /notes/anonymous/open", () => {
 
   it("returns an existing note with its id and text", async () => {
     const first = await openOk("list");
-    await save(first.id, "milk");
+    await saveText(first.id, "milk");
 
     const second = await openOk("list");
 
@@ -114,37 +117,32 @@ describe("POST /notes/anonymous/open", () => {
   });
 });
 
-describe("GET /notes/:id and PUT /notes/:id/text", () => {
-  it("saves text and reads it back, last save wins", async () => {
+describe("GET /notes/:id", () => {
+  it("reads a note's saved text", async () => {
     const { id } = await openOk("list");
-
-    const saved = await save(id, "first");
-    expect(saved.statusCode).toBe(204);
-    expect(saved.body).toBe("");
-    await save(id, "second");
+    await saveText(id, "saved");
 
     const response = await read(id);
+
     expect(response.statusCode).toBe(200);
-    expect(response.json<NoteResponse>()).toEqual({ id, text: "second" });
+    expect(response.json<NoteResponse>()).toEqual({ id, text: "saved" });
   });
 
-  it("opens, reads and saves a note that has subnotes", async () => {
+  it("opens and reads a note that has subnotes", async () => {
     await openOk("p/q");
 
     const parent = await openOk("p");
     expect(parent).toMatchObject({ text: "", created: false });
     expect((await read(parent.id)).json<NoteResponse>().text).toBe("");
 
-    expect((await save(parent.id, "parent text")).statusCode).toBe(204);
+    await saveText(parent.id, "parent text");
     expect((await openOk("p")).text).toBe("parent text");
     expect((await openOk("p/q")).text).toBe("");
   });
 
   it("returns 404 for an unknown id, without creating anything", async () => {
-    const id = "00000000-0000-4000-8000-000000000000";
+    const response = await read("00000000-0000-4000-8000-000000000000");
 
-    expect((await read(id)).statusCode).toBe(404);
-    const response = await save(id, "text");
     expect(response.statusCode).toBe(404);
     expect(response.json()).toMatchObject({ error: "NOTE_NOT_FOUND" });
     expect(await allNodes()).toHaveLength(0);
@@ -152,15 +150,5 @@ describe("GET /notes/:id and PUT /notes/:id/text", () => {
 
   it("returns 400 for an id that is not a uuid", async () => {
     expect((await read("not-a-uuid")).statusCode).toBe(400);
-    expect((await save("not-a-uuid", "text")).statusCode).toBe(400);
-  });
-
-  it("rejects a save larger than the body limit with 413", async () => {
-    const { id } = await openOk("list");
-
-    const response = await save(id, "x".repeat(BODY_LIMIT_BYTES));
-
-    expect(response.statusCode).toBe(413);
-    expect((await read(id)).json<NoteResponse>().text).toBe("");
   });
 });

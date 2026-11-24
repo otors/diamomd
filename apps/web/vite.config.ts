@@ -10,6 +10,12 @@ const noIndexHeaders = {
   "X-Robots-Tag": "noindex",
 };
 
+const apiProxy = {
+  "/notes": "http://localhost:3333",
+  "/vaults": "http://localhost:3333",
+  "/nodes": "http://localhost:3333",
+};
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
@@ -30,8 +36,12 @@ export default defineConfig({
   },
   server: {
     headers: noIndexHeaders,
+    // The API has no CORS plugin; in development the browser talks to Vite and Vite forwards
+    // these requests to the API. Production is expected to serve both from the same origin.
+    proxy: apiProxy,
   },
   preview: {
     headers: noIndexHeaders,
+    proxy: apiProxy,
   },
 });

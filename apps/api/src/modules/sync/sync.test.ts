@@ -1,10 +1,13 @@
 import type { OpenNoteResponse, SyncTicketResponse } from "@diamomd/shared/notes";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
 import { buildApp } from "../../app.js";
+import { nodeContent } from "../../db/schema.js";
+import { TEST_DATABASE_URL } from "../../test/database-url.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 let syncUrl: string;
@@ -123,6 +126,55 @@ describe("sync WebSocket", () => {
   });
 });
 
+describe("sync persistence", () => {
+  async function leaveAll(noteId: string) {
+    for (const { provider } of clients) provider.destroy();
+    await vi.waitFor(() => expect(app.sync.hasDocument(noteId)).toBe(false));
+  }
+
+  it("saves a note when its last client leaves and shows it again on reopen", async () => {
+    const note = await openNote("kept");
+    const a = await connect(note.id);
+    a.text.insert(0, "still here");
+
+    await leaveAll(note.id);
+
+    const [row] = await app.db.select().from(nodeContent).where(eq(nodeContent.nodeId, note.id));
+    expect(row).toMatchObject({ plainText: "still here", isEmpty: false });
+    expect(row?.lastActivityAt).toBeInstanceOf(Date);
+    expect((await openNote("kept")).text).toBe("still here");
+
+    const reopened = await connect(note.id);
+    expect(reopened.text.toString()).toBe("still here");
+  });
+
+  it("keeps the edits of two writers typing at once", async () => {
+    const note = await openNote("both");
+    const a = await connect(note.id);
+    const b = await connect(note.id);
+
+    a.text.insert(0, "from a");
+    b.text.insert(0, "from b");
+    await vi.waitFor(() => expect(b.text.length).toBe(12));
+
+    await leaveAll(note.id);
+
+    const reopened = await connect(note.id);
+    expect(reopened.text.toString()).toContain("from a");
+    expect(reopened.text.toString()).toContain("from b");
+  });
+
+  it("shows a Sprint 1 note's text once to clients that open it at the same time", async () => {
+    const note = await openNote("sprint1");
+    await app.db.insert(nodeContent).values({ nodeId: note.id, plainText: "old text" });
+
+    const [a, b] = await Promise.all([connect(note.id), connect(note.id)]);
+    await vi.waitFor(() => expect(b.text.toString()).toBe(a.text.toString()));
+
+    expect(a.text.toString()).toBe("old text");
+  });
+});
+
 describe("sync WebSocket upgrade checks", () => {
   it("refuses a connection without a ticket", async () => {
     const note = await openNote("private");
@@ -180,16 +232,32 @@ describe("sync WebSocket upgrade checks", () => {
 
 // Closes the app, so it must stay last in this file.
 describe("server shutdown", () => {
-  it("closes live connections with 1001 and drops their documents", async () => {
+  it("saves what was being typed, closes live connections with 1001 and drops their documents", async () => {
     const note = await openNote("closing");
     const a = await connect(note.id);
+    const b = await connect(note.id);
     const closeCodes: (number | undefined)[] = [];
     a.provider.on("connection-close", (event) => closeCodes.push(event?.code));
 
+    a.text.insert(0, "typed just before shutdown");
+    await vi.waitFor(() => expect(b.text.toString()).toBe("typed just before shutdown"));
     await app.close();
     appClosed = true;
 
     expect(closeCodes).toEqual([1001]);
     expect(app.sync.hasDocument(note.id)).toBe(false);
+
+    // The app's pool is closed by now.
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    try {
+      const { rows } = await client.query<{ plain_text: string }>(
+        "SELECT plain_text FROM node_content WHERE node_id = $1",
+        [note.id],
+      );
+      expect(rows[0]?.plain_text).toBe("typed just before shutdown");
+    } finally {
+      await client.end();
+    }
   });
 });

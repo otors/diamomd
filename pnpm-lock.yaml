@@ -244,6 +244,9 @@ importers:
       pino:
         specifier: ^10.4.0
         version: 10.4.0
+      yjs:
+        specifier: ^13.6.33
+        version: 13.6.33
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -293,9 +296,6 @@ importers:
       y-websocket:
         specifier: ^3.1.0
         version: 3.1.0(yjs@13.6.33)
-      yjs:
-        specifier: ^13.6.33
-        version: 13.6.33
 
   apps/web:
     dependencies:
