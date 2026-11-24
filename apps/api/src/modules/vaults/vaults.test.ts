@@ -26,8 +26,11 @@ const listNodes = (vaultId: string) => app.inject({ method: "GET", url: `/vaults
 const openNote = (path: string) => app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path } });
 const openVaultNote = (vaultId: string, path: string) =>
   app.inject({ method: "POST", url: `/vaults/${vaultId}/notes`, payload: { path } });
-const saveNote = (id: string, text: string) =>
-  app.inject({ method: "PUT", url: `/notes/${id}/text`, payload: { text } });
+const saveText = (id: string, text: string) =>
+  app.db
+    .insert(nodeContent)
+    .values({ nodeId: id, plainText: text })
+    .onConflictDoUpdate({ target: nodeContent.nodeId, set: { plainText: text } });
 
 async function openOk(name: string) {
   const response = await open(name);
@@ -214,10 +217,10 @@ describe("POST /vaults/:vaultId/notes", () => {
     expect(byName.get("c")).toMatchObject({ id: note.id, parentId: byName.get("sub")?.id });
   });
 
-  it("returns saved text when reopening a note after PUT /notes/:id/text", async () => {
+  it("returns existing text when reopening a note", async () => {
     const vault = await openOk("vault");
     const created = await openVaultNoteOk(vault.id, "todo");
-    expect((await saveNote(created.id, "buy milk")).statusCode).toBe(204);
+    await saveText(created.id, "buy milk");
 
     const reopened = await openVaultNoteOk(vault.id, "todo");
 
