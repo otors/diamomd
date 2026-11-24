@@ -92,7 +92,9 @@ function HomePage() {
               </Button>
             </ButtonGroup>
           </form>
-          <p className="text-muted-foreground font-light">Create a public note</p>
+          <p className="text-muted-foreground font-light">
+            {pathPrefix === "a" ? "Create a public note" : "Create a private note under your control. It's up to you"}
+          </p>
         </div>
       </main>
     </>
