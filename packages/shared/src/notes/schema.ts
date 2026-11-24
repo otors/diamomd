@@ -29,6 +29,10 @@ export const noteResponseSchema = z.object({
   text: z.string(),
 });
 
+export const saveNoteBodySchema = z.object({
+  text: z.string(),
+});
+
 export const invalidPathErrorSchema = z.object({
   error: z.literal("INVALID_PATH"),
   code: z.enum(NAME_ERROR_CODES),
@@ -61,6 +65,7 @@ export type OpenNoteBody = z.infer<typeof openNoteBodySchema>;
 export type OpenNoteResponse = z.infer<typeof openNoteResponseSchema>;
 export type NoteParams = z.infer<typeof noteParamsSchema>;
 export type NoteResponse = z.infer<typeof noteResponseSchema>;
+export type SaveNoteBody = z.infer<typeof saveNoteBodySchema>;
 export type InvalidPathError = z.infer<typeof invalidPathErrorSchema>;
 export type NoteNotFoundError = z.infer<typeof noteNotFoundErrorSchema>;
 export type SyncTicketResponse = z.infer<typeof syncTicketResponseSchema>;
