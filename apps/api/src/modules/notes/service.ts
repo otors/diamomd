@@ -7,7 +7,7 @@ import { openSegmentPath, type Transaction } from "../nodes/segments.js";
 
 type Executor = DrizzleDatabase | Transaction;
 
-const isAnonymousNote = (id: string) => and(eq(nodes.id, id), isNull(nodes.ownerId), eq(nodes.extension, "md"));
+export const isAnonymousNote = (id: string) => and(eq(nodes.id, id), isNull(nodes.ownerId), eq(nodes.extension, "md"));
 
 /**
  * Concurrency: a competing `INSERT … ON CONFLICT DO NOTHING` waits for the other transaction to
@@ -38,16 +38,4 @@ export async function readNoteText(db: Executor, id: string): Promise<NoteRespon
 
 export async function getNoteText(db: DrizzleDatabase, id: string): Promise<NoteResponse | undefined> {
   return readNoteText(db, id);
-}
-
-/** TEMPORARY(R3): replaced by Yjs persistence. Last write wins. Returns false if the note does not exist. */
-export async function saveNoteText(db: DrizzleDatabase, id: string, text: string): Promise<boolean> {
-  const [note] = await db.select({ id: nodes.id }).from(nodes).where(isAnonymousNote(id));
-  if (!note) return false;
-
-  await db
-    .insert(nodeContent)
-    .values({ nodeId: id, plainText: text })
-    .onConflictDoUpdate({ target: nodeContent.nodeId, set: { plainText: text } });
-  return true;
 }
