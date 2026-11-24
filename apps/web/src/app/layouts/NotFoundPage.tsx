@@ -1,4 +1,4 @@
-import { Diamomd } from "@/components/icons/diamomd";
+import { DiamomdBroken } from "@/components/icons/diamomd-broken";
 import { MainHeader } from "@/components/main-header";
 import { Link } from "@tanstack/react-router";
 
@@ -12,7 +12,7 @@ export function NotFoundPage() {
           <div className="items-center flex justify-center text-9xl gap-4">
             <span>4</span>
             <Link to="/">
-              <Diamomd className="size-32" />
+              <DiamomdBroken className="size-32" />
             </Link>
             <span>4</span>
           </div>

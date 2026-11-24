@@ -8,7 +8,7 @@ const SAVE_DELAY_MS = 700;
 export type NoteLoadState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "error"; message: string }
+  | { status: "error"; message: string; fallbackSubPath?: string }
   | { status: "ready"; note: NoteResponse };
 
 export type NoteSaveState = "idle" | "saving" | "saved" | "error";
@@ -20,6 +20,8 @@ export type AnonymousNoteController = {
   change: (text: string) => void;
   /** Loads the note again after a load error. */
   retry: () => void;
+  /** Cancels pending/future flushes for a deleted note so it isn't resurrected. */
+  discard?: (id: string) => void;
 };
 
 type LoadedState =
@@ -51,6 +53,7 @@ export function useAnonymousNote({ noteId }: { noteId: string | null }): Anonymo
     status: "idle",
   });
   const sessionRef = useRef<SaveSession | null>(null);
+  const discardedIdsRef = useRef<Set<string>>(new Set());
   const requestKey = noteId ? `${noteId}#${attempt}` : "";
 
   const load: NoteLoadState = !noteId
@@ -66,6 +69,7 @@ export function useAnonymousNote({ noteId }: { noteId: string | null }): Anonymo
 
     const controller = new AbortController();
     const key = requestKey;
+    const discardedIds = discardedIdsRef.current;
 
     getNote(noteId, controller.signal)
       .then((note) => {
@@ -94,7 +98,7 @@ export function useAnonymousNote({ noteId }: { noteId: string | null }): Anonymo
         session.disposed = true;
         session.controller?.abort();
         if (session.timer !== null) clearTimeout(session.timer);
-        if (session.lastSavedText !== session.latestText) {
+        if (session.lastSavedText !== session.latestText && !discardedIds.has(session.noteId)) {
           // Flush pending edits for this note before switching to another note.
           void saveNoteText(session.noteId, session.latestText, { keepalive: true }).catch(() => {});
         }
@@ -164,7 +168,14 @@ export function useAnonymousNote({ noteId }: { noteId: string | null }): Anonymo
   useEffect(() => {
     const flushOnPageHide = () => {
       const session = sessionRef.current;
-      if (!session || session.disposed || session.lastSavedText === session.latestText) return;
+      if (
+        !session ||
+        session.disposed ||
+        session.lastSavedText === session.latestText ||
+        discardedIdsRef.current.has(session.noteId)
+      ) {
+        return;
+      }
 
       if (session.timer !== null) {
         clearTimeout(session.timer);
@@ -179,6 +190,20 @@ export function useAnonymousNote({ noteId }: { noteId: string | null }): Anonymo
     return () => window.removeEventListener("pagehide", flushOnPageHide);
   }, []);
 
+  const discard = useCallback((id: string) => {
+    discardedIdsRef.current.add(id);
+    const session = sessionRef.current;
+    if (session && session.noteId === id) {
+      session.disposed = true;
+      session.controller?.abort();
+      if (session.timer !== null) {
+        clearTimeout(session.timer);
+        session.timer = null;
+      }
+      session.lastSavedText = session.latestText;
+    }
+  }, []);
+
   const retry = useCallback(() => setAttempt((current) => current + 1), []);
 
   return {
@@ -186,5 +211,6 @@ export function useAnonymousNote({ noteId }: { noteId: string | null }): Anonymo
     save: saveState.key === requestKey ? saveState.status : "idle",
     change,
     retry,
+    discard,
   };
 }

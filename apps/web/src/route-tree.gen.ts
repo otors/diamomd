@@ -65,20 +65,20 @@ const appUUsernameSplatRoute = appUUsernameSplatRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
+  "/": typeof appIndexRoute
   "/password-reset": typeof authPasswordResetRoute
   "/signin": typeof authSigninRoute
   "/signup": typeof authSignupRoute
-  "/": typeof appIndexRoute
   "/a/$": typeof appASplatRoute
   "/a/": typeof appAIndexRoute
   "/u/$username/$": typeof appUUsernameSplatRoute
   "/u/$username/": typeof appUUsernameIndexRoute
 }
 export interface FileRoutesByTo {
+  "/": typeof appIndexRoute
   "/password-reset": typeof authPasswordResetRoute
   "/signin": typeof authSigninRoute
   "/signup": typeof authSignupRoute
-  "/": typeof appIndexRoute
   "/a/$": typeof appASplatRoute
   "/a": typeof appAIndexRoute
   "/u/$username/$": typeof appUUsernameSplatRoute
@@ -99,20 +99,20 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | "/"
     | "/password-reset"
     | "/signin"
     | "/signup"
-    | "/"
     | "/a/$"
     | "/a/"
     | "/u/$username/$"
     | "/u/$username/"
   fileRoutesByTo: FileRoutesByTo
   to:
+    | "/"
     | "/password-reset"
     | "/signin"
     | "/signup"
-    | "/"
     | "/a/$"
     | "/a"
     | "/u/$username/$"
@@ -144,7 +144,7 @@ declare module "@tanstack/react-router" {
     "/(auth)": {
       id: "/(auth)"
       path: ""
-      fullPath: ""
+      fullPath: "/"
       preLoaderRoute: typeof authLayoutRouteImport
       parentRoute: typeof rootRouteImport
     }

@@ -47,13 +47,19 @@ function RouteComponent() {
           save: noteController.save,
           change: noteController.change,
           retry: vault.retry,
+          discard: noteController.discard,
         }
       : resolved.status === "error"
         ? {
-            load: { status: "error", message: resolved.error ?? "Couldn't open this note." },
+            load: {
+              status: "error",
+              message: resolved.error ?? "Couldn't open this note.",
+              fallbackSubPath: resolved.isFolderError ? DEFAULT_FILE_PATH : undefined,
+            },
             save: noteController.save,
             change: noteController.change,
             retry: resolved.retry,
+            discard: noteController.discard,
           }
         : vault.status === "loading" || resolved.status === "loading" || resolved.status === "idle"
           ? {
@@ -61,6 +67,7 @@ function RouteComponent() {
               save: noteController.save,
               change: noteController.change,
               retry: noteController.retry,
+              discard: noteController.discard,
             }
           : noteController;
 
@@ -69,9 +76,9 @@ function RouteComponent() {
       key={root}
       notePath={_splat ?? ""}
       activeFilePath={subPath}
-      onNavigateNote={(nextSubPath) => {
+      onNavigateNote={(nextSubPath, options) => {
         if (!root || !nextSubPath || nextSubPath === subPath) return;
-        void navigate({ to: "/a/$", params: { _splat: `${root}/${nextSubPath}` } });
+        void navigate({ to: "/a/$", params: { _splat: `${root}/${nextSubPath}` }, replace: options?.replace });
       }}
       anonymousNote={anonymousNote}
       vault={vault}

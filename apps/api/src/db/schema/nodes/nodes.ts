@@ -12,6 +12,7 @@ export const nodes = snakeCase.table(
     name: t.varchar().notNull(),
     displayName: t.varchar().notNull(),
     extension: nodeExtension().notNull().default("md"),
+    isFolder: t.boolean().notNull().default(false),
     parentId: t.uuid().references((): AnyPgColumn => nodes.id, { onDelete: "no action" }),
     ownerId: t.uuid().references(() => users.id, { onDelete: "cascade" }),
   }),

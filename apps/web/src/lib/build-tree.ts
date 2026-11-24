@@ -41,8 +41,8 @@ export function buildTree(nodes: readonly VaultNode[], vaultId: string): VaultTr
 
       const path = parentPath ? `${parentPath}/${node.displayName}` : node.displayName;
       const children = buildLevel(node.id, path);
-      // A newly created note without children appears as a file; empty folders don't exist in the backend yet.
-      const isFolder = children.length > 0;
+      // Folder status comes from the backend `isFolder` flag, so empty folders appear as folders and notes with children stay files.
+      const isFolder = node.isFolder;
 
       items.push({
         id: node.id,
