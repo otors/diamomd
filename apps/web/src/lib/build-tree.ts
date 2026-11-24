@@ -1,0 +1,72 @@
+import type { VaultNode } from "@diamomd/shared/vaults";
+
+export type VaultTreeNode = {
+  id: string;
+  name: string;
+  displayName: string;
+  /** Path relative to the vault, without ".md". */
+  path: string;
+  children: VaultTreeNode[];
+  isFolder: boolean;
+};
+
+function compareNodes(a: VaultTreeNode, b: VaultTreeNode): number {
+  if (a.isFolder !== b.isFolder) return a.isFolder ? -1 : 1;
+  return a.displayName.localeCompare(b.displayName, undefined, { sensitivity: "base" });
+}
+
+/**
+ * Builds a sorted tree from the flat list returned by `GET /vaults/:vaultId/nodes`.
+ * Nodes whose `parentId` does not connect back to `vaultId` are ignored.
+ */
+export function buildTree(nodes: readonly VaultNode[], vaultId: string): VaultTreeNode[] {
+  const byParent = new Map<string, VaultNode[]>();
+  for (const node of nodes) {
+    if (!node.parentId) continue;
+    const list = byParent.get(node.parentId);
+    if (list) list.push(node);
+    else byParent.set(node.parentId, [node]);
+  }
+
+  const visited = new Set<string>();
+
+  function buildLevel(parentId: string, parentPath: string): VaultTreeNode[] {
+    const rawChildren = byParent.get(parentId);
+    if (!rawChildren) return [];
+
+    const items: VaultTreeNode[] = [];
+    for (const node of rawChildren) {
+      if (visited.has(node.id)) continue;
+      visited.add(node.id);
+
+      const path = parentPath ? `${parentPath}/${node.displayName}` : node.displayName;
+      const children = buildLevel(node.id, path);
+      // A newly created note without children appears as a file; empty folders don't exist in the backend yet.
+      const isFolder = children.length > 0;
+
+      items.push({
+        id: node.id,
+        name: node.name,
+        displayName: node.displayName,
+        path,
+        children,
+        isFolder,
+      });
+    }
+
+    items.sort(compareNodes);
+    return items;
+  }
+
+  return buildLevel(vaultId, "");
+}
+
+/** Collects all leaf (note) nodes in display order for sidebar search. */
+export function collectTreeFiles(tree: readonly VaultTreeNode[]): VaultTreeNode[] {
+  const files: VaultTreeNode[] = [];
+  for (const node of tree) {
+    if (node.isFolder) files.push(...collectTreeFiles(node.children));
+    else files.push(node);
+  }
+  return files;
+}
