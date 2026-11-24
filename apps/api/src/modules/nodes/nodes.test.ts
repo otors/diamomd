@@ -32,8 +32,11 @@ const createFolder = (vaultId: string, path: string) =>
   app.inject({ method: "POST", url: `/vaults/${vaultId}/folders`, payload: { path } });
 const listNodes = (vaultId: string) => app.inject({ method: "GET", url: `/vaults/${vaultId}/nodes` });
 const readNote = (id: string) => app.inject({ method: "GET", url: `/notes/${id}` });
-const saveNote = (id: string, text: string) =>
-  app.inject({ method: "PUT", url: `/notes/${id}/text`, payload: { text } });
+const saveText = (id: string, text: string) =>
+  app.db
+    .insert(nodeContent)
+    .values({ nodeId: id, plainText: text })
+    .onConflictDoUpdate({ target: nodeContent.nodeId, set: { plainText: text } });
 const rename = (nodeId: string, name: string) =>
   app.inject({ method: "PATCH", url: `/nodes/${nodeId}`, payload: { name } });
 const removeNode = (nodeId: string) => app.inject({ method: "DELETE", url: `/nodes/${nodeId}` });
@@ -66,7 +69,7 @@ describe("PATCH /nodes/:nodeId", () => {
   it("renames a note, updates vault node listing, and preserves its text", async () => {
     const vault = await openVaultOk("vault");
     const note = await openVaultNoteOk(vault.id, "Draft");
-    expect((await saveNote(note.id, "important text")).statusCode).toBe(204);
+    await saveText(note.id, "important text");
 
     const renamed = await renameOk(note.id, "Final Note");
 
@@ -218,7 +221,7 @@ describe("DELETE /nodes/:nodeId", () => {
   it("cascades deletion to node_content and recreating the same path starts empty", async () => {
     const vault = await openVaultOk("vault");
     const note = await openVaultNoteOk(vault.id, "todo");
-    expect((await saveNote(note.id, "secret text")).statusCode).toBe(204);
+    await saveText(note.id, "secret text");
 
     expect((await removeNode(note.id)).statusCode).toBe(204);
     expect(await app.db.select().from(nodeContent)).toHaveLength(0);
@@ -231,7 +234,7 @@ describe("DELETE /nodes/:nodeId", () => {
   it("deletes a note that also has children", async () => {
     const vault = await openVaultOk("vault");
     const x = await openVaultNoteOk(vault.id, "x");
-    expect((await saveNote(x.id, "x text")).statusCode).toBe(204);
+    await saveText(x.id, "x text");
     await openVaultNoteOk(vault.id, "x/y");
 
     expect((await removeNode(x.id)).statusCode).toBe(204);
