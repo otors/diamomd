@@ -3,6 +3,7 @@ import websocket from "@fastify/websocket";
 import type { FastifyInstance } from "fastify";
 import fp from "fastify-plugin";
 import { BODY_LIMIT_BYTES } from "../config/constants.js";
+import { createNotePersistence } from "../modules/sync/persistence.js";
 import { SyncTicketStore } from "../modules/sync/tickets.js";
 
 declare module "fastify" {
@@ -15,14 +16,16 @@ declare module "fastify" {
 const SHUTDOWN_GRACE_MS = 3000;
 
 async function syncPlugin(fastify: FastifyInstance) {
-  const sync = new SyncServer();
+  const sync = new SyncServer({
+    persistence: createNotePersistence(fastify.db),
+    onError: (err, context) => fastify.log.error({ err, ...context }, "Sync persistence failed"),
+  });
   fastify.decorate("sync", sync);
   fastify.decorate("syncTickets", new SyncTicketStore());
 
   await fastify.register(websocket, {
     options: { maxPayload: BODY_LIMIT_BYTES },
-    // preClose runs before every onClose hook, so live documents are closed (and, from R3 on, saved)
-    // while the database is still open.
+    // preClose runs before every onClose hook, so live documents are saved while the database is still open.
     preClose: async () => {
       await sync.destroy();
       const server = fastify.websocketServer;

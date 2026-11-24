@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "4492f51e-d555-42e4-8768-61ddc889d6ef",
+  "prevIds": [
+    "7fdaf2e3-2da0-47f9-8053-b5ef869c1266"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "node_content",
+        "yjs_state"
+      ],
+      "writes": [
+        "s|col|public.node_content.yjs_state",
+        "n|col|public.node_content.yjs_state",
+        "e|col|public.node_content.yjs_state"
+      ],
+      "reads": [
+        "n|tbl|public.node_content",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "node_content",
+        "is_empty"
+      ],
+      "writes": [
+        "s|col|public.node_content.is_empty",
+        "n|col|public.node_content.is_empty",
+        "e|col|public.node_content.is_empty"
+      ],
+      "reads": [
+        "n|tbl|public.node_content",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "node_content",
+        "last_activity_at"
+      ],
+      "writes": [
+        "s|col|public.node_content.last_activity_at",
+        "n|col|public.node_content.last_activity_at",
+        "e|col|public.node_content.last_activity_at"
+      ],
+      "reads": [
+        "n|tbl|public.node_content",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_content",
+        "name": "yjs_state",
+        "type": "bytea",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_content",
+        "name": "is_empty",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_content",
+        "name": "last_activity_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}
