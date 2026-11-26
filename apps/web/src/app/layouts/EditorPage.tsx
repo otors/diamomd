@@ -384,7 +384,7 @@ function EditorPage({
   const readyNote = anonymousNote?.load.status === "ready" ? anonymousNote.load.note : undefined;
   const initialTabKey = activeFilePath ? toTabKey(activeFilePath) : "";
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
-  const [edited] = useState<{ noteId: string; text: string } | null>(null);
+  const [liveText, setLiveText] = useState<{ noteId: string; text: string } | null>(null);
   const [openTabs, setOpenTabs] = useState<string[]>(() => (initialTabKey ? [initialTabKey] : []));
   const [activeTab, setActiveTab] = useState(() => initialTabKey);
   const [syncedFilePath, setSyncedFilePath] = useState(activeFilePath);
@@ -438,7 +438,7 @@ function EditorPage({
   }
 
   const prefix = username ? ["u", username] : ["a"];
-  const currentMarkdown = readyNote ? (edited?.noteId === readyNote.id ? edited.text : readyNote.text) : markdown;
+  const currentMarkdown = readyNote ? (liveText?.noteId === readyNote.id ? liveText.text : "") : markdown;
   const vaultTree =
     isVaultMode && vault.status === "ready" && vault.vault ? buildTree(vault.nodes, vault.vault.id) : [];
 
@@ -1211,6 +1211,7 @@ function EditorPage({
                     <MarkdownEditor
                       key={readyNote ? readyNote.id : activeTab}
                       noteId={readyNote?.id ?? null}
+                      onTextChange={readyNote ? (text) => setLiveText({ noteId: readyNote.id, text }) : undefined}
                       className={cn(
                         "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
                         previewing && "hidden",

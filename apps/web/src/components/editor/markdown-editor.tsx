@@ -57,9 +57,22 @@ const theme = EditorView.theme({
   },
 });
 
-export function MarkdownEditor({ noteId, className }: { noteId: string | null; className?: string }) {
+export function MarkdownEditor({
+  noteId,
+  onTextChange,
+  className,
+}: {
+  noteId: string | null;
+  onTextChange?: (text: string) => void;
+  className?: string;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const onTextChangeRef = useRef(onTextChange);
   const { room, synced, error } = useYjsRoom(noteId);
+
+  useEffect(() => {
+    onTextChangeRef.current = onTextChange;
+  }, [onTextChange]);
 
   // Cria a view apenas quando a sala Yjs estiver conectada e sincronizada; recria se `room` mudar.
   useEffect(() => {
@@ -90,17 +103,31 @@ export function MarkdownEditor({ noteId, className }: { noteId: string | null; c
     };
   }, [room, synced]);
 
+  useEffect(() => {
+    if (!room || !synced) return;
+
+    const handleChange = () => {
+      onTextChangeRef.current?.(room.ytext.toString());
+    };
+
+    handleChange();
+    room.ytext.observe(handleChange);
+    return () => {
+      room.ytext.unobserve(handleChange);
+    };
+  }, [room, synced]);
+
   return (
     <div className={cn("relative", className)}>
       <div ref={hostRef} className="absolute inset-0" />
-      {error ? (
+      {noteId && error ? (
         <div
           role="alert"
           className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-destructive"
         >
           Não foi possível conectar ao editor em tempo real.
         </div>
-      ) : !synced ? (
+      ) : noteId && !synced ? (
         <div
           role="status"
           aria-live="polite"
