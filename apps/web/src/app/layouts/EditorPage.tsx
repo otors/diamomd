@@ -35,7 +35,6 @@ import {
 import { MarkdownPreview } from "@/components/editor/markdown-preview";
 import { EditorTabList } from "@/components/editor/editor-tabs";
 import { MarkdownEditor } from "@/components/editor/markdown-editor";
-import { SaveStatus } from "@/components/editor/save-status";
 import { ViewModeSwitch } from "@/components/editor/view-mode-switch";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -690,20 +689,6 @@ function EditorPage({
       const targetId = target.nodeId;
       const targetPath = target.nodePath;
 
-      // Collect target and all descendant node ids so pending saves cannot resurrect deleted notes.
-      const toDiscard = new Set<string>([targetId]);
-      let added = true;
-      while (added) {
-        added = false;
-        for (const node of vault.nodes) {
-          if (node.parentId && toDiscard.has(node.parentId) && !toDiscard.has(node.id)) {
-            toDiscard.add(node.id);
-            added = true;
-          }
-        }
-      }
-      for (const id of toDiscard) anonymousNote?.discard?.(id);
-
       try {
         await deleteNode(targetId);
       } catch (error) {
@@ -947,7 +932,6 @@ function EditorPage({
             </Fragment>
           ))}
         </div>
-        {readyNote && anonymousNote && <SaveStatus state={anonymousNote.save} />}
       </header>
       <div className="flex h-[calc(100vh-72px)] min-h-125 items-center p-1">
         <aside className="relative flex h-full max-h-[982px] w-[355px] rounded-2xl border border-border p-1 max-[900px]:w-[230px]">
