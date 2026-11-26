@@ -384,7 +384,7 @@ function EditorPage({
   const readyNote = anonymousNote?.load.status === "ready" ? anonymousNote.load.note : undefined;
   const initialTabKey = activeFilePath ? toTabKey(activeFilePath) : "";
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
-  const [edited, setEdited] = useState<{ noteId: string; text: string } | null>(null);
+  const [edited] = useState<{ noteId: string; text: string } | null>(null);
   const [openTabs, setOpenTabs] = useState<string[]>(() => (initialTabKey ? [initialTabKey] : []));
   const [activeTab, setActiveTab] = useState(() => initialTabKey);
   const [syncedFilePath, setSyncedFilePath] = useState(activeFilePath);
@@ -1210,16 +1210,7 @@ function EditorPage({
                   O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */}
                     <MarkdownEditor
                       key={readyNote ? readyNote.id : activeTab}
-                      value={currentMarkdown}
-                      onChange={(value) => {
-                        if (readyNote) {
-                          setEdited({ noteId: readyNote.id, text: value });
-                          anonymousNote?.change(value);
-                        } else {
-                          setMarkdown(value);
-                          setTabContents((current) => ({ ...current, [activeTab]: value }));
-                        }
-                      }}
+                      noteId={readyNote?.id ?? null}
                       className={cn(
                         "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
                         previewing && "hidden",
