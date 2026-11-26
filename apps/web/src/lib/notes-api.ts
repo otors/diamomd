@@ -1,4 +1,9 @@
-import { noteResponseSchema, type NoteResponse } from "@diamomd/shared/notes";
+import {
+  noteResponseSchema,
+  syncTicketResponseSchema,
+  type NoteResponse,
+  type SyncTicketResponse,
+} from "@diamomd/shared/notes";
 
 type ApiErrorBody = {
   error?: string;
@@ -53,4 +58,14 @@ export async function saveNoteText(
     keepalive: options?.keepalive,
   });
   if (!response.ok) throw await readError(response);
+}
+
+/** Requests a short-lived, single-use ticket to open a note's sync WebSocket. */
+export async function createSyncTicket(id: string, signal?: AbortSignal): Promise<SyncTicketResponse> {
+  const response = await fetch(`/notes/${encodeURIComponent(id)}/sync-ticket`, {
+    method: "POST",
+    signal,
+  });
+  if (!response.ok) throw await readError(response);
+  return syncTicketResponseSchema.parse(await response.json());
 }
