@@ -1,4 +1,9 @@
-import { noteResponseSchema, type NoteResponse } from "@diamomd/shared/notes";
+import {
+  noteResponseSchema,
+  syncTicketResponseSchema,
+  type NoteResponse,
+  type SyncTicketResponse,
+} from "@diamomd/shared/notes";
 
 type ApiErrorBody = {
   error?: string;
@@ -32,25 +37,19 @@ export async function readError(response: Response): Promise<ApiError> {
   );
 }
 
-/** Reads a note's text by id. */
+/** Reads a note's metadata by id. */
 export async function getNote(id: string, signal?: AbortSignal): Promise<NoteResponse> {
   const response = await fetch(`/notes/${encodeURIComponent(id)}`, { signal });
   if (!response.ok) throw await readError(response);
   return noteResponseSchema.parse(await response.json());
 }
 
-/** Replaces a note's whole text. The API answers 204, so there is no body to read. */
-export async function saveNoteText(
-  id: string,
-  text: string,
-  options?: { signal?: AbortSignal; keepalive?: boolean },
-): Promise<void> {
-  const response = await fetch(`/notes/${encodeURIComponent(id)}/text`, {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text }),
-    signal: options?.signal,
-    keepalive: options?.keepalive,
+/** Requests a short-lived, single-use ticket to open a note's sync WebSocket. */
+export async function createSyncTicket(id: string, signal?: AbortSignal): Promise<SyncTicketResponse> {
+  const response = await fetch(`/notes/${encodeURIComponent(id)}/sync-ticket`, {
+    method: "POST",
+    signal,
   });
   if (!response.ok) throw await readError(response);
+  return syncTicketResponseSchema.parse(await response.json());
 }

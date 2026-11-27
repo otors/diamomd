@@ -44,10 +44,7 @@ function RouteComponent() {
     vault.status === "error"
       ? {
           load: { status: "error", message: vault.error ?? "Couldn't open this vault." },
-          save: noteController.save,
-          change: noteController.change,
           retry: vault.retry,
-          discard: noteController.discard,
         }
       : resolved.status === "error"
         ? {
@@ -56,18 +53,12 @@ function RouteComponent() {
               message: resolved.error ?? "Couldn't open this note.",
               fallbackSubPath: resolved.isFolderError ? DEFAULT_FILE_PATH : undefined,
             },
-            save: noteController.save,
-            change: noteController.change,
             retry: resolved.retry,
-            discard: noteController.discard,
           }
         : vault.status === "loading" || resolved.status === "loading" || resolved.status === "idle"
           ? {
               load: { status: "loading" },
-              save: noteController.save,
-              change: noteController.change,
               retry: noteController.retry,
-              discard: noteController.discard,
             }
           : noteController;
 

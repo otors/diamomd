@@ -1,0 +1,98 @@
+import { useEffect, useState } from "react";
+import { WebsocketProvider } from "y-websocket";
+import * as Y from "yjs";
+import { createSyncTicket } from "@/lib/notes-api";
+
+export type YjsRoom = {
+  ytext: Y.Text;
+  provider: WebsocketProvider;
+  undoManager: Y.UndoManager;
+};
+
+export type UseYjsRoomResult = {
+  room: YjsRoom | null;
+  synced: boolean;
+  error: Error | null;
+};
+
+type RoomState = {
+  noteId: string;
+  room: YjsRoom | null;
+  synced: boolean;
+  error: Error | null;
+};
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
+/** Connects a note's Yjs document and WebSocket provider for the active `noteId`. */
+export function useYjsRoom(noteId: string | null): UseYjsRoomResult {
+  const [state, setState] = useState<RoomState | null>(null);
+
+  useEffect(() => {
+    if (!noteId) return;
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    let ydoc: Y.Doc | null = null;
+    let provider: WebsocketProvider | null = null;
+    let undoManager: Y.UndoManager | null = null;
+    let onSync: ((isSynced: boolean) => void) | null = null;
+
+    void createSyncTicket(noteId, controller.signal)
+      .then(({ ticket }) => {
+        if (cancelled) return;
+
+        ydoc = new Y.Doc();
+        const serverUrl = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/sync`;
+        // Ticket is single-use and valid only for the initial connection; reconnects/renewal are out of scope (R9).
+        provider = new WebsocketProvider(serverUrl, noteId, ydoc, { params: { ticket } });
+        const ytext = ydoc.getText("content");
+        undoManager = new Y.UndoManager(ytext);
+
+        onSync = (isSynced: boolean) => {
+          if (cancelled) return;
+          setState((current) => (current?.noteId === noteId ? { ...current, synced: isSynced } : current));
+        };
+        provider.on("sync", onSync);
+
+        setState({
+          noteId,
+          room: { ytext, provider, undoManager },
+          synced: provider.synced,
+          error: null,
+        });
+      })
+      .catch((error: unknown) => {
+        if (cancelled || isAbortError(error)) return;
+        setState({
+          noteId,
+          room: null,
+          synced: false,
+          error: error instanceof Error ? error : new Error("Failed to open sync session."),
+        });
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      if (provider && onSync) provider.off("sync", onSync);
+      undoManager?.destroy();
+      provider?.destroy();
+      ydoc?.destroy();
+      setState((current) => (current?.noteId === noteId ? null : current));
+    };
+  }, [noteId]);
+
+  if (!noteId || state?.noteId !== noteId) {
+    return { room: null, synced: false, error: null };
+  }
+
+  return {
+    room: state.room,
+    synced: state.synced,
+    error: state.error,
+  };
+}

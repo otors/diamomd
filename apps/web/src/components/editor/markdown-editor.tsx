@@ -1,15 +1,15 @@
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
-import { Annotation, EditorState } from "@codemirror/state";
+import { EditorState } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
+import { Loader2 } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { yCollab } from "y-codemirror.next";
+import { useYjsRoom } from "@/app/hooks/use-yjs-room";
 import { cn } from "@/lib/utils";
-
-// Marca as mudanças que vieram de fora (troca de aba), para não dispará-las de volta em `onChange`.
-const external = Annotation.define<boolean>();
 
 // As cores vêm de variáveis CSS (`--md-*`, definidas em globals.css para claro e escuro),
 // então o tema muda sozinho sem precisar reconfigurar o editor.
@@ -58,35 +58,34 @@ const theme = EditorView.theme({
 });
 
 export function MarkdownEditor({
-  value,
-  onChange,
+  noteId,
+  onTextChange,
   className,
 }: {
-  value: string;
-  onChange: (value: string) => void;
+  noteId: string | null;
+  onTextChange?: (text: string) => void;
   className?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const viewRef = useRef<EditorView | null>(null);
-  const onChangeRef = useRef(onChange);
+  const onTextChangeRef = useRef(onTextChange);
+  const { room, synced, error } = useYjsRoom(noteId);
 
   useEffect(() => {
-    onChangeRef.current = onChange;
-  }, [onChange]);
+    onTextChangeRef.current = onTextChange;
+  }, [onTextChange]);
 
-  // Cria o editor uma única vez; o texto inicial é o `value` do primeiro render.
+  // Cria a view apenas quando a sala Yjs estiver conectada e sincronizada; recria se `room` mudar.
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) return;
+    if (!host || !room || !synced) return;
 
     const view = new EditorView({
       parent: host,
       state: EditorState.create({
-        doc: value,
+        doc: room.ytext.toString(),
         extensions: [
-          history(),
           drawSelection(),
-          keymap.of([...historyKeymap, ...defaultKeymap, indentWithTab]),
+          keymap.of([...defaultKeymap, indentWithTab]),
           // `markdownLanguage` = Markdown com GFM (tabelas, tarefas, riscado); `codeLanguages` colore os blocos ```lang.
           markdown({ base: markdownLanguage, codeLanguages: languages }),
           syntaxHighlighting(highlightStyle),
@@ -94,36 +93,50 @@ export function MarkdownEditor({
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": "Conteúdo Markdown", spellcheck: "false" }),
           theme,
-          EditorView.updateListener.of((update) => {
-            if (update.docChanged && !update.transactions.some((tr) => tr.annotation(external))) {
-              onChangeRef.current(update.state.doc.toString());
-            }
-          }),
+          yCollab(room.ytext, room.provider.awareness, { undoManager: room.undoManager }),
         ],
       }),
     });
-    viewRef.current = view;
 
     return () => {
       view.destroy();
-      viewRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `value` só vale para o estado inicial
-  }, []);
+  }, [room, synced]);
 
-  // Se o texto mudou por fora (ex.: trocou de aba), atualiza o documento sem mexer em nada quando já é igual.
   useEffect(() => {
-    const view = viewRef.current;
-    if (!view || view.state.doc.toString() === value) return;
-    view.dispatch({
-      changes: { from: 0, to: view.state.doc.length, insert: value },
-      annotations: external.of(true),
-    });
-  }, [value]);
+    if (!room || !synced) return;
+
+    const handleChange = () => {
+      onTextChangeRef.current?.(room.ytext.toString());
+    };
+
+    handleChange();
+    room.ytext.observe(handleChange);
+    return () => {
+      room.ytext.unobserve(handleChange);
+    };
+  }, [room, synced]);
 
   return (
     <div className={cn("relative", className)}>
       <div ref={hostRef} className="absolute inset-0" />
+      {noteId && error ? (
+        <div
+          role="alert"
+          className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-destructive"
+        >
+          Não foi possível conectar ao editor em tempo real.
+        </div>
+      ) : noteId && !synced ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground"
+        >
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          Carregando…
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -14,6 +14,7 @@ const apiProxy = {
   "/notes": "http://localhost:3333",
   "/vaults": "http://localhost:3333",
   "/nodes": "http://localhost:3333",
+  "/sync": { target: "http://localhost:3333", ws: true },
 };
 
 // https://vite.dev/config/
