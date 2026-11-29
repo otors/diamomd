@@ -6,6 +6,7 @@ import { Button } from "./ui/button";
 import { GitHub } from "./icons/github";
 import { ThemeToggle } from "./theme-toggle";
 import { Separator } from "./ui/separator";
+import { UserButton } from "./user-button";
 
 export function MainHeader() {
   return (
@@ -57,7 +58,7 @@ export function MainHeader() {
               <NavigationMenuLink render={<a href="/community" />}>Community</NavigationMenuLink>
             </NavigationMenuItem>
             <NavigationMenuItem>
-              <NavigationMenuLink render={<Link to="/signin" />}>Account</NavigationMenuLink>
+              <UserButton />
             </NavigationMenuItem>
           </NavigationMenuList>
         </NavigationMenu>
