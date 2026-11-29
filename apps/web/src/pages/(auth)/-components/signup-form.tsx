@@ -1,7 +1,15 @@
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { authClient } from "@/lib/auth-client";
+import { describeAuthError, NETWORK_ERROR_MESSAGE, type SignUpField } from "@/lib/auth-errors";
+import { emailSchema, passwordSchema, usernameSchema } from "@diamomd/shared/auth";
+import { useForm } from "@tanstack/react-form";
+import { useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
+
+const USERNAME_CHECK_DEBOUNCE_MS = 500;
+const USERNAME_TAKEN_MESSAGE = describeAuthError({ code: "USERNAME_IS_ALREADY_TAKEN", status: 400 }).message;
 
 function Required() {
   return (
@@ -11,49 +19,171 @@ function Required() {
   );
 }
 
-export function SignUpForm({ className, ...props }: React.ComponentProps<"form">) {
+function toMessages(errors: readonly unknown[]) {
+  return errors.map((error) => ({
+    message: typeof error === "string" ? error : (error as { message?: string } | undefined)?.message,
+  }));
+}
+
+function describedBy(...ids: (string | false)[]) {
+  return ids.filter(Boolean).join(" ") || undefined;
+}
+
+type SubmitResult = { form?: string; fields?: Partial<Record<SignUpField, string>> } | undefined;
+
+export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"form">, "onSubmit">) {
+  const navigate = useNavigate();
+
+  const form = useForm({
+    defaultValues: { username: "", email: "", password: "" },
+    validators: {
+      onSubmitAsync: async ({ value }): Promise<SubmitResult> => {
+        try {
+          const { error } = await authClient.signUp.email({
+            email: value.email,
+            password: value.password,
+            name: value.username,
+            username: value.username,
+          });
+          if (!error) return undefined;
+          const described = describeAuthError(error);
+          return described.field ? { fields: { [described.field]: described.message } } : { form: described.message };
+        } catch {
+          return { form: NETWORK_ERROR_MESSAGE };
+        }
+      },
+    },
+    onSubmit: async () => {
+      await navigate({ to: "/" });
+    },
+  });
+
   return (
-    <form className={cn("flex flex-col gap-6", className)} {...props}>
+    <form
+      noValidate
+      className={cn("flex flex-col gap-6", className)}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+      {...props}
+    >
       <FieldGroup className="gap-4">
-        <Field className="group">
-          <FieldLabel htmlFor="username">
-            Username
-            <Required />
-          </FieldLabel>
-          <Input id="username" name="username" placeholder="Username" aria-labelledby="username-hint" required />
-          <FieldDescription id="username-hint" className="hidden group-focus-within:block">
-            Username may only contain alphanumeric characters or single hyphens, and cannot begin or end with a hyphen.
-          </FieldDescription>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="email">
-            Email
-            <Required />
-          </FieldLabel>
-          <Input id="email" type="email" placeholder="Email" required />
-        </Field>
-        <Field className="group">
-          <FieldLabel htmlFor="password">
-            Password
-            <Required />
-          </FieldLabel>
-          <Input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            placeholder="Password"
-            aria-labelledby="password-hint"
-            required
-          />
-          <FieldDescription id="password-hint" className="hidden group-focus-within:block">
-            Password should be at least 15 characters OR at least 8 characters including a number and a lowercase
-            letter.
-          </FieldDescription>
-        </Field>
-        <Field>
-          <Button type="submit">Sign up</Button>
-        </Field>
+        <form.Field
+          name="username"
+          validators={{
+            onBlur: usernameSchema,
+            onSubmit: usernameSchema,
+            onChangeAsyncDebounceMs: USERNAME_CHECK_DEBOUNCE_MS,
+            onChangeAsync: async ({ value, signal }) => {
+              if (!usernameSchema.safeParse(value).success) return undefined;
+              const { data } = await authClient.isUsernameAvailable({ username: value, fetchOptions: { signal } });
+              return data?.available === false ? USERNAME_TAKEN_MESSAGE : undefined;
+            },
+          }}
+        >
+          {(field) => {
+            const invalid = field.state.meta.errors.length > 0;
+            return (
+              <Field className="group" data-invalid={invalid}>
+                <FieldLabel htmlFor={field.name}>
+                  Username
+                  <Required />
+                </FieldLabel>
+                <Input
+                  id={field.name}
+                  name={field.name}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="Username"
+                  required
+                  value={field.state.value}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  onBlur={field.handleBlur}
+                  aria-invalid={invalid}
+                  aria-describedby={describedBy("username-hint", invalid && "username-error")}
+                />
+                <FieldDescription id="username-hint" className="hidden group-focus-within:block">
+                  Username may only contain alphanumeric characters or single hyphens, and cannot begin or end with a
+                  hyphen.
+                </FieldDescription>
+                <FieldError id="username-error" errors={toMessages(field.state.meta.errors)} />
+              </Field>
+            );
+          }}
+        </form.Field>
+
+        <form.Field name="email" validators={{ onBlur: emailSchema, onSubmit: emailSchema }}>
+          {(field) => {
+            const invalid = field.state.meta.errors.length > 0;
+            return (
+              <Field data-invalid={invalid}>
+                <FieldLabel htmlFor={field.name}>
+                  Email
+                  <Required />
+                </FieldLabel>
+                <Input
+                  id={field.name}
+                  name={field.name}
+                  type="email"
+                  autoComplete="email"
+                  placeholder="Email"
+                  required
+                  value={field.state.value}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  onBlur={field.handleBlur}
+                  aria-invalid={invalid}
+                  aria-describedby={describedBy(invalid && "email-error")}
+                />
+                <FieldError id="email-error" errors={toMessages(field.state.meta.errors)} />
+              </Field>
+            );
+          }}
+        </form.Field>
+
+        <form.Field name="password" validators={{ onBlur: passwordSchema, onSubmit: passwordSchema }}>
+          {(field) => {
+            const invalid = field.state.meta.errors.length > 0;
+            return (
+              <Field className="group" data-invalid={invalid}>
+                <FieldLabel htmlFor={field.name}>
+                  Password
+                  <Required />
+                </FieldLabel>
+                <Input
+                  id={field.name}
+                  name={field.name}
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Password"
+                  required
+                  value={field.state.value}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  onBlur={field.handleBlur}
+                  aria-invalid={invalid}
+                  aria-describedby={describedBy("password-hint", invalid && "password-error")}
+                />
+                <FieldDescription id="password-hint" className="hidden group-focus-within:block">
+                  Password should be at least 15 characters OR at least 8 characters including a number and a lowercase
+                  letter.
+                </FieldDescription>
+                <FieldError id="password-error" errors={toMessages(field.state.meta.errors)} />
+              </Field>
+            );
+          }}
+        </form.Field>
+
+        <form.Subscribe selector={(state) => [state.errorMap.onSubmit, state.isSubmitting] as const}>
+          {([submitError, isSubmitting]) => (
+            <Field>
+              <FieldError>{typeof submitError === "string" ? submitError : undefined}</FieldError>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? "Signing up…" : "Sign up"}
+              </Button>
+            </Field>
+          )}
+        </form.Subscribe>
       </FieldGroup>
     </form>
   );
