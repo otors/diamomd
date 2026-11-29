@@ -28,7 +28,7 @@ export function MainHeader() {
               <NavigationMenuLink render={<a href="/plugin" />}>Obsidian Plugin</NavigationMenuLink>
             </NavigationMenuItem>
             <NavigationMenuItem>
-              <NavigationMenuLink render={<a href="/help" />}>Help</NavigationMenuLink>
+              <NavigationMenuLink render={<Link to="/help" />}>Help</NavigationMenuLink>
             </NavigationMenuItem>
             <NavigationMenuItem className="grow" />
             <NavigationMenuItem>

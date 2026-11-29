@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from "./pages/__root"
 import { Route as authLayoutRouteImport } from "./pages/(auth)/layout"
 import { Route as authenticatedLayoutRouteImport } from "./pages/(authenticated)/layout"
 import { Route as appIndexRouteImport } from "./pages/(app)/index"
+import { Route as appHelpRouteImport } from "./pages/(app)/help"
 import { Route as authPasswordResetRouteImport } from "./pages/(auth)/password-reset"
 import { Route as authSigninRouteImport } from "./pages/(auth)/signin"
 import { Route as authSignupRouteImport } from "./pages/(auth)/signup"
@@ -32,6 +33,11 @@ const authenticatedLayoutRoute = authenticatedLayoutRouteImport.update({
 const appIndexRoute = appIndexRouteImport.update({
   id: "/(app)/",
   path: "/",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const appHelpRoute = appHelpRouteImport.update({
+  id: "/(app)/help",
+  path: "/help",
   getParentRoute: () => rootRouteImport,
 } as any)
 const authPasswordResetRoute = authPasswordResetRouteImport.update({
@@ -77,6 +83,7 @@ const appUUsernameSplatRoute = appUUsernameSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   "/": typeof appIndexRoute
+  "/help": typeof appHelpRoute
   "/password-reset": typeof authPasswordResetRoute
   "/signin": typeof authSigninRoute
   "/signup": typeof authSignupRoute
@@ -88,6 +95,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   "/": typeof appIndexRoute
+  "/help": typeof appHelpRoute
   "/password-reset": typeof authPasswordResetRoute
   "/signin": typeof authSigninRoute
   "/signup": typeof authSignupRoute
@@ -101,6 +109,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   "/(auth)": typeof authLayoutRouteWithChildren
   "/(authenticated)": typeof authenticatedLayoutRouteWithChildren
+  "/(app)/help": typeof appHelpRoute
   "/(auth)/password-reset": typeof authPasswordResetRoute
   "/(auth)/signin": typeof authSigninRoute
   "/(auth)/signup": typeof authSignupRoute
@@ -115,6 +124,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | "/"
+    | "/help"
     | "/password-reset"
     | "/signin"
     | "/signup"
@@ -126,6 +136,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | "/"
+    | "/help"
     | "/password-reset"
     | "/signin"
     | "/signup"
@@ -138,6 +149,7 @@ export interface FileRouteTypes {
     | "__root__"
     | "/(auth)"
     | "/(authenticated)"
+    | "/(app)/help"
     | "/(auth)/password-reset"
     | "/(auth)/signin"
     | "/(auth)/signup"
@@ -152,6 +164,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   authLayoutRoute: typeof authLayoutRouteWithChildren
   authenticatedLayoutRoute: typeof authenticatedLayoutRouteWithChildren
+  appHelpRoute: typeof appHelpRoute
   appIndexRoute: typeof appIndexRoute
   appASplatRoute: typeof appASplatRoute
   appAIndexRoute: typeof appAIndexRoute
@@ -180,6 +193,13 @@ declare module "@tanstack/react-router" {
       path: "/"
       fullPath: "/"
       preLoaderRoute: typeof appIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/(app)/help": {
+      id: "/(app)/help"
+      path: "/help"
+      fullPath: "/help"
+      preLoaderRoute: typeof appHelpRouteImport
       parentRoute: typeof rootRouteImport
     }
     "/(auth)/password-reset": {
@@ -271,6 +291,7 @@ const authenticatedLayoutRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   authLayoutRoute: authLayoutRouteWithChildren,
   authenticatedLayoutRoute: authenticatedLayoutRouteWithChildren,
+  appHelpRoute: appHelpRoute,
   appIndexRoute: appIndexRoute,
   appASplatRoute: appASplatRoute,
   appAIndexRoute: appAIndexRoute,
