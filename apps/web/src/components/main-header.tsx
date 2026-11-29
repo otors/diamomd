@@ -55,7 +55,7 @@ export function MainHeader() {
             </NavigationMenuItem>
             <Separator orientation="vertical" className="mx-2" />
             <NavigationMenuItem>
-              <NavigationMenuLink render={<a href="/community" />}>Community</NavigationMenuLink>
+              <NavigationMenuLink render={<Link to="/community" />}>Community</NavigationMenuLink>
             </NavigationMenuItem>
             <NavigationMenuItem>
               <AccountMenu />
