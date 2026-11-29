@@ -11,6 +11,7 @@ const noIndexHeaders = {
 };
 
 const apiProxy = {
+  "/auth": "http://localhost:3333",
   "/notes": "http://localhost:3333",
   "/vaults": "http://localhost:3333",
   "/nodes": "http://localhost:3333",
