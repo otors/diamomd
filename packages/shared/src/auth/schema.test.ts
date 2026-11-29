@@ -16,7 +16,7 @@ function firstMessage(schema: typeof usernameSchema | typeof passwordSchema, inp
 }
 
 describe("usernameSchema", () => {
-  it.each(["a", "lloyd", "Lloyd", "a-b", "a-b-c", "user123", "123", "a".repeat(USERNAME_MAX_LENGTH)])(
+  it.each(["a", "alice", "Alice", "a-b", "a-b-c", "user123", "123", "a".repeat(USERNAME_MAX_LENGTH)])(
     "accepts %j",
     (input) => {
       expect(usernameSchema.safeParse(input).success).toBe(true);
@@ -30,11 +30,11 @@ describe("usernameSchema", () => {
     ["a.b", /letters, numbers and hyphens/],
     ["...", /letters, numbers and hyphens/],
     ["a b", /letters, numbers and hyphens/],
-    [" lloyd", /letters, numbers and hyphens/],
+    [" alice", /letters, numbers and hyphens/],
     ["josé", /letters, numbers and hyphens/],
     ["a/b", /letters, numbers and hyphens/],
-    ["-lloyd", /start with a hyphen/],
-    ["lloyd-", /end with a hyphen/],
+    ["-alice", /start with a hyphen/],
+    ["alice-", /end with a hyphen/],
     ["a--b", /two hyphens/],
   ])("rejects %j", (input, message) => {
     expect(firstMessage(usernameSchema, input)).toMatch(message);
@@ -43,7 +43,7 @@ describe("usernameSchema", () => {
 
 describe("normalizeUsername", () => {
   it("maps every casing of a name to the same key", () => {
-    expect(new Set(["Lloyd", "lloyd", "LLOYD", "lLoYd"].map(normalizeUsername))).toEqual(new Set(["lloyd"]));
+    expect(new Set(["Alice", "alice", "ALICE", "aLiCe"].map(normalizeUsername))).toEqual(new Set(["alice"]));
   });
 });
 
@@ -68,7 +68,7 @@ describe("passwordSchema", () => {
 });
 
 describe("signUpSchema", () => {
-  const valid = { email: "a@example.com", username: "lloyd", password: "abcdefg1" };
+  const valid = { email: "a@example.com", username: "alice", password: "abcdefg1" };
 
   it("accepts a valid sign-up", () => {
     expect(signUpSchema.safeParse(valid).success).toBe(true);
