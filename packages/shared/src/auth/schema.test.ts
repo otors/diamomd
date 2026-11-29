@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_STRONG_LENGTH,
+  USERNAME_MAX_LENGTH,
+  normalizeUsername,
+  passwordSchema,
+  signUpSchema,
+  usernameSchema,
+} from "./index.js";
+
+function firstMessage(schema: typeof usernameSchema | typeof passwordSchema, input: string) {
+  const result = schema.safeParse(input);
+  expect(result.success, `"${input}" should be rejected`).toBe(false);
+  return result.error?.issues[0]?.message;
+}
+
+describe("usernameSchema", () => {
+  it.each(["a", "lloyd", "Lloyd", "a-b", "a-b-c", "user123", "123", "a".repeat(USERNAME_MAX_LENGTH)])(
+    "accepts %j",
+    (input) => {
+      expect(usernameSchema.safeParse(input).success).toBe(true);
+    },
+  );
+
+  it.each([
+    ["", /choose a username/i],
+    ["a".repeat(USERNAME_MAX_LENGTH + 1), /at most/],
+    ["a_b", /letters, numbers and hyphens/],
+    ["a.b", /letters, numbers and hyphens/],
+    ["...", /letters, numbers and hyphens/],
+    ["a b", /letters, numbers and hyphens/],
+    [" lloyd", /letters, numbers and hyphens/],
+    ["josé", /letters, numbers and hyphens/],
+    ["a/b", /letters, numbers and hyphens/],
+    ["-lloyd", /start with a hyphen/],
+    ["lloyd-", /end with a hyphen/],
+    ["a--b", /two hyphens/],
+  ])("rejects %j", (input, message) => {
+    expect(firstMessage(usernameSchema, input)).toMatch(message);
+  });
+});
+
+describe("normalizeUsername", () => {
+  it("maps every casing of a name to the same key", () => {
+    expect(new Set(["Lloyd", "lloyd", "LLOYD", "lLoYd"].map(normalizeUsername))).toEqual(new Set(["lloyd"]));
+  });
+});
+
+describe("passwordSchema", () => {
+  it.each(["abcdefg1", "1abcdefg", "ABCDEFg1", "a".repeat(PASSWORD_STRONG_LENGTH), "A".repeat(PASSWORD_STRONG_LENGTH)])(
+    "accepts %j",
+    (input) => {
+      expect(passwordSchema.safeParse(input).success).toBe(true);
+    },
+  );
+
+  it.each([
+    ["abcdef1", /at least 8/],
+    ["abcdefgh", /number and a lowercase/],
+    ["ABCDEFG1", /number and a lowercase/],
+    ["12345678", /number and a lowercase/],
+    ["a".repeat(PASSWORD_STRONG_LENGTH - 1), /number and a lowercase/],
+    ["a".repeat(PASSWORD_MAX_LENGTH + 1), /at most/],
+  ])("rejects %j", (input, message) => {
+    expect(firstMessage(passwordSchema, input)).toMatch(message);
+  });
+});
+
+describe("signUpSchema", () => {
+  const valid = { email: "a@example.com", username: "lloyd", password: "abcdefg1" };
+
+  it("accepts a valid sign-up", () => {
+    expect(signUpSchema.safeParse(valid).success).toBe(true);
+  });
+
+  it.each([
+    ["email", { ...valid, email: "not-an-email" }],
+    ["username", { ...valid, username: "a--b" }],
+    ["password", { ...valid, password: "abcdefgh" }],
+  ])("reports the %s field", (field, input) => {
+    const result = signUpSchema.safeParse(input);
+    expect(result.success).toBe(false);
+    expect(new Set(result.error?.issues.map((i) => i.path[0]))).toEqual(new Set([field]));
+  });
+});
