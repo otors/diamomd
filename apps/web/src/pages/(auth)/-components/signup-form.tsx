@@ -32,6 +32,22 @@ function toMessages(errors: readonly unknown[]) {
   }));
 }
 
+interface LiveValidatedField {
+  state: { meta: { isBlurred: boolean } };
+  form: { state: { submissionAttempts: number } };
+  handleBlur: () => void;
+  validate: (cause: "change") => unknown;
+}
+
+function validatesLive(field: LiveValidatedField) {
+  return field.state.meta.isBlurred || field.form.state.submissionAttempts > 0;
+}
+
+function blurAndValidate(field: LiveValidatedField) {
+  field.handleBlur();
+  void field.validate("change");
+}
+
 function describedBy(...ids: (string | false)[]) {
   return ids.filter(Boolean).join(" ") || undefined;
 }
@@ -79,7 +95,8 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
         <form.Field
           name="username"
           validators={{
-            onBlur: usernameSchema,
+            onChange: ({ fieldApi }) =>
+              validatesLive(fieldApi) ? fieldApi.parseValueWithSchema(usernameSchema) : undefined,
             onSubmit: usernameSchema,
             onChangeAsyncDebounceMs: USERNAME_CHECK_DEBOUNCE_MS,
             onChangeAsync: async ({ value, signal }) => {
@@ -108,7 +125,7 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
                   required
                   value={field.state.value}
                   onChange={(event) => field.handleChange(event.target.value)}
-                  onBlur={field.handleBlur}
+                  onBlur={() => blurAndValidate(field)}
                   aria-invalid={invalid}
                   aria-describedby={describedBy("username-hint", invalid && "username-error")}
                 />
@@ -122,7 +139,14 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
           }}
         </form.Field>
 
-        <form.Field name="email" validators={{ onBlur: emailSchema, onSubmit: emailSchema }}>
+        <form.Field
+          name="email"
+          validators={{
+            onChange: ({ fieldApi }) =>
+              validatesLive(fieldApi) ? fieldApi.parseValueWithSchema(emailSchema) : undefined,
+            onSubmit: emailSchema,
+          }}
+        >
           {(field) => {
             const invalid = field.state.meta.errors.length > 0;
             return (
@@ -140,7 +164,7 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
                   required
                   value={field.state.value}
                   onChange={(event) => field.handleChange(event.target.value)}
-                  onBlur={field.handleBlur}
+                  onBlur={() => blurAndValidate(field)}
                   aria-invalid={invalid}
                   aria-describedby={describedBy(invalid && "email-error")}
                 />
@@ -150,7 +174,14 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
           }}
         </form.Field>
 
-        <form.Field name="password" validators={{ onBlur: passwordSchema, onSubmit: passwordSchema }}>
+        <form.Field
+          name="password"
+          validators={{
+            onChange: ({ fieldApi }) =>
+              validatesLive(fieldApi) ? fieldApi.parseValueWithSchema(passwordSchema) : undefined,
+            onSubmit: passwordSchema,
+          }}
+        >
           {(field) => {
             const invalid = field.state.meta.errors.length > 0;
             return (
@@ -169,7 +200,7 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
                   required
                   value={field.state.value}
                   onChange={(event) => field.handleChange(event.target.value)}
-                  onBlur={field.handleBlur}
+                  onBlur={() => blurAndValidate(field)}
                   aria-invalid={invalid}
                   aria-describedby={describedBy("password-hint", invalid && "password-error")}
                 />
@@ -178,7 +209,11 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
                   password={field.state.value}
                   className="hidden group-focus-within:flex"
                 />
-                <FieldError id="password-error" errors={toMessages(field.state.meta.errors)} />
+                <FieldError
+                  id="password-error"
+                  className="group-focus-within:hidden"
+                  errors={toMessages(field.state.meta.errors)}
+                />
               </Field>
             );
           }}
