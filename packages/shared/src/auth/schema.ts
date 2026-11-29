@@ -20,14 +20,30 @@ export function normalizeUsername(username: string): string {
   return username.toLowerCase();
 }
 
+export interface PasswordChecks {
+  strongLength: boolean;
+  minLength: boolean;
+  number: boolean;
+  lowercase: boolean;
+}
+
+export function passwordChecks(password: string): PasswordChecks {
+  return {
+    strongLength: password.length >= PASSWORD_STRONG_LENGTH,
+    minLength: password.length >= PASSWORD_MIN_LENGTH,
+    number: /\d/.test(password),
+    lowercase: /[a-z]/.test(password),
+  };
+}
+
 export const passwordSchema = z
   .string()
   .min(PASSWORD_MIN_LENGTH, `The password must be at least ${PASSWORD_MIN_LENGTH} characters.`)
   .max(PASSWORD_MAX_LENGTH, `The password can be at most ${PASSWORD_MAX_LENGTH} characters.`)
-  .refine(
-    (password) => password.length >= PASSWORD_STRONG_LENGTH || (/\d/.test(password) && /[a-z]/.test(password)),
-    `The password needs a number and a lowercase letter, or at least ${PASSWORD_STRONG_LENGTH} characters.`,
-  );
+  .refine((password) => {
+    const checks = passwordChecks(password);
+    return checks.strongLength || (checks.number && checks.lowercase);
+  }, `The password needs a number and a lowercase letter, or at least ${PASSWORD_STRONG_LENGTH} characters.`);
 
 export const emailSchema = z.email("Enter a valid email address.");
 

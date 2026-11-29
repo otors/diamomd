@@ -3,10 +3,17 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth-client";
 import { describeAuthError, NETWORK_ERROR_MESSAGE, type SignUpField } from "@/lib/auth-errors";
-import { emailSchema, passwordSchema, usernameSchema } from "@diamomd/shared/auth";
+import {
+  PASSWORD_MAX_LENGTH,
+  USERNAME_MAX_LENGTH,
+  emailSchema,
+  passwordSchema,
+  usernameSchema,
+} from "@diamomd/shared/auth";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
+import { PasswordRequirements } from "./password-requirements";
 
 const USERNAME_CHECK_DEBOUNCE_MS = 500;
 const USERNAME_TAKEN_MESSAGE = describeAuthError({ code: "USERNAME_IS_ALREADY_TAKEN", status: 400 }).message;
@@ -93,6 +100,7 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
                 <Input
                   id={field.name}
                   name={field.name}
+                  maxLength={USERNAME_MAX_LENGTH}
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}
@@ -155,6 +163,7 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
                   id={field.name}
                   name={field.name}
                   type="password"
+                  maxLength={PASSWORD_MAX_LENGTH}
                   autoComplete="new-password"
                   placeholder="Password"
                   required
@@ -164,10 +173,11 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
                   aria-invalid={invalid}
                   aria-describedby={describedBy("password-hint", invalid && "password-error")}
                 />
-                <FieldDescription id="password-hint" className="hidden group-focus-within:block">
-                  Password should be at least 15 characters OR at least 8 characters including a number and a lowercase
-                  letter.
-                </FieldDescription>
+                <PasswordRequirements
+                  id="password-hint"
+                  password={field.state.value}
+                  className="hidden group-focus-within:flex"
+                />
                 <FieldError id="password-error" errors={toMessages(field.state.meta.errors)} />
               </Field>
             );

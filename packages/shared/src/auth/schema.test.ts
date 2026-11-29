@@ -4,10 +4,23 @@ import {
   PASSWORD_STRONG_LENGTH,
   USERNAME_MAX_LENGTH,
   normalizeUsername,
+  passwordChecks,
   passwordSchema,
   signUpSchema,
   usernameSchema,
 } from "./index.js";
+
+describe("passwordChecks", () => {
+  it.each([
+    ["", { strongLength: false, minLength: false, number: false, lowercase: false }],
+    ["abc1", { strongLength: false, minLength: false, number: true, lowercase: true }],
+    ["ABCDEFGH", { strongLength: false, minLength: true, number: false, lowercase: false }],
+    ["abcdefg1", { strongLength: false, minLength: true, number: true, lowercase: true }],
+    ["A".repeat(PASSWORD_STRONG_LENGTH), { strongLength: true, minLength: true, number: false, lowercase: false }],
+  ])("reports which rules %j meets", (input, expected) => {
+    expect(passwordChecks(input)).toEqual(expected);
+  });
+});
 
 function firstMessage(schema: typeof usernameSchema | typeof passwordSchema, input: string) {
   const result = schema.safeParse(input);

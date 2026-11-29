@@ -8,7 +8,9 @@ export {
 export {
   emailSchema,
   normalizeUsername,
+  passwordChecks,
   passwordSchema,
+  type PasswordChecks,
   signUpSchema,
   usernameSchema,
   type SignUpInput,
