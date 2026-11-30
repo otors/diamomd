@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from "./pages/__root"
 import { Route as authLayoutRouteImport } from "./pages/(auth)/layout"
 import { Route as appIndexRouteImport } from "./pages/(app)/index"
+import { Route as appProfileRouteImport } from "./pages/(app)/profile"
 import { Route as authPasswordResetRouteImport } from "./pages/(auth)/password-reset"
 import { Route as authSigninRouteImport } from "./pages/(auth)/signin"
 import { Route as authSignupRouteImport } from "./pages/(auth)/signup"
@@ -26,6 +27,11 @@ const authLayoutRoute = authLayoutRouteImport.update({
 const appIndexRoute = appIndexRouteImport.update({
   id: "/(app)/",
   path: "/",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const appProfileRoute = appProfileRouteImport.update({
+  id: "/(app)/profile",
+  path: "/profile",
   getParentRoute: () => rootRouteImport,
 } as any)
 const authPasswordResetRoute = authPasswordResetRouteImport.update({
@@ -66,6 +72,7 @@ const appUUsernameSplatRoute = appUUsernameSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   "/": typeof appIndexRoute
+  "/profile": typeof appProfileRoute
   "/password-reset": typeof authPasswordResetRoute
   "/signin": typeof authSigninRoute
   "/signup": typeof authSignupRoute
@@ -76,6 +83,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   "/": typeof appIndexRoute
+  "/profile": typeof appProfileRoute
   "/password-reset": typeof authPasswordResetRoute
   "/signin": typeof authSigninRoute
   "/signup": typeof authSignupRoute
@@ -87,6 +95,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   "/(auth)": typeof authLayoutRouteWithChildren
+  "/(app)/profile": typeof appProfileRoute
   "/(auth)/password-reset": typeof authPasswordResetRoute
   "/(auth)/signin": typeof authSigninRoute
   "/(auth)/signup": typeof authSignupRoute
@@ -100,6 +109,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | "/"
+    | "/profile"
     | "/password-reset"
     | "/signin"
     | "/signup"
@@ -110,6 +120,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | "/"
+    | "/profile"
     | "/password-reset"
     | "/signin"
     | "/signup"
@@ -120,6 +131,7 @@ export interface FileRouteTypes {
   id:
     | "__root__"
     | "/(auth)"
+    | "/(app)/profile"
     | "/(auth)/password-reset"
     | "/(auth)/signin"
     | "/(auth)/signup"
@@ -132,6 +144,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   authLayoutRoute: typeof authLayoutRouteWithChildren
+  appProfileRoute: typeof appProfileRoute
   appIndexRoute: typeof appIndexRoute
   appASplatRoute: typeof appASplatRoute
   appAIndexRoute: typeof appAIndexRoute
@@ -153,6 +166,13 @@ declare module "@tanstack/react-router" {
       path: "/"
       fullPath: "/"
       preLoaderRoute: typeof appIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/(app)/profile": {
+      id: "/(app)/profile"
+      path: "/profile"
+      fullPath: "/profile"
+      preLoaderRoute: typeof appProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     "/(auth)/password-reset": {
@@ -225,6 +245,7 @@ const authLayoutRouteWithChildren = authLayoutRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   authLayoutRoute: authLayoutRouteWithChildren,
+  appProfileRoute: appProfileRoute,
   appIndexRoute: appIndexRoute,
   appASplatRoute: appASplatRoute,
   appAIndexRoute: appAIndexRoute,

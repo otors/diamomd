@@ -25,6 +25,16 @@ const envSchema = z.object({
   // Auth configuration
   BETTER_AUTH_SECRET: z.string().min(32, "Auth secret must be at least 32 characters"),
   BETTER_AUTH_URL: z.url(),
+  TRUSTED_ORIGINS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value
+        .split(",")
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.url())),
 
   // OAuth Providers
   ...oauthShape,
