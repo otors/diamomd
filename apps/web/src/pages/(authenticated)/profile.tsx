@@ -4,15 +4,11 @@ import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 import { describeAuthError, NETWORK_ERROR_MESSAGE } from "@/lib/auth-errors";
 import { userInitial, userLabel } from "@/lib/user-display";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
 import { useState } from "react";
 
-export const Route = createFileRoute("/(app)/profile")({
-  beforeLoad: async () => {
-    const { data } = await authClient.getSession();
-    if (!data) throw redirect({ to: "/signin" });
-  },
+export const Route = createFileRoute("/(authenticated)/profile")({
   component: ProfilePage,
   head: () => ({ meta: [{ title: "Profile | Diamo.md" }] }),
 });

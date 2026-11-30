@@ -10,11 +10,12 @@
 
 import { Route as rootRouteImport } from "./pages/__root"
 import { Route as authLayoutRouteImport } from "./pages/(auth)/layout"
+import { Route as authenticatedLayoutRouteImport } from "./pages/(authenticated)/layout"
 import { Route as appIndexRouteImport } from "./pages/(app)/index"
-import { Route as appProfileRouteImport } from "./pages/(app)/profile"
 import { Route as authPasswordResetRouteImport } from "./pages/(auth)/password-reset"
 import { Route as authSigninRouteImport } from "./pages/(auth)/signin"
 import { Route as authSignupRouteImport } from "./pages/(auth)/signup"
+import { Route as authenticatedProfileRouteImport } from "./pages/(authenticated)/profile"
 import { Route as appAIndexRouteImport } from "./pages/(app)/a/index"
 import { Route as appASplatRouteImport } from "./pages/(app)/a/$"
 import { Route as appUUsernameIndexRouteImport } from "./pages/(app)/u/$username/index"
@@ -24,14 +25,13 @@ const authLayoutRoute = authLayoutRouteImport.update({
   id: "/(auth)",
   getParentRoute: () => rootRouteImport,
 } as any)
+const authenticatedLayoutRoute = authenticatedLayoutRouteImport.update({
+  id: "/(authenticated)",
+  getParentRoute: () => rootRouteImport,
+} as any)
 const appIndexRoute = appIndexRouteImport.update({
   id: "/(app)/",
   path: "/",
-  getParentRoute: () => rootRouteImport,
-} as any)
-const appProfileRoute = appProfileRouteImport.update({
-  id: "/(app)/profile",
-  path: "/profile",
   getParentRoute: () => rootRouteImport,
 } as any)
 const authPasswordResetRoute = authPasswordResetRouteImport.update({
@@ -48,6 +48,11 @@ const authSignupRoute = authSignupRouteImport.update({
   id: "/signup",
   path: "/signup",
   getParentRoute: () => authLayoutRoute,
+} as any)
+const authenticatedProfileRoute = authenticatedProfileRouteImport.update({
+  id: "/profile",
+  path: "/profile",
+  getParentRoute: () => authenticatedLayoutRoute,
 } as any)
 const appAIndexRoute = appAIndexRouteImport.update({
   id: "/(app)/a/",
@@ -72,10 +77,10 @@ const appUUsernameSplatRoute = appUUsernameSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   "/": typeof appIndexRoute
-  "/profile": typeof appProfileRoute
   "/password-reset": typeof authPasswordResetRoute
   "/signin": typeof authSigninRoute
   "/signup": typeof authSignupRoute
+  "/profile": typeof authenticatedProfileRoute
   "/a/$": typeof appASplatRoute
   "/a/": typeof appAIndexRoute
   "/u/$username/$": typeof appUUsernameSplatRoute
@@ -83,10 +88,10 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   "/": typeof appIndexRoute
-  "/profile": typeof appProfileRoute
   "/password-reset": typeof authPasswordResetRoute
   "/signin": typeof authSigninRoute
   "/signup": typeof authSignupRoute
+  "/profile": typeof authenticatedProfileRoute
   "/a/$": typeof appASplatRoute
   "/a": typeof appAIndexRoute
   "/u/$username/$": typeof appUUsernameSplatRoute
@@ -95,10 +100,11 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   "/(auth)": typeof authLayoutRouteWithChildren
-  "/(app)/profile": typeof appProfileRoute
+  "/(authenticated)": typeof authenticatedLayoutRouteWithChildren
   "/(auth)/password-reset": typeof authPasswordResetRoute
   "/(auth)/signin": typeof authSigninRoute
   "/(auth)/signup": typeof authSignupRoute
+  "/(authenticated)/profile": typeof authenticatedProfileRoute
   "/(app)/": typeof appIndexRoute
   "/(app)/a/$": typeof appASplatRoute
   "/(app)/a/": typeof appAIndexRoute
@@ -109,10 +115,10 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | "/"
-    | "/profile"
     | "/password-reset"
     | "/signin"
     | "/signup"
+    | "/profile"
     | "/a/$"
     | "/a/"
     | "/u/$username/$"
@@ -120,10 +126,10 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | "/"
-    | "/profile"
     | "/password-reset"
     | "/signin"
     | "/signup"
+    | "/profile"
     | "/a/$"
     | "/a"
     | "/u/$username/$"
@@ -131,10 +137,11 @@ export interface FileRouteTypes {
   id:
     | "__root__"
     | "/(auth)"
-    | "/(app)/profile"
+    | "/(authenticated)"
     | "/(auth)/password-reset"
     | "/(auth)/signin"
     | "/(auth)/signup"
+    | "/(authenticated)/profile"
     | "/(app)/"
     | "/(app)/a/$"
     | "/(app)/a/"
@@ -144,7 +151,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   authLayoutRoute: typeof authLayoutRouteWithChildren
-  appProfileRoute: typeof appProfileRoute
+  authenticatedLayoutRoute: typeof authenticatedLayoutRouteWithChildren
   appIndexRoute: typeof appIndexRoute
   appASplatRoute: typeof appASplatRoute
   appAIndexRoute: typeof appAIndexRoute
@@ -161,18 +168,18 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof authLayoutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    "/(authenticated)": {
+      id: "/(authenticated)"
+      path: ""
+      fullPath: "/"
+      preLoaderRoute: typeof authenticatedLayoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     "/(app)/": {
       id: "/(app)/"
       path: "/"
       fullPath: "/"
       preLoaderRoute: typeof appIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    "/(app)/profile": {
-      id: "/(app)/profile"
-      path: "/profile"
-      fullPath: "/profile"
-      preLoaderRoute: typeof appProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     "/(auth)/password-reset": {
@@ -195,6 +202,13 @@ declare module "@tanstack/react-router" {
       fullPath: "/signup"
       preLoaderRoute: typeof authSignupRouteImport
       parentRoute: typeof authLayoutRoute
+    }
+    "/(authenticated)/profile": {
+      id: "/(authenticated)/profile"
+      path: "/profile"
+      fullPath: "/profile"
+      preLoaderRoute: typeof authenticatedProfileRouteImport
+      parentRoute: typeof authenticatedLayoutRoute
     }
     "/(app)/a/": {
       id: "/(app)/a/"
@@ -243,9 +257,20 @@ const authLayoutRouteWithChildren = authLayoutRoute._addFileChildren(
   authLayoutRouteChildren,
 )
 
+interface authenticatedLayoutRouteChildren {
+  authenticatedProfileRoute: typeof authenticatedProfileRoute
+}
+
+const authenticatedLayoutRouteChildren: authenticatedLayoutRouteChildren = {
+  authenticatedProfileRoute: authenticatedProfileRoute,
+}
+
+const authenticatedLayoutRouteWithChildren =
+  authenticatedLayoutRoute._addFileChildren(authenticatedLayoutRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   authLayoutRoute: authLayoutRouteWithChildren,
-  appProfileRoute: appProfileRoute,
+  authenticatedLayoutRoute: authenticatedLayoutRouteWithChildren,
   appIndexRoute: appIndexRoute,
   appASplatRoute: appASplatRoute,
   appAIndexRoute: appAIndexRoute,
