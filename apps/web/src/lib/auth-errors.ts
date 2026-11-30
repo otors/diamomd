@@ -57,4 +57,20 @@ export function describeAuthError(error: AuthErrorLike): DescribedAuthError {
   return { message: error.message ?? GENERIC_MESSAGE };
 }
 
+const WRONG_CREDENTIALS_CODES = new Set([
+  "INVALID_EMAIL_OR_PASSWORD",
+  "INVALID_USERNAME_OR_PASSWORD",
+  "INVALID_USERNAME",
+  "USERNAME_TOO_SHORT",
+  "USERNAME_TOO_LONG",
+  "INVALID_EMAIL",
+  "PASSWORD_TOO_LONG",
+  "INVALID_PASSWORD",
+]);
+
+export function describeSignInError(error: AuthErrorLike): string {
+  if (error.code && WRONG_CREDENTIALS_CODES.has(error.code)) return "Incorrect username or password.";
+  return describeAuthError(error).message;
+}
+
 export const NETWORK_ERROR_MESSAGE = "Could not reach the server. Check your connection and try again.";
