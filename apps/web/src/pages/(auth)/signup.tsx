@@ -1,6 +1,10 @@
+import { Diamomd } from "@/components/icons/diamomd";
+import { Button } from "@/components/ui/button";
 import { SignUpForm } from "@/pages/(auth)/-components/signup-form";
 import { SocialLogin } from "@/pages/(auth)/-components/social-login";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { cn } from "cn";
+import { useEffect, useState } from "react";
 import { AuthHeader } from "./-components/auth-header";
 
 export const Route = createFileRoute("/(auth)/signup")({
@@ -9,10 +13,49 @@ export const Route = createFileRoute("/(auth)/signup")({
 });
 
 function SignUpPage() {
+  const navigate = useNavigate();
+  const [stage, setStage] = useState<"idle" | "fading-out" | "success">("idle");
+
+  useEffect(() => {
+    if (stage === "fading-out") {
+      const timer = setTimeout(() => {
+        setStage("success");
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [stage]);
+
+  if (stage === "success") {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex flex-col items-center gap-6 mb-22.5 text-center animate-in fade-in duration-500 motion-reduce:animate-none"
+      >
+        <header className="flex flex-col items-center gap-1 text-center">
+          <Link to="/" className="mb-3">
+            <Diamomd size={90} />
+          </Link>
+          <h1 className="text-2xl font-bold">Sign up complete.</h1>
+          <p className="text-sm text-balance text-muted-foreground">Welcome to Diamo.md! Polish your gems.</p>
+        </header>
+
+        <Button onClick={() => void navigate({ to: "/" })} className="w-full">
+          Continue to Diamo.md
+        </Button>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col gap-6 mb-22.5">
+    <div
+      className={cn(
+        "flex flex-col gap-6 mb-22.5 transition-opacity duration-500 ease-out motion-reduce:transition-none",
+        stage === "fading-out" && "opacity-0 pointer-events-none",
+      )}
+    >
       <AuthHeader title="Sign up to DiamoMD" />
-      <SignUpForm />
+      <SignUpForm onSuccess={() => setStage("fading-out")} />
       <SocialLogin mode="sign-up" />
 
       <p className="text-center text-sm leading-normal font-normal text-muted-foreground">

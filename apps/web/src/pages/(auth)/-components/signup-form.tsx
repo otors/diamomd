@@ -31,7 +31,11 @@ function Required() {
 // A form-level error must be a plain string: TanStack Form only reads `{ form, fields }` when `fields` is present.
 type SubmitResult = string | { fields: Partial<Record<SignUpField, string>> } | undefined;
 
-export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"form">, "onSubmit">) {
+interface SignUpFormProps extends Omit<React.ComponentProps<"form">, "onSubmit"> {
+  onSuccess?: () => void;
+}
+
+export function SignUpForm({ className, onSuccess, ...props }: SignUpFormProps) {
   const navigate = useNavigate();
 
   const form = useForm({
@@ -54,7 +58,11 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
       },
     },
     onSubmit: async () => {
-      await navigate({ to: "/" });
+      if (onSuccess) {
+        onSuccess();
+      } else {
+        await navigate({ to: "/" });
+      }
     },
   });
 
