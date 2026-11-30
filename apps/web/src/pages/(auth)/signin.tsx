@@ -19,10 +19,12 @@ export const Route = createFileRoute("/(auth)/signin")({
 });
 
 function LoginPage() {
+  const { redirect } = Route.useSearch();
+
   return (
     <div className="flex flex-col gap-6 mb-22.5">
       <AuthHeader title="Sign in to DiamoMD" />
-      <SignInForm />
+      <SignInForm redirectTo={redirect} />
       <SocialLogin mode="sign-in" />
 
       <p className="text-center text-sm leading-normal font-normal text-muted-foreground">

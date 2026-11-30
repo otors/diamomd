@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeAuthError } from "./auth-errors.js";
+import { describeAuthError, describeSignInError } from "./auth-errors.js";
 
 describe("describeAuthError", () => {
   it.each([
@@ -39,5 +39,27 @@ describe("describeAuthError", () => {
     expect(describeAuthError({ code: "SOMETHING_NEW", status: 400, message: "Something new" })).toEqual({
       message: "Something new",
     });
+  });
+});
+
+describe("describeSignInError", () => {
+  it.each([
+    ["INVALID_EMAIL_OR_PASSWORD", 401],
+    ["INVALID_USERNAME_OR_PASSWORD", 401],
+    ["INVALID_USERNAME", 422],
+    ["USERNAME_TOO_LONG", 422],
+    ["INVALID_EMAIL", 400],
+  ])("does not say which part of the credentials was wrong for %s", (code, status) => {
+    expect(describeSignInError({ code, status })).toBe("Incorrect username, email or password.");
+  });
+
+  it("asks the user to wait when rate limited", () => {
+    expect(describeSignInError({ status: 429 })).toMatch(/too many attempts/i);
+  });
+
+  it("hides server details on a server error", () => {
+    expect(describeSignInError({ status: 500, message: "Internal authentication error" })).toMatch(
+      /went wrong on our side/,
+    );
   });
 });

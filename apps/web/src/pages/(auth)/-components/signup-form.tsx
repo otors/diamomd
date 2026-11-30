@@ -13,6 +13,7 @@ import {
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
+import { blurAndValidate, describedBy, toMessages, validatesLive } from "./form-helpers";
 import { PasswordRequirements } from "./password-requirements";
 
 const USERNAME_CHECK_DEBOUNCE_MS = 500;
@@ -24,32 +25,6 @@ function Required() {
       *
     </span>
   );
-}
-
-function toMessages(errors: readonly unknown[]) {
-  return errors.map((error) => ({
-    message: typeof error === "string" ? error : (error as { message?: string } | undefined)?.message,
-  }));
-}
-
-interface LiveValidatedField {
-  state: { meta: { isBlurred: boolean } };
-  form: { state: { submissionAttempts: number } };
-  handleBlur: () => void;
-  validate: (cause: "change") => unknown;
-}
-
-function validatesLive(field: LiveValidatedField) {
-  return field.state.meta.isBlurred || field.form.state.submissionAttempts > 0;
-}
-
-function blurAndValidate(field: LiveValidatedField) {
-  field.handleBlur();
-  void field.validate("change");
-}
-
-function describedBy(...ids: (string | false)[]) {
-  return ids.filter(Boolean).join(" ") || undefined;
 }
 
 type SubmitResult = { form?: string; fields?: Partial<Record<SignUpField, string>> } | undefined;

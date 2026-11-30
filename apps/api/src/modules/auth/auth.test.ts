@@ -110,6 +110,56 @@ describe("signed-in account changes", () => {
   });
 });
 
+describe("sign-in and sign-out", () => {
+  const sessionCookie = (response: { headers: Record<string, unknown> }) =>
+    String(response.headers["set-cookie"]).split(";")[0] ?? "";
+
+  const signIn = (path: string, payload: Record<string, unknown>) =>
+    app.inject({ method: "POST", url: `/auth/sign-in/${path}`, payload });
+
+  const getSession = async (cookie: string) => {
+    const response = await app.inject({ method: "GET", url: "/auth/get-session", headers: { cookie } });
+    expect(response.statusCode).toBe(200);
+    return response.json<{ user: { username: string } } | null>();
+  };
+
+  beforeEach(async () => {
+    expect((await signUp(validSignUp)).statusCode).toBe(200);
+  });
+
+  it.each([
+    ["username", { username: "alice", password: validSignUp.password }],
+    ["username", { username: "ALICE", password: validSignUp.password }],
+    ["email", { email: validSignUp.email, password: validSignUp.password }],
+  ])("creates a session when signing in by %s", async (path, payload) => {
+    const response = await signIn(path, payload);
+    expect(response.statusCode).toBe(200);
+
+    const session = await getSession(sessionCookie(response));
+    expect(session?.user.username).toBe("alice");
+  });
+
+  it.each([
+    ["username", { username: "alice", password: "wrong-password1" }, "INVALID_USERNAME_OR_PASSWORD"],
+    ["username", { username: "nobody", password: validSignUp.password }, "INVALID_USERNAME_OR_PASSWORD"],
+    ["email", { email: validSignUp.email, password: "wrong-password1" }, "INVALID_EMAIL_OR_PASSWORD"],
+    ["email", { email: "nobody@example.com", password: validSignUp.password }, "INVALID_EMAIL_OR_PASSWORD"],
+  ])("rejects wrong credentials when signing in by %s", async (path, payload, code) => {
+    const response = await signIn(path, payload);
+    expect(response.statusCode).toBe(401);
+    expect(response.json<{ code: string }>().code).toBe(code);
+  });
+
+  it("ends the session on sign-out", async () => {
+    const cookie = sessionCookie(await signIn("username", { username: "alice", password: validSignUp.password }));
+
+    const response = await app.inject({ method: "POST", url: "/auth/sign-out", headers: { cookie } });
+    expect(response.statusCode).toBe(200);
+
+    expect(await getSession(cookie)).toBeNull();
+  });
+});
+
 describe("POST /auth/is-username-available", () => {
   const isAvailable = async (username: string) => {
     const response = await app.inject({ method: "POST", url: "/auth/is-username-available", payload: { username } });
