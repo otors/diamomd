@@ -50,7 +50,7 @@ describe("describeSignInError", () => {
     ["USERNAME_TOO_LONG", 422],
     ["INVALID_EMAIL", 400],
   ])("does not say which part of the credentials was wrong for %s", (code, status) => {
-    expect(describeSignInError({ code, status })).toBe("Incorrect username, email or password.");
+    expect(describeSignInError({ code, status })).toBe("Incorrect username or password.");
   });
 
   it("asks the user to wait when rate limited", () => {

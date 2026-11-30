@@ -13,6 +13,7 @@ import {
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
+import { FormError } from "./form-error";
 import { blurAndValidate, describedBy, toMessages, validatesLive } from "./form-helpers";
 import { PasswordRequirements } from "./password-requirements";
 
@@ -27,7 +28,8 @@ function Required() {
   );
 }
 
-type SubmitResult = { form?: string; fields?: Partial<Record<SignUpField, string>> } | undefined;
+// A form-level error must be a plain string: TanStack Form only reads `{ form, fields }` when `fields` is present.
+type SubmitResult = string | { fields: Partial<Record<SignUpField, string>> } | undefined;
 
 export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"form">, "onSubmit">) {
   const navigate = useNavigate();
@@ -45,9 +47,9 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
           });
           if (!error) return undefined;
           const described = describeAuthError(error);
-          return described.field ? { fields: { [described.field]: described.message } } : { form: described.message };
+          return described.field ? { fields: { [described.field]: described.message } } : described.message;
         } catch {
-          return { form: NETWORK_ERROR_MESSAGE };
+          return NETWORK_ERROR_MESSAGE;
         }
       },
     },
@@ -66,6 +68,10 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
       }}
       {...props}
     >
+      <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
+        {(submitError) => <FormError message={typeof submitError === "string" ? submitError : undefined} />}
+      </form.Subscribe>
+
       <FieldGroup className="gap-4">
         <form.Field
           name="username"
@@ -194,10 +200,9 @@ export function SignUpForm({ className, ...props }: Omit<React.ComponentProps<"f
           }}
         </form.Field>
 
-        <form.Subscribe selector={(state) => [state.errorMap.onSubmit, state.isSubmitting] as const}>
-          {([submitError, isSubmitting]) => (
+        <form.Subscribe selector={(state) => state.isSubmitting}>
+          {(isSubmitting) => (
             <Field>
-              <FieldError>{typeof submitError === "string" ? submitError : undefined}</FieldError>
               <Button type="submit" disabled={isSubmitting}>
                 {isSubmitting ? "Signing up…" : "Sign up"}
               </Button>

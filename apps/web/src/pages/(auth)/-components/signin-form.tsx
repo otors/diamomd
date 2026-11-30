@@ -7,6 +7,7 @@ import { PASSWORD_MAX_LENGTH } from "@diamomd/shared/auth";
 import { useForm } from "@tanstack/react-form";
 import { Link, useRouter } from "@tanstack/react-router";
 import { cn } from "cn";
+import { FormError } from "./form-error";
 import { blurAndValidate, describedBy, toMessages, validatesLive } from "./form-helpers";
 
 const LOGIN_REQUIRED = "Enter your username or email address.";
@@ -34,9 +35,9 @@ export function SignInForm({ redirectTo, className, ...props }: SignInFormProps)
       onSubmitAsync: async ({ value }) => {
         try {
           const { error } = await signIn(value.login.trim(), value.password);
-          return error ? { form: describeSignInError(error) } : undefined;
+          return error ? describeSignInError(error) : undefined;
         } catch {
-          return { form: NETWORK_ERROR_MESSAGE };
+          return NETWORK_ERROR_MESSAGE;
         }
       },
     },
@@ -55,6 +56,10 @@ export function SignInForm({ redirectTo, className, ...props }: SignInFormProps)
       }}
       {...props}
     >
+      <form.Subscribe selector={(state) => state.errorMap.onSubmit}>
+        {(submitError) => <FormError message={typeof submitError === "string" ? submitError : undefined} />}
+      </form.Subscribe>
+
       <FieldGroup>
         <form.Field
           name="login"
@@ -109,6 +114,7 @@ export function SignInForm({ redirectTo, className, ...props }: SignInFormProps)
                   </FieldLabel>
                   <Link
                     to="/password-reset"
+                    tabIndex={-1}
                     className="text-muted-foreground ml-auto text-sm underline-offset-4 hover:underline"
                   >
                     Forgot your password?
@@ -133,10 +139,9 @@ export function SignInForm({ redirectTo, className, ...props }: SignInFormProps)
           }}
         </form.Field>
 
-        <form.Subscribe selector={(state) => [state.errorMap.onSubmit, state.isSubmitting] as const}>
-          {([submitError, isSubmitting]) => (
+        <form.Subscribe selector={(state) => state.isSubmitting}>
+          {(isSubmitting) => (
             <Field>
-              <FieldError>{typeof submitError === "string" ? submitError : undefined}</FieldError>
               <Button type="submit" disabled={isSubmitting}>
                 {isSubmitting ? "Signing in…" : "Login"}
               </Button>

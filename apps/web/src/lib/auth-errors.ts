@@ -69,7 +69,7 @@ const WRONG_CREDENTIALS_CODES = new Set([
 ]);
 
 export function describeSignInError(error: AuthErrorLike): string {
-  if (error.code && WRONG_CREDENTIALS_CODES.has(error.code)) return "Incorrect username, email or password.";
+  if (error.code && WRONG_CREDENTIALS_CODES.has(error.code)) return "Incorrect username or password.";
   return describeAuthError(error).message;
 }
 
