@@ -1,3 +1,4 @@
+import { GemBackground } from "@/components/gem-background";
 import { MainHeader } from "@/components/main-header";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
@@ -33,8 +34,9 @@ function HomePage() {
   return (
     <>
       <MainHeader />
-      <main className="flex min-h-screen items-center justify-center py-22.5 bg-background">
-        <div className="mx-auto w-280 max-w-[90%] text-center">
+      <main className="relative flex min-h-screen items-center justify-center overflow-hidden py-22.5 bg-background">
+        <GemBackground />
+        <div className="relative z-10 mx-auto w-280 max-w-[90%] text-center">
           <h1 className="text-center text-5xl text-accent-foreground font-bold mb-4">DiamoMD</h1>
           <p className="text-center text-2xl text-muted-foreground font-normal mb-8">Inline markdown editor, online</p>
           <form onSubmit={onGoToPath} className="w-full">
