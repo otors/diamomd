@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { NavigationMenuLink } from "./ui/navigation-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
 import { UserAvatar } from "./user-avatar";
 
 export function AccountMenu() {
@@ -27,19 +28,28 @@ export function AccountMenu() {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`Account, signed in as ${label}`}
-        className="inline-grid rounded-md p-2 text-sm transition-all outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 data-popup-open:bg-muted"
-      >
-        <span aria-hidden className="invisible col-start-1 row-start-1 flex items-center gap-1.5">
-          Account
-          <span className="size-2" />
-        </span>
-        <span className="col-start-1 row-start-1 flex w-0 min-w-full items-center gap-1.5">
-          <UserAvatar username={session.user.username ?? label} size="sm" fallbackClassName="text-[0.625rem]" />
-          <span className="truncate">{label}</span>
-        </span>
-      </DropdownMenuTrigger>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <DropdownMenuTrigger
+                aria-label={`Account, signed in as ${label}`}
+                className="inline-grid rounded-md p-2 text-sm transition-all outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 data-popup-open:bg-muted"
+              >
+                <span aria-hidden className="invisible col-start-1 row-start-1 flex items-center gap-1.5 pe-8">
+                  Account
+                  <span className="size-2" />
+                </span>
+                <span className="col-start-1 row-start-1 flex w-0 min-w-full items-center gap-1.5">
+                  <UserAvatar username={session.user.username ?? label} size="sm" fallbackClassName="text-[0.625rem]" />
+                  <span className="truncate">{label}</span>
+                </span>
+              </DropdownMenuTrigger>
+            }
+          />
+          <TooltipContent side="bottom">{label}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
       <DropdownMenuContent align="end" className="w-auto">
         <DropdownMenuItem render={<Link to="/profile" />}>
           <User aria-hidden />
