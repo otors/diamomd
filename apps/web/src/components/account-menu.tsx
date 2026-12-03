@@ -1,5 +1,6 @@
 import { useSignOut } from "@/app/hooks/use-sign-out";
 import { authClient } from "@/lib/auth-client";
+import { userLabel } from "@/lib/user-display";
 import { Link } from "@tanstack/react-router";
 import { LogOut, User } from "lucide-react";
 import {
@@ -10,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { NavigationMenuLink } from "./ui/navigation-menu";
+import { UserAvatar } from "./user-avatar";
 
 export function AccountMenu() {
   const { data: session, isPending } = authClient.useSession();
@@ -21,14 +23,22 @@ export function AccountMenu() {
     return <NavigationMenuLink render={<Link to="/signin" />}>Account</NavigationMenuLink>;
   }
 
+  const label = userLabel(session.user);
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label="Account, signed in"
-        className="flex items-center gap-1.5 rounded-md p-2 text-sm transition-all outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 data-popup-open:bg-muted"
+        aria-label={`Account, signed in as ${label}`}
+        className="inline-grid rounded-md p-2 text-sm transition-all outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 data-popup-open:bg-muted"
       >
-        Account
-        <span aria-hidden className="size-2 rounded-full bg-success" />
+        <span aria-hidden className="invisible col-start-1 row-start-1 flex items-center gap-1.5">
+          Account
+          <span className="size-2" />
+        </span>
+        <span className="col-start-1 row-start-1 flex w-0 min-w-full items-center gap-1.5">
+          <UserAvatar username={session.user.username ?? label} size="sm" fallbackClassName="text-[0.625rem]" />
+          <span className="truncate">{label}</span>
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto">
         <DropdownMenuItem render={<Link to="/profile" />}>

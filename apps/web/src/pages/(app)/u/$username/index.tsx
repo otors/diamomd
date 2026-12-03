@@ -67,7 +67,6 @@ function UserProfile({ profile }: { profile: UserProfileResponse }) {
         className="relative flex min-h-96 min-w-0 flex-1 flex-col gap-2 overflow-hidden"
         aria-labelledby="treasures-heading"
       >
-        {/* GemBackground keeps gems out of its top 96px (room for the fixed site header); start it 96px higher so that band is clipped away. */}
         <div className="absolute inset-x-0 -top-24 bottom-0">
           <GemBackground />
         </div>
