@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
+import { bindAwarenessLifecycle } from "@/lib/collab/awareness-lifecycle";
 import { getLocalUser } from "@/lib/collab/user-identity";
 import { createSyncTicket } from "@/lib/notes-api";
 
@@ -42,12 +43,18 @@ export function useYjsRoom(noteId: string | null): UseYjsRoomResult {
     let undoManager: Y.UndoManager | null = null;
     let onSync: ((isSynced: boolean) => void) | null = null;
 
+    const publishUser = () => {
+      provider?.awareness.setLocalStateField("user", getLocalUser());
+    };
+
     const clearAwareness = () => {
       provider?.awareness.setLocalState(null);
     };
 
-    window.addEventListener("pagehide", clearAwareness);
-    window.addEventListener("beforeunload", clearAwareness);
+    const unbindLifecycle = bindAwarenessLifecycle(window, {
+      onRepublish: publishUser,
+      onClear: clearAwareness,
+    });
 
     void createSyncTicket(noteId, controller.signal)
       .then(({ ticket }) => {
@@ -58,7 +65,7 @@ export function useYjsRoom(noteId: string | null): UseYjsRoomResult {
         // Ticket is single-use and valid only for the initial connection; reconnects/renewal are out of scope (R9).
         provider = new WebsocketProvider(serverUrl, noteId, ydoc, { params: { ticket } });
         // Awareness (y-protocols 1.0.7): renovação a cada ~15s, outdatedTimeout=30s (remoção em 30-33s em queda abrupta sem close; medido: 30000ms); servidor também remove imediatamente ao fechar o socket.
-        provider.awareness.setLocalStateField("user", getLocalUser());
+        publishUser();
         const ytext = ydoc.getText("content");
         undoManager = new Y.UndoManager(ytext);
 
@@ -88,8 +95,7 @@ export function useYjsRoom(noteId: string | null): UseYjsRoomResult {
     return () => {
       cancelled = true;
       controller.abort();
-      window.removeEventListener("pagehide", clearAwareness);
-      window.removeEventListener("beforeunload", clearAwareness);
+      unbindLifecycle();
       if (provider && onSync) provider.off("sync", onSync);
       // Precisa ocorrer antes de provider.destroy(), pois destroy() chama disconnect() antes de limpar awareness.
       clearAwareness();
