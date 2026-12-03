@@ -1,3 +1,5 @@
+import { pickUniqueColor, pickUniqueGemName } from "./user-identity.js";
+
 export type AwarenessLifecycleTarget = {
   addEventListener: (type: string, listener: (event: Event) => void) => void;
   removeEventListener: (type: string, listener: (event: Event) => void) => void;
@@ -31,4 +33,56 @@ export function bindAwarenessLifecycle(
     target.removeEventListener("beforeunload", onClear);
     target.removeEventListener("pageshow", handlePageShow);
   };
+}
+
+type AwarenessLike = {
+  clientID: number;
+  getStates: () => Map<number, Record<string, unknown>>;
+  getLocalState: () => Record<string, unknown> | null;
+  setLocalStateField: (field: string, value: unknown) => void;
+};
+
+/**
+ * Resolves display-name and color collisions deterministically: if another connected client
+ * with a smaller `clientID` holds the same `user.name` or `user.color`, picks a free one.
+ */
+export function resolveDuplicateUserIdentity(awareness: AwarenessLike): void {
+  const localState = awareness.getLocalState();
+  const localUser = localState?.user as { name?: string; color?: string; colorLight?: string } | undefined;
+  if (!localUser?.name || !localUser?.color) return;
+
+  const takenNames = new Set<string>();
+  const takenColors = new Set<string>();
+  let hasNameCollision = false;
+  let hasColorCollision = false;
+
+  awareness.getStates().forEach((state, clientId) => {
+    if (clientId === awareness.clientID) return;
+    const peerUser = state.user as { name?: string; color?: string } | undefined;
+    if (peerUser?.name) {
+      takenNames.add(peerUser.name);
+      if (peerUser.name === localUser.name && clientId < awareness.clientID) {
+        hasNameCollision = true;
+      }
+    }
+    if (peerUser?.color) {
+      takenColors.add(peerUser.color);
+      if (peerUser.color === localUser.color && clientId < awareness.clientID) {
+        hasColorCollision = true;
+      }
+    }
+  });
+
+  if (!hasNameCollision && !hasColorCollision) return;
+
+  const nextColor = hasColorCollision
+    ? pickUniqueColor(takenColors)
+    : { color: localUser.color, colorLight: localUser.colorLight };
+
+  awareness.setLocalStateField("user", {
+    ...localUser,
+    name: hasNameCollision ? pickUniqueGemName(takenNames) : localUser.name,
+    color: nextColor.color,
+    colorLight: nextColor.colorLight,
+  });
 }
