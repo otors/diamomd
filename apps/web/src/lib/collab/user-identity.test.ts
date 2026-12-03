@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { colorFromId, getLocalUser, getLocalUserId, USER_COLOR_PALETTE } from "./user-identity.js";
+import {
+  colorFromId,
+  GEM_ADJECTIVES,
+  GEM_NAMES,
+  getLocalUser,
+  getLocalUserId,
+  randomGemName,
+  USER_COLOR_PALETTE,
+} from "./user-identity.js";
 
 describe("colorFromId", () => {
   it("returns the same color for the same input", () => {
@@ -48,6 +56,16 @@ describe("getLocalUserId & getLocalUser", () => {
     expect(secondId).toBe(firstId);
   });
 
+  it("generates random gem-themed names from the word lists", () => {
+    const generated = Array.from({ length: 10 }, () => randomGemName());
+    for (const name of generated) {
+      const [adjective, gem] = name.split(" ");
+      expect(GEM_ADJECTIVES).toContain(adjective);
+      expect(GEM_NAMES).toContain(gem);
+    }
+    expect(new Set(generated).size).toBeGreaterThan(1);
+  });
+
   it("falls back safely when localStorage throws", () => {
     vi.stubGlobal("localStorage", {
       getItem: () => {
@@ -59,7 +77,9 @@ describe("getLocalUserId & getLocalUser", () => {
     });
 
     const user = getLocalUser();
-    expect(user.name).toMatch(/^Anônimo \d{4}$/);
+    const [adjective, gem] = user.name.split(" ");
+    expect(GEM_ADJECTIVES).toContain(adjective);
+    expect(GEM_NAMES).toContain(gem);
     expect(USER_COLOR_PALETTE).toContain(user.color);
     expect(user.colorLight.startsWith(user.color)).toBe(true);
   });

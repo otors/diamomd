@@ -13,6 +13,44 @@ export const USER_COLOR_PALETTE = [
   "#2563eb",
 ] as const;
 
+export const GEM_NAMES = [
+  "Diamond",
+  "Amethyst",
+  "Sapphire",
+  "Emerald",
+  "Ruby",
+  "Opal",
+  "Topaz",
+  "Quartz",
+  "Tourmaline",
+  "Jade",
+  "Onyx",
+  "Agate",
+  "Citrine",
+  "Beryl",
+  "Pearl",
+  "Zircon",
+] as const;
+
+export const GEM_ADJECTIVES = [
+  "Bold",
+  "Bright",
+  "Clever",
+  "Cosmic",
+  "Dazzling",
+  "Fearless",
+  "Gentle",
+  "Jovial",
+  "Keen",
+  "Loyal",
+  "Noble",
+  "Radiant",
+  "Serene",
+  "Subtle",
+  "Swift",
+  "Vivid",
+] as const;
+
 export type UserColor = {
   color: (typeof USER_COLOR_PALETTE)[number];
   colorLight: string;
@@ -68,15 +106,30 @@ export function colorFromId(id: string): UserColor {
   return { color, colorLight };
 }
 
+function randomIndex(max: number): number {
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    return buf[0] % max;
+  }
+  return Math.floor(Math.random() * max);
+}
+
+/** Generates a random playful gemstone display name. */
+export function randomGemName(): string {
+  const adjective = GEM_ADJECTIVES[randomIndex(GEM_ADJECTIVES.length)];
+  const gem = GEM_NAMES[randomIndex(GEM_NAMES.length)];
+  return `${adjective} ${gem}`;
+}
+
 /** Returns the local collaborator identity published via Yjs awareness. */
 export function getLocalUser(): LocalUser {
   const id = getLocalUserId();
   const { color, colorLight } = colorFromId(id);
-  const suffix = String(hashString(id) % 10000).padStart(4, "0");
 
   // TODO(R10): substituir por nome gerado
   return {
-    name: `Anônimo ${suffix}`,
+    name: randomGemName(),
     color,
     colorLight,
   };
