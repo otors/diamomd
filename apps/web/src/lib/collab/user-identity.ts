@@ -115,21 +115,63 @@ function randomIndex(max: number): number {
   return Math.floor(Math.random() * max);
 }
 
+/** Generates a random playful gemstone display name, avoiding any names in `takenNames`. */
+export function pickUniqueGemName(takenNames?: Iterable<string>): string {
+  const taken = new Set(takenNames);
+  const total = GEM_ADJECTIVES.length * GEM_NAMES.length;
+  const start = randomIndex(total);
+
+  for (let offset = 0; offset < total; offset += 1) {
+    const idx = (start + offset) % total;
+    const adjective = GEM_ADJECTIVES[Math.floor(idx / GEM_NAMES.length)];
+    const gem = GEM_NAMES[idx % GEM_NAMES.length];
+    const candidate = `${adjective} ${gem}`;
+    if (!taken.has(candidate)) {
+      return candidate;
+    }
+  }
+
+  const base = `${GEM_ADJECTIVES[randomIndex(GEM_ADJECTIVES.length)]} ${GEM_NAMES[randomIndex(GEM_NAMES.length)]}`;
+  let suffix = 2;
+  while (taken.has(`${base} #${suffix}`)) {
+    suffix += 1;
+  }
+  return `${base} #${suffix}`;
+}
+
+/** Picks a palette color avoiding `takenColors` when possible, keeping `preferredColor` if free. */
+export function pickUniqueColor(
+  takenColors?: Iterable<string>,
+  preferredColor?: (typeof USER_COLOR_PALETTE)[number],
+): UserColor {
+  const taken = new Set(takenColors);
+  const candidate =
+    preferredColor && !taken.has(preferredColor)
+      ? preferredColor
+      : (USER_COLOR_PALETTE.find((color) => !taken.has(color)) ??
+        preferredColor ??
+        USER_COLOR_PALETTE[randomIndex(USER_COLOR_PALETTE.length)]);
+
+  return {
+    color: candidate,
+    colorLight: `${candidate}38`,
+  };
+}
+
 /** Generates a random playful gemstone display name. */
 export function randomGemName(): string {
-  const adjective = GEM_ADJECTIVES[randomIndex(GEM_ADJECTIVES.length)];
-  const gem = GEM_NAMES[randomIndex(GEM_NAMES.length)];
-  return `${adjective} ${gem}`;
+  return pickUniqueGemName();
 }
 
 /** Returns the local collaborator identity published via Yjs awareness. */
-export function getLocalUser(): LocalUser {
+export function getLocalUser(takenNames?: Iterable<string>, takenColors?: Iterable<string>): LocalUser {
   const id = getLocalUserId();
-  const { color, colorLight } = colorFromId(id);
+  const preferred = colorFromId(id);
+  const { color, colorLight } = takenColors ? pickUniqueColor(takenColors, preferred.color) : preferred;
 
   // TODO(R10): substituir por nome gerado
   return {
-    name: randomGemName(),
+    name: pickUniqueGemName(takenNames),
     color,
     colorLight,
   };

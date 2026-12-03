@@ -5,6 +5,8 @@ import {
   GEM_NAMES,
   getLocalUser,
   getLocalUserId,
+  pickUniqueColor,
+  pickUniqueGemName,
   randomGemName,
   USER_COLOR_PALETTE,
 } from "./user-identity.js";
@@ -64,6 +66,34 @@ describe("getLocalUserId & getLocalUser", () => {
       expect(GEM_NAMES).toContain(gem);
     }
     expect(new Set(generated).size).toBeGreaterThan(1);
+  });
+
+  it("avoids already taken names and appends a suffix if all base combinations are taken", () => {
+    const allBase = new Set<string>();
+    for (const adj of GEM_ADJECTIVES) {
+      for (const gem of GEM_NAMES) {
+        allBase.add(`${adj} ${gem}`);
+      }
+    }
+
+    const almostAll = new Set(allBase);
+    almostAll.delete("Swift Diamond");
+    expect(pickUniqueGemName(almostAll)).toBe("Swift Diamond");
+
+    const fallback = pickUniqueGemName(allBase);
+    expect(allBase.has(fallback)).toBe(false);
+    expect(fallback).toMatch(/ #2$/);
+  });
+
+  it("picks an unused palette color when the preferred color is taken", () => {
+    const first = USER_COLOR_PALETTE[0];
+    const kept = pickUniqueColor([USER_COLOR_PALETTE[1]], first);
+    expect(kept.color).toBe(first);
+
+    const switched = pickUniqueColor([first], first);
+    expect(switched.color).not.toBe(first);
+    expect(USER_COLOR_PALETTE).toContain(switched.color);
+    expect(switched.colorLight).toBe(`${switched.color}38`);
   });
 
   it("falls back safely when localStorage throws", () => {
