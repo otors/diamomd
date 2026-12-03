@@ -55,6 +55,45 @@ const theme = EditorView.theme({
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
     background: "color-mix(in oklab, var(--primary) 25%, transparent)",
   },
+  // Cursores e seleções remotos (y-codemirror.next injeta background-color/border-color inline).
+  ".cm-ySelectionCaret": {
+    position: "relative",
+    borderLeftWidth: "2px" /* TODO(DS2): confirmar valores */,
+    borderLeftStyle: "solid",
+    borderRight: "none",
+    marginLeft: "-1px",
+    marginRight: "-1px",
+    boxSizing: "border-box",
+    display: "inline",
+  },
+  ".cm-ySelectionCaretDot": {
+    display: "none",
+  },
+  ".cm-ySelectionInfo": {
+    position: "absolute",
+    top: "auto",
+    bottom: "100%",
+    left: "-2px",
+    marginBottom: "2px" /* TODO(DS2): confirmar valores */,
+    padding: "2px 6px" /* TODO(DS2): confirmar valores */,
+    borderRadius: "9999px" /* TODO(DS2): confirmar valores */,
+    fontFamily: "var(--font-sans, inherit)",
+    fontSize: "0.75rem" /* TODO(DS2): confirmar valores */,
+    fontStyle: "normal",
+    fontWeight: "500" /* TODO(DS2): confirmar valores */,
+    lineHeight: "1.2" /* TODO(DS2): confirmar valores */,
+    color: "#ffffff" /* TODO(DS2): confirmar valores */,
+    backgroundColor: "inherit",
+    whiteSpace: "nowrap",
+    userSelect: "none",
+    pointerEvents: "none",
+    opacity: "1",
+    zIndex: "20" /* TODO(DS2): confirmar valores */,
+  },
+  ".cm-yLineSelection": {
+    padding: "0",
+    margin: "0",
+  },
 });
 
 export function MarkdownEditor({
