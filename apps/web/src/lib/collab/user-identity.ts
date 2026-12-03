@@ -1,16 +1,15 @@
 const LOCAL_USER_ID_STORAGE_KEY = "diamond:collab:user-id";
 
+// Ordenada por máxima separação de matiz; todas passam WCAG AA (>= 4.83:1) com texto #ffffff.
 export const USER_COLOR_PALETTE = [
-  "#e11d48",
-  "#b45309",
-  "#047857",
-  "#0369a1",
-  "#4f46e5",
-  "#9333ea",
-  "#be185d",
-  "#0f766e",
-  "#c2410c",
-  "#2563eb",
+  "#dc2626", // crimson
+  "#1d4ed8", // blue
+  "#047857", // emerald
+  "#c2410c", // orange
+  "#7c3aed", // violet
+  "#0e7490", // cyan
+  "#a21caf", // fuchsia
+  "#4d7c0f", // olive
 ] as const;
 
 export const GEM_NAMES = [
