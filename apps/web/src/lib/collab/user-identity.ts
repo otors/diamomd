@@ -2,14 +2,14 @@ const LOCAL_USER_ID_STORAGE_KEY = "diamond:collab:user-id";
 
 export const USER_COLOR_PALETTE = [
   "#e11d48",
-  "#d97706",
-  "#059669",
-  "#0284c7",
+  "#b45309",
+  "#047857",
+  "#0369a1",
   "#4f46e5",
   "#9333ea",
-  "#db2777",
-  "#0d9488",
-  "#ea580c",
+  "#be185d",
+  "#0f766e",
+  "#c2410c",
   "#2563eb",
 ] as const;
 
