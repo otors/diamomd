@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
+import { getLocalUser } from "@/lib/collab/user-identity";
 import { createSyncTicket } from "@/lib/notes-api";
 
 export type YjsRoom = {
@@ -49,6 +50,7 @@ export function useYjsRoom(noteId: string | null): UseYjsRoomResult {
         const serverUrl = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/sync`;
         // Ticket is single-use and valid only for the initial connection; reconnects/renewal are out of scope (R9).
         provider = new WebsocketProvider(serverUrl, noteId, ydoc, { params: { ticket } });
+        provider.awareness.setLocalStateField("user", getLocalUser());
         const ytext = ydoc.getText("content");
         undoManager = new Y.UndoManager(ytext);
 
