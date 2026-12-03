@@ -11,15 +11,18 @@ vi.hoisted(() => {
 const OUTDATED_TIMEOUT_MS = 30_000;
 const CHECK_INTERVAL_MS = 3_000;
 
-function createRoomClient(room: string, id: string, name: string) {
+function createRoomClient(room: string, id: string, name: string, cursorIndex: number) {
   const doc = new Y.Doc();
+  const ytext = doc.getText("content");
   const provider = new WebsocketProvider("ws://localhost:1234", room, doc, { connect: false });
   provider.connectBc();
 
   const { color, colorLight } = colorFromId(id);
+  const pos = Y.createRelativePositionFromTypeIndex(ytext, cursorIndex);
   provider.awareness.setLocalStateField("user", { name, color, colorLight });
+  provider.awareness.setLocalStateField("cursor", { anchor: pos, head: pos });
 
-  return { doc, provider, user: { name, color, colorLight } };
+  return { doc, provider, user: { name, color, colorLight }, cursor: { anchor: pos, head: pos } };
 }
 
 describe("3-client awareness integration", () => {
@@ -31,23 +34,25 @@ describe("3-client awareness integration", () => {
     // A paleta fixa tem 10 cores, então IDs arbitrários podem colidir pelo hash;
     // usamos 3 IDs que mapeiam para índices distintos nesta paleta.
     const clients = [
-      createRoomClient("room-three-clients", "user-1", "Anônimo 0001"),
-      createRoomClient("room-three-clients", "user-2", "Anônimo 0002"),
-      createRoomClient("room-three-clients", "user-3", "Anônimo 0003"),
+      createRoomClient("room-three-clients", "user-1", "Anônimo 0001", 0),
+      createRoomClient("room-three-clients", "user-2", "Anônimo 0002", 0),
+      createRoomClient("room-three-clients", "user-3", "Anônimo 0003", 0),
     ];
 
     const [clientA, clientB, clientC] = clients;
 
     await vi.advanceTimersByTimeAsync(20);
 
-    // 1. Cada cliente enxerga os outros 2 com name, color e colorLight.
+    // 1. Cada cliente enxerga os outros 2 com name, color, colorLight e cursor.
     for (const current of clients) {
       const states = current.provider.awareness.getStates();
       expect(states.size).toBe(3);
 
       for (const peer of clients) {
-        const state = states.get(peer.doc.clientID) as { user?: typeof peer.user } | undefined;
+        const state = states.get(peer.doc.clientID) as
+          { user?: typeof peer.user; cursor?: typeof peer.cursor } | undefined;
         expect(state?.user).toEqual(peer.user);
+        expect(state?.cursor).toEqual(peer.cursor);
       }
     }
 
