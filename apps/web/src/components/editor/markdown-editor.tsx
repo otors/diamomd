@@ -10,6 +10,7 @@ import { useEffect, useRef } from "react";
 import { yCollab } from "y-codemirror.next";
 import { useYjsRoom } from "@/app/hooks/use-yjs-room";
 import { cn } from "@/lib/utils";
+import { remoteCursorThemeRules } from "./remote-cursor-theme";
 
 // As cores vêm de variáveis CSS (`--md-*`, definidas em globals.css para claro e escuro),
 // então o tema muda sozinho sem precisar reconfigurar o editor.
@@ -55,6 +56,7 @@ const theme = EditorView.theme({
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
     background: "color-mix(in oklab, var(--primary) 25%, transparent)",
   },
+  ...remoteCursorThemeRules,
 });
 
 export function MarkdownEditor({
