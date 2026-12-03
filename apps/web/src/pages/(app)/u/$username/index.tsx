@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Gem, Plus } from "lucide-react";
 import { useUserProfile } from "@/app/hooks/use-user-profile";
 import { NotFoundPage } from "@/app/layouts/NotFoundPage";
+import { GemBackground } from "@/components/gem-background";
 import { MainHeader } from "@/components/main-header";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
@@ -33,7 +34,7 @@ function NewTreasureButton() {
 
 function TreasureRow({ username, treasure }: { username: string; treasure: Treasure }) {
   return (
-    <li className="flex items-center justify-between gap-4 border-b border-border py-4 last:border-b-0">
+    <li className="flex items-center justify-between gap-4 border-b border-border bg-background/80 py-4 last:border-b-0">
       <Link
         to="/u/$username/$"
         params={{ username, _splat: treasure.displayName }}
@@ -55,20 +56,31 @@ function UserProfile({ profile }: { profile: UserProfileResponse }) {
   return (
     <div className="mx-auto flex w-280 max-w-[90%] flex-col gap-10 pt-10 md:flex-row md:items-start">
       <aside className="flex shrink-0 flex-col gap-4 md:w-64">
-        <UserAvatar username={user.username} className="size-40 md:size-64" fallbackClassName="text-6xl" />
+        <UserAvatar
+          username={user.username}
+          className="size-40 outline-2 outline-ring md:size-64"
+          fallbackClassName="text-6xl"
+        />
         <h1 className="text-2xl font-semibold break-all">{user.displayUsername}</h1>
       </aside>
-      <section className="flex min-w-0 flex-1 flex-col gap-2" aria-labelledby="treasures-heading">
-        <div className="flex items-center justify-between gap-4 border-b border-border pb-3">
+      <section
+        className="relative flex min-h-96 min-w-0 flex-1 flex-col gap-2 overflow-hidden"
+        aria-labelledby="treasures-heading"
+      >
+        {/* GemBackground keeps gems out of its top 96px (room for the fixed site header); start it 96px higher so that band is clipped away. */}
+        <div className="absolute inset-x-0 -top-24 bottom-0">
+          <GemBackground />
+        </div>
+        <div className="relative z-10 flex items-center justify-between gap-4 border-b border-border bg-background/80 pb-3">
           <h2 id="treasures-heading" className="text-lg font-semibold">
             Treasures
           </h2>
           {canCreateTreasure && <NewTreasureButton />}
         </div>
         {treasures.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">No Treasures yet.</p>
+          <p className="relative z-10 py-8 text-center text-sm text-muted-foreground">No Treasures yet.</p>
         ) : (
-          <ul>
+          <ul className="relative z-10">
             {treasures.map((treasure) => (
               <TreasureRow key={treasure.id} username={user.username} treasure={treasure} />
             ))}
