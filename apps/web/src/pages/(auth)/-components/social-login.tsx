@@ -1,3 +1,4 @@
+import { useSocialProviders } from "@/app/hooks/use-social-providers";
 import { GitHub } from "@/components/icons/github";
 import { Google } from "@/components/icons/google";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ const ROW_MAX = 5;
 const COLLAPSED_COUNT = ROW_MAX - 1;
 
 export function SocialLogin({ mode }: { mode: "sign-in" | "sign-up" }) {
-  const providers: string[] = ["google", "github"];
+  const providers = useSocialProviders() ?? [];
   const [expanded, setExpanded] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const gridId = useId();

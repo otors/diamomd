@@ -14,6 +14,7 @@ import { openAPI, username } from "better-auth/plugins";
 import { db } from "../db/client.js";
 import schema from "../db/schema.js";
 import { providers } from "../util/auth/providers.js";
+import { socialProvidersPlugin } from "../util/auth/social-providers-plugin.js";
 import { logger } from "../util/logger.js";
 import { password as pw } from "../util/password.js";
 import { AUTH_BASE_PATH } from "./constants.js";
@@ -75,6 +76,7 @@ export const auth = betterAuth({
       usernameNormalization: normalizeUsername,
       immutableUsername: true,
     }),
+    socialProvidersPlugin(),
   ],
   hooks: { before: enforceAccountRules },
   trustedOrigins: env.TRUSTED_ORIGINS,
