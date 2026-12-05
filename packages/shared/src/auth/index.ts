@@ -5,6 +5,7 @@ export {
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
 } from "./limits.js";
+export { authProvidersResponseSchema, type AuthProvidersResponse } from "./providers.js";
 export {
   emailSchema,
   normalizeUsername,
