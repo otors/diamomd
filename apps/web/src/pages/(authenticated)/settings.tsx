@@ -7,9 +7,9 @@ import { userInitial, userLabel } from "@/lib/user-display";
 import { createFileRoute } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
 
-export const Route = createFileRoute("/(authenticated)/profile")({
-  component: ProfilePage,
-  head: () => ({ meta: [{ title: "Profile | Diamo.md" }] }),
+export const Route = createFileRoute("/(authenticated)/settings")({
+  component: SettingsPage,
+  head: () => ({ meta: [{ title: "Settings | Diamo.md" }] }),
 });
 
 function SignOutButton() {
@@ -30,7 +30,7 @@ function SignOutButton() {
   );
 }
 
-function ProfilePage() {
+function SettingsPage() {
   const { data: session } = authClient.useSession();
   if (!session) return null;
   const { user } = session;

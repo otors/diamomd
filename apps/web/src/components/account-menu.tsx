@@ -2,7 +2,7 @@ import { useSignOut } from "@/app/hooks/use-sign-out";
 import { authClient } from "@/lib/auth-client";
 import { userLabel } from "@/lib/user-display";
 import { Link } from "@tanstack/react-router";
-import { LogOut, User } from "lucide-react";
+import { LogOut, Settings, User } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,9 +51,15 @@ export function AccountMenu() {
         </Tooltip>
       </TooltipProvider>
       <DropdownMenuContent align="end" className="w-auto">
-        <DropdownMenuItem render={<Link to="/profile" />}>
-          <User aria-hidden />
-          Profile
+        {session.user.username && (
+          <DropdownMenuItem render={<Link to="/u/$username" params={{ username: session.user.username }} />}>
+            <User aria-hidden />
+            Profile
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem render={<Link to="/settings" />}>
+          <Settings aria-hidden />
+          Settings
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" closeOnClick={false} disabled={pending} onClick={() => void signOut()}>
