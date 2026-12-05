@@ -22,6 +22,10 @@
       "types": "./dist/notes/index.d.ts",
       "default": "./dist/notes/index.js"
     },
+    "./users": {
+      "types": "./dist/users/index.d.ts",
+      "default": "./dist/users/index.js"
+    },
     "./vaults": {
       "types": "./dist/vaults/index.d.ts",
       "default": "./dist/vaults/index.js"
