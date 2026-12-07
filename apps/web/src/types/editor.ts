@@ -1,4 +1,3 @@
-export type Folder = { name: string; files: string[] };
 export type ContextTarget = {
   kind: "root" | "file" | "folder";
   name: string;

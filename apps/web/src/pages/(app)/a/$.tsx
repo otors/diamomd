@@ -1,24 +1,15 @@
 import EditorPage from "@/app/layouts/EditorPage";
-import { useAnonymousNote, type AnonymousNoteController } from "@/app/hooks/use-anonymous-note";
-import { useResolveNote } from "@/app/hooks/use-resolve-note";
-import { useVault } from "@/app/hooks/use-vault";
+import { ANONYMOUS_DEFAULT_NOTE, useAnonymousSource } from "@/app/hooks/use-anonymous-source";
+import { noteTitle, splitVaultPath } from "@/lib/vault-path";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-
-const DEFAULT_FILE_PATH = "Welcome";
-
-function splitAnonymousPath(splat = "") {
-  const slashIndex = splat.indexOf("/");
-  if (slashIndex === -1) return { root: splat, subPath: "" };
-  return { root: splat.slice(0, slashIndex), subPath: splat.slice(slashIndex + 1) };
-}
 
 export const Route = createFileRoute("/(app)/a/$")({
   beforeLoad: ({ params }) => {
-    const { root, subPath } = splitAnonymousPath(params._splat);
+    const { root, subPath } = splitVaultPath(params._splat);
     if (root && !subPath) {
       throw redirect({
         to: "/a/$",
-        params: { _splat: `${root}/${DEFAULT_FILE_PATH}` },
+        params: { _splat: `${root}/${ANONYMOUS_DEFAULT_NOTE}` },
         replace: true,
       });
     }
@@ -27,40 +18,11 @@ export const Route = createFileRoute("/(app)/a/$")({
   component: RouteComponent,
 });
 
-function noteTitle(splat?: string) {
-  return splat?.split("/").filter(Boolean).at(-1) ?? "Untitled";
-}
-
 function RouteComponent() {
   const { _splat } = Route.useParams();
   const navigate = useNavigate();
-  const { root, subPath } = splitAnonymousPath(_splat);
-  const vault = useVault(root);
-  const resolved = useResolveNote({ vault, subPath });
-  const noteId = resolved.status === "ready" ? resolved.noteId : null;
-  const noteController = useAnonymousNote({ noteId });
-
-  const anonymousNote: AnonymousNoteController =
-    vault.status === "error"
-      ? {
-          load: { status: "error", message: vault.error ?? "Couldn't open this vault." },
-          retry: vault.retry,
-        }
-      : resolved.status === "error"
-        ? {
-            load: {
-              status: "error",
-              message: resolved.error ?? "Couldn't open this note.",
-              fallbackSubPath: resolved.isFolderError ? DEFAULT_FILE_PATH : undefined,
-            },
-            retry: resolved.retry,
-          }
-        : vault.status === "loading" || resolved.status === "loading" || resolved.status === "idle"
-          ? {
-              load: { status: "loading" },
-              retry: noteController.retry,
-            }
-          : noteController;
+  const { root, subPath } = splitVaultPath(_splat);
+  const source = useAnonymousSource(root, subPath);
 
   return (
     <EditorPage
@@ -68,11 +30,11 @@ function RouteComponent() {
       notePath={_splat ?? ""}
       activeFilePath={subPath}
       onNavigateNote={(nextSubPath, options) => {
-        if (!root || !nextSubPath || nextSubPath === subPath) return;
-        void navigate({ to: "/a/$", params: { _splat: `${root}/${nextSubPath}` }, replace: options?.replace });
+        if (!root || nextSubPath === subPath) return;
+        const splat = nextSubPath ? `${root}/${nextSubPath}` : root;
+        void navigate({ to: "/a/$", params: { _splat: splat }, replace: options?.replace });
       }}
-      anonymousNote={anonymousNote}
-      vault={vault}
+      source={source}
     />
   );
 }

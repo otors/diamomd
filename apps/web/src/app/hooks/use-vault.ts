@@ -1,16 +1,19 @@
 import type { VaultNode } from "@diamomd/shared/vaults";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/lib/notes-api";
-import { listVaultNodes, openVault } from "@/lib/vaults-api";
+import { listVaultNodes } from "@/lib/vaults-api";
 
 export type VaultInfo = {
   id: string;
   displayName: string;
 };
 
+export type OpenVault = (signal: AbortSignal) => Promise<{ vault: VaultInfo; canEdit: boolean }>;
+
 export type VaultState = {
   status: "loading" | "ready" | "error";
   vault: VaultInfo | null;
+  canEdit: boolean;
   nodes: VaultNode[];
   error: string | null;
   retry: () => void;
@@ -20,27 +23,30 @@ export type VaultState = {
 };
 
 type VaultLoaded =
-  | { key: string; status: "ready"; vault: VaultInfo; nodes: VaultNode[] }
+  | { key: string; status: "ready"; vault: VaultInfo; canEdit: boolean; nodes: VaultNode[] }
   | { key: string; status: "error"; message: string };
 
 function describeVaultError(error: unknown): string {
-  if (error instanceof ApiError && error.code === "INVALID_PATH") return error.message;
+  if (error instanceof ApiError && (error.code === "INVALID_PATH" || error.code === "VAULT_NOT_FOUND")) {
+    return error.message;
+  }
   return "Couldn't open this vault. Check that the API is running and try again.";
 }
 
-export function useVault(vaultName: string): VaultState {
+/** `vaultKey` names the vault being shown; `open` must keep its identity while the key is the same. */
+export function useVault(vaultKey: string, open: OpenVault): VaultState {
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<VaultLoaded | null>(null);
-  const requestKey = `${vaultName}#${attempt}`;
+  const requestKey = `${vaultKey}#${attempt}`;
 
   useEffect(() => {
-    if (!vaultName) return;
+    if (!vaultKey) return;
 
     const controller = new AbortController();
     const key = requestKey;
 
-    openVault(vaultName, controller.signal)
-      .then(async (vault) => {
+    open(controller.signal)
+      .then(async ({ vault, canEdit }) => {
         if (controller.signal.aborted) return;
         const { nodes } = await listVaultNodes(vault.id, controller.signal);
         if (controller.signal.aborted) return;
@@ -48,6 +54,7 @@ export function useVault(vaultName: string): VaultState {
           key,
           status: "ready",
           vault: { id: vault.id, displayName: vault.displayName },
+          canEdit,
           nodes,
         });
       })
@@ -57,7 +64,7 @@ export function useVault(vaultName: string): VaultState {
       });
 
     return () => controller.abort();
-  }, [vaultName, requestKey]);
+  }, [vaultKey, requestKey, open]);
 
   const retry = useCallback(() => setAttempt((current) => current + 1), []);
 
@@ -114,10 +121,11 @@ export function useVault(vaultName: string): VaultState {
     [requestKey],
   );
 
-  if (!vaultName) {
+  if (!vaultKey) {
     return {
       status: "error",
       vault: null,
+      canEdit: false,
       nodes: [],
       error: "Invalid vault name.",
       retry,
@@ -128,16 +136,37 @@ export function useVault(vaultName: string): VaultState {
   }
 
   if (loaded?.key !== requestKey) {
-    return { status: "loading", vault: null, nodes: [], error: null, retry, addNodes, updateNode, removeNodes };
+    return {
+      status: "loading",
+      vault: null,
+      canEdit: false,
+      nodes: [],
+      error: null,
+      retry,
+      addNodes,
+      updateNode,
+      removeNodes,
+    };
   }
 
   if (loaded.status === "error") {
-    return { status: "error", vault: null, nodes: [], error: loaded.message, retry, addNodes, updateNode, removeNodes };
+    return {
+      status: "error",
+      vault: null,
+      canEdit: false,
+      nodes: [],
+      error: loaded.message,
+      retry,
+      addNodes,
+      updateNode,
+      removeNodes,
+    };
   }
 
   return {
     status: "ready",
     vault: loaded.vault,
+    canEdit: loaded.canEdit,
     nodes: loaded.nodes,
     error: null,
     retry,
