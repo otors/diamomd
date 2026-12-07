@@ -101,6 +101,25 @@ export const renameNodeResponseSchema = z.object({
   displayName: z.string(),
 });
 
+export const createNodeBodySchema = z.object({
+  parentId: z
+    .uuid()
+    .nullable()
+    .describe("Node to create inside. Null creates a Treasure at the top level of the signed-in user's profile."),
+  name: nameSchema.describe("Plain-text name for the new node (single segment, not percent-encoded)."),
+  isFolder: z.boolean().describe("Ignored at the top level: a Treasure is always a folder."),
+});
+
+export const unauthenticatedErrorSchema = z.object({
+  error: z.literal("UNAUTHENTICATED"),
+  message: z.string(),
+});
+
+export const forbiddenErrorSchema = z.object({
+  error: z.literal("FORBIDDEN"),
+  message: z.string(),
+});
+
 export const vaultNotFoundErrorSchema = z.object({
   error: z.literal("VAULT_NOT_FOUND"),
   message: z.string(),
@@ -127,6 +146,7 @@ export type CreateVaultFolderResponse = z.infer<typeof createVaultFolderResponse
 export type NodeParams = z.infer<typeof nodeParamsSchema>;
 export type RenameNodeBody = z.infer<typeof renameNodeBodySchema>;
 export type RenameNodeResponse = z.infer<typeof renameNodeResponseSchema>;
+export type CreateNodeBody = z.infer<typeof createNodeBodySchema>;
 export type VaultNotFoundError = z.infer<typeof vaultNotFoundErrorSchema>;
 export type NodeNotFoundError = z.infer<typeof nodeNotFoundErrorSchema>;
 export type NameConflictError = z.infer<typeof nameConflictErrorSchema>;
