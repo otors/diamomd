@@ -20,10 +20,15 @@ type VaultNodeRow = {
 
 async function findVault(db: VaultExecutor, vaultId: string) {
   const [vault] = await db
-    .select({ id: nodes.id })
+    .select({ id: nodes.id, ownerId: nodes.ownerId })
     .from(nodes)
-    .where(and(eq(nodes.id, vaultId), isNull(nodes.ownerId), isNull(nodes.parentId)));
+    .where(and(eq(nodes.id, vaultId), isNull(nodes.parentId), eq(nodes.isFolder, true)));
   return vault ?? null;
+}
+
+async function findAnonymousVault(db: VaultExecutor, vaultId: string) {
+  const vault = await findVault(db, vaultId);
+  return vault?.ownerId === null ? vault : null;
 }
 
 export async function openVault(db: DrizzleDatabase, segment: ParsedName): Promise<OpenVaultResponse> {
@@ -42,12 +47,12 @@ export async function listVaultNodes(db: DrizzleDatabase, vaultId: string): Prom
     WITH RECURSIVE descendants AS (
       SELECT id, name, display_name, extension, parent_id, is_folder, 1 AS depth
       FROM ${nodes}
-      WHERE parent_id = ${vaultId} AND owner_id IS NULL
+      WHERE parent_id = ${vaultId} AND owner_id IS NOT DISTINCT FROM ${vault.ownerId}::uuid
       UNION ALL
       SELECT n.id, n.name, n.display_name, n.extension, n.parent_id, n.is_folder, d.depth + 1
       FROM ${nodes} n
       INNER JOIN descendants d ON n.parent_id = d.id
-      WHERE n.owner_id IS NULL
+      WHERE n.owner_id IS NOT DISTINCT FROM ${vault.ownerId}::uuid
         AND d.depth < ${MAX_SEGMENTS}
     )
     SELECT id, name, display_name, extension, parent_id, is_folder
@@ -76,7 +81,7 @@ export async function openVaultNote(
   if (segments.length === 0) throw new Error("openVaultNote needs at least one segment");
 
   return db.transaction(async (tx) => {
-    const vault = await findVault(tx, vaultId);
+    const vault = await findAnonymousVault(tx, vaultId);
     if (!vault) return { status: "vault_not_found" };
 
     const { id, displayPath, created, isFolder } = await openSegmentPath(tx, segments, vaultId, { asFolder: false });
@@ -98,7 +103,7 @@ export async function createVaultFolder(
   if (segments.length === 0) throw new Error("createVaultFolder needs at least one segment");
 
   return db.transaction(async (tx) => {
-    const vault = await findVault(tx, vaultId);
+    const vault = await findAnonymousVault(tx, vaultId);
     if (!vault) return { status: "vault_not_found" };
 
     const { id, displayPath, created, isFolder } = await openSegmentPath(tx, segments, vaultId, { asFolder: true });

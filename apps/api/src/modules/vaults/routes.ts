@@ -24,7 +24,7 @@ const fastifyErrorSchema = z.object({
   message: z.string(),
 });
 
-const vaultNotFound = { error: "VAULT_NOT_FOUND", message: "No anonymous vault has this id." } as const;
+const vaultNotFound = { error: "VAULT_NOT_FOUND", message: "No vault has this id." } as const;
 
 function parseVaultRelativePath(rawPath: string, reply: FastifyReply) {
   const parsed = parseEncodedPath(rawPath);
@@ -82,7 +82,8 @@ export const vaultRoutes: FastifyPluginAsyncZod = async (fastify) => {
     {
       schema: {
         tags: ["Vaults"],
-        summary: "List all nodes inside an anonymous vault",
+        summary: "List all nodes inside a vault",
+        description: "Works for anonymous vaults and for Treasures (owned vaults), which anyone may read.",
         params: vaultParamsSchema,
         response: {
           200: listVaultNodesResponseSchema,

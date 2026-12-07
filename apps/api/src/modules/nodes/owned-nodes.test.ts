@@ -154,3 +154,50 @@ describe("POST /nodes", () => {
     expect(response.json()).toMatchObject({ error: "INVALID_PATH", code: "too_many_segments" });
   });
 });
+
+async function aliceWorkspace() {
+  const alice = await signUp("Alice");
+  const treasure = await created({ parentId: null, name: "Work" }, alice.cookie);
+  const folder = await created({ parentId: treasure.id, name: "Ideas", isFolder: true }, alice.cookie);
+  const note = await created({ parentId: folder.id, name: "Plan" }, alice.cookie);
+  await app.db.insert(nodeContent).values({ nodeId: note.id, plainText: "Hello", isEmpty: false });
+  return { alice, treasure, folder, note };
+}
+
+describe("owned vaults (Treasures)", () => {
+  it("lists a Treasure's tree for anyone, with only the owner's nodes", async () => {
+    const { treasure, folder, note } = await aliceWorkspace();
+    const response = await app.inject({ method: "GET", url: `/vaults/${treasure.id}/nodes` });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json<{ nodes: VaultNode[] }>().nodes.map((node) => node.id)).toEqual([folder.id, note.id]);
+  });
+
+  it("never creates by path inside a Treasure", async () => {
+    const { treasure } = await aliceWorkspace();
+
+    for (const url of [`/vaults/${treasure.id}/notes`, `/vaults/${treasure.id}/folders`]) {
+      const response = await app.inject({ method: "POST", url, payload: { path: "New" } });
+      expect(response.statusCode).toBe(404);
+    }
+  });
+
+  it("lets anyone read an owned note's text", async () => {
+    const { note } = await aliceWorkspace();
+    const response = await app.inject({ method: "GET", url: `/notes/${note.id}` });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ id: note.id, text: "Hello" });
+  });
+
+  it("gives a sync ticket for an owned note only to its owner", async () => {
+    const { alice, note } = await aliceWorkspace();
+    const bob = await signUp("Bob");
+    const ticketFor = (cookie?: string) =>
+      app.inject({ method: "POST", url: `/notes/${note.id}/sync-ticket`, headers: cookie ? { cookie } : {} });
+
+    expect((await ticketFor(alice.cookie)).statusCode).toBe(200);
+    expect((await ticketFor(bob.cookie)).statusCode).toBe(404);
+    expect((await ticketFor()).statusCode).toBe(404);
+  });
+});
