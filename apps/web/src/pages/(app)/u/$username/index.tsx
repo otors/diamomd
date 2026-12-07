@@ -1,13 +1,13 @@
 import type { Treasure, UserProfileResponse } from "@diamomd/shared/users";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Gem, Plus } from "lucide-react";
+import { Gem } from "lucide-react";
 import { useUserProfile } from "@/app/hooks/use-user-profile";
 import { NotFoundPage } from "@/app/layouts/NotFoundPage";
 import { GemBackground } from "@/components/gem-background";
 import { MainHeader } from "@/components/main-header";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { NewTreasureDialog } from "./-components/new-treasure-dialog";
 
 export const Route = createFileRoute("/(app)/u/$username/")({
   component: UserPage,
@@ -15,22 +15,6 @@ export const Route = createFileRoute("/(app)/u/$username/")({
 });
 
 const createdDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
-
-function NewTreasureButton() {
-  return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger render={<span tabIndex={0} />}>
-          <Button size="sm" disabled>
-            <Plus data-icon="inline-start" aria-hidden />
-            New Treasure
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Coming soon</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  );
-}
 
 function TreasureRow({ username, treasure }: { username: string; treasure: Treasure }) {
   return (
@@ -74,7 +58,7 @@ function UserProfile({ profile }: { profile: UserProfileResponse }) {
           <h2 id="treasures-heading" className="text-lg font-semibold">
             Treasures
           </h2>
-          {canCreateTreasure && <NewTreasureButton />}
+          {canCreateTreasure && <NewTreasureDialog username={user.username} />}
         </div>
         {treasures.length === 0 ? (
           <p className="relative z-10 py-8 text-center text-sm text-muted-foreground">No Treasures yet.</p>
