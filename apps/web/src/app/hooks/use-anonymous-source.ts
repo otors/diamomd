@@ -3,12 +3,11 @@ import { useCallback } from "react";
 import type { NodeSource } from "@/app/node-source";
 import { deleteNode, renameNode } from "@/lib/nodes-api";
 import { ApiError, createSyncTicket } from "@/lib/notes-api";
+import { DEFAULT_NOTE } from "@/lib/vault-path";
 import { createVaultFolder, listVaultNodes, openVault } from "@/lib/vaults-api";
 import { useAnonymousNote } from "./use-anonymous-note";
 import { useResolveNote } from "./use-resolve-note";
 import { useVault } from "./use-vault";
-
-export const ANONYMOUS_DEFAULT_NOTE = "Welcome";
 
 const joinPath = (parentPath: string | undefined, name: string) => (parentPath ? `${parentPath}/${name}` : name);
 
@@ -29,7 +28,7 @@ export function useAnonymousSource(root: string, subPath: string): NodeSource {
             load: {
               status: "error",
               message: resolved.error ?? "Couldn't open this note.",
-              fallbackSubPath: resolved.isFolderError ? ANONYMOUS_DEFAULT_NOTE : undefined,
+              fallbackSubPath: resolved.isFolderError ? DEFAULT_NOTE : undefined,
             },
             retry: resolved.retry,
           }

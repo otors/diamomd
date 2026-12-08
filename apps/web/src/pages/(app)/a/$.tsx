@@ -1,7 +1,7 @@
 import EditorPage from "@/app/layouts/EditorPage";
 import { NotFoundPage } from "@/app/layouts/NotFoundPage";
-import { ANONYMOUS_DEFAULT_NOTE, useAnonymousSource } from "@/app/hooks/use-anonymous-source";
-import { noteTitle, splitVaultPath } from "@/lib/vault-path";
+import { useAnonymousSource } from "@/app/hooks/use-anonymous-source";
+import { DEFAULT_NOTE, noteTitle, splitVaultPath } from "@/lib/vault-path";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(app)/a/$")({
@@ -10,7 +10,7 @@ export const Route = createFileRoute("/(app)/a/$")({
     if (root && !subPath) {
       throw redirect({
         to: "/a/$",
-        params: { _splat: `${root}/${ANONYMOUS_DEFAULT_NOTE}` },
+        params: { _splat: `${root}/${DEFAULT_NOTE}` },
         replace: true,
       });
     }
