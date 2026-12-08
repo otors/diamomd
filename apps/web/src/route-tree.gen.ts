@@ -21,7 +21,9 @@ import { Route as authenticatedSettingsRouteImport } from "./pages/(authenticate
 import { Route as appAIndexRouteImport } from "./pages/(app)/a/index"
 import { Route as appASplatRouteImport } from "./pages/(app)/a/$"
 import { Route as appUUsernameIndexRouteImport } from "./pages/(app)/u/$username/index"
-import { Route as appUUsernameSplatRouteImport } from "./pages/(app)/u/$username/$"
+import { Route as appUUsernameTreasureLayoutRouteImport } from "./pages/(app)/u/$username/$treasure/layout"
+import { Route as appUUsernameTreasureIndexRouteImport } from "./pages/(app)/u/$username/$treasure/index"
+import { Route as appUUsernameTreasureSplatRouteImport } from "./pages/(app)/u/$username/$treasure/$"
 
 const authLayoutRoute = authLayoutRouteImport.update({
   id: "/(auth)",
@@ -81,11 +83,24 @@ const appUUsernameIndexRoute = appUUsernameIndexRouteImport.update({
   path: "/u/$username/",
   getParentRoute: () => rootRouteImport,
 } as any)
-const appUUsernameSplatRoute = appUUsernameSplatRouteImport.update({
-  id: "/(app)/u/$username/$",
-  path: "/u/$username/$",
-  getParentRoute: () => rootRouteImport,
-} as any)
+const appUUsernameTreasureLayoutRoute =
+  appUUsernameTreasureLayoutRouteImport.update({
+    id: "/(app)/u/$username/$treasure",
+    path: "/u/$username/$treasure",
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const appUUsernameTreasureIndexRoute =
+  appUUsernameTreasureIndexRouteImport.update({
+    id: "/",
+    path: "/",
+    getParentRoute: () => appUUsernameTreasureLayoutRoute,
+  } as any)
+const appUUsernameTreasureSplatRoute =
+  appUUsernameTreasureSplatRouteImport.update({
+    id: "/$",
+    path: "/$",
+    getParentRoute: () => appUUsernameTreasureLayoutRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   "/": typeof appIndexRoute
@@ -97,8 +112,10 @@ export interface FileRoutesByFullPath {
   "/settings": typeof authenticatedSettingsRoute
   "/a/$": typeof appASplatRoute
   "/a/": typeof appAIndexRoute
-  "/u/$username/$": typeof appUUsernameSplatRoute
+  "/u/$username/$treasure": typeof appUUsernameTreasureLayoutRouteWithChildren
   "/u/$username/": typeof appUUsernameIndexRoute
+  "/u/$username/$treasure/$": typeof appUUsernameTreasureSplatRoute
+  "/u/$username/$treasure/": typeof appUUsernameTreasureIndexRoute
 }
 export interface FileRoutesByTo {
   "/": typeof appIndexRoute
@@ -110,8 +127,9 @@ export interface FileRoutesByTo {
   "/settings": typeof authenticatedSettingsRoute
   "/a/$": typeof appASplatRoute
   "/a": typeof appAIndexRoute
-  "/u/$username/$": typeof appUUsernameSplatRoute
   "/u/$username": typeof appUUsernameIndexRoute
+  "/u/$username/$treasure/$": typeof appUUsernameTreasureSplatRoute
+  "/u/$username/$treasure": typeof appUUsernameTreasureIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -126,8 +144,10 @@ export interface FileRoutesById {
   "/(app)/": typeof appIndexRoute
   "/(app)/a/$": typeof appASplatRoute
   "/(app)/a/": typeof appAIndexRoute
-  "/(app)/u/$username/$": typeof appUUsernameSplatRoute
+  "/(app)/u/$username/$treasure": typeof appUUsernameTreasureLayoutRouteWithChildren
   "/(app)/u/$username/": typeof appUUsernameIndexRoute
+  "/(app)/u/$username/$treasure/$": typeof appUUsernameTreasureSplatRoute
+  "/(app)/u/$username/$treasure/": typeof appUUsernameTreasureIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -141,8 +161,10 @@ export interface FileRouteTypes {
     | "/settings"
     | "/a/$"
     | "/a/"
-    | "/u/$username/$"
+    | "/u/$username/$treasure"
     | "/u/$username/"
+    | "/u/$username/$treasure/$"
+    | "/u/$username/$treasure/"
   fileRoutesByTo: FileRoutesByTo
   to:
     | "/"
@@ -154,8 +176,9 @@ export interface FileRouteTypes {
     | "/settings"
     | "/a/$"
     | "/a"
-    | "/u/$username/$"
     | "/u/$username"
+    | "/u/$username/$treasure/$"
+    | "/u/$username/$treasure"
   id:
     | "__root__"
     | "/(auth)"
@@ -169,8 +192,10 @@ export interface FileRouteTypes {
     | "/(app)/"
     | "/(app)/a/$"
     | "/(app)/a/"
-    | "/(app)/u/$username/$"
+    | "/(app)/u/$username/$treasure"
     | "/(app)/u/$username/"
+    | "/(app)/u/$username/$treasure/$"
+    | "/(app)/u/$username/$treasure/"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -181,7 +206,7 @@ export interface RootRouteChildren {
   appIndexRoute: typeof appIndexRoute
   appASplatRoute: typeof appASplatRoute
   appAIndexRoute: typeof appAIndexRoute
-  appUUsernameSplatRoute: typeof appUUsernameSplatRoute
+  appUUsernameTreasureLayoutRoute: typeof appUUsernameTreasureLayoutRouteWithChildren
   appUUsernameIndexRoute: typeof appUUsernameIndexRoute
 }
 
@@ -271,12 +296,26 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof appUUsernameIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    "/(app)/u/$username/$": {
-      id: "/(app)/u/$username/$"
-      path: "/u/$username/$"
-      fullPath: "/u/$username/$"
-      preLoaderRoute: typeof appUUsernameSplatRouteImport
+    "/(app)/u/$username/$treasure": {
+      id: "/(app)/u/$username/$treasure"
+      path: "/u/$username/$treasure"
+      fullPath: "/u/$username/$treasure"
+      preLoaderRoute: typeof appUUsernameTreasureLayoutRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    "/(app)/u/$username/$treasure/": {
+      id: "/(app)/u/$username/$treasure/"
+      path: "/"
+      fullPath: "/u/$username/$treasure/"
+      preLoaderRoute: typeof appUUsernameTreasureIndexRouteImport
+      parentRoute: typeof appUUsernameTreasureLayoutRoute
+    }
+    "/(app)/u/$username/$treasure/$": {
+      id: "/(app)/u/$username/$treasure/$"
+      path: "/$"
+      fullPath: "/u/$username/$treasure/$"
+      preLoaderRoute: typeof appUUsernameTreasureSplatRouteImport
+      parentRoute: typeof appUUsernameTreasureLayoutRoute
     }
   }
 }
@@ -308,6 +347,22 @@ const authenticatedLayoutRouteChildren: authenticatedLayoutRouteChildren = {
 const authenticatedLayoutRouteWithChildren =
   authenticatedLayoutRoute._addFileChildren(authenticatedLayoutRouteChildren)
 
+interface appUUsernameTreasureLayoutRouteChildren {
+  appUUsernameTreasureSplatRoute: typeof appUUsernameTreasureSplatRoute
+  appUUsernameTreasureIndexRoute: typeof appUUsernameTreasureIndexRoute
+}
+
+const appUUsernameTreasureLayoutRouteChildren: appUUsernameTreasureLayoutRouteChildren =
+  {
+    appUUsernameTreasureSplatRoute: appUUsernameTreasureSplatRoute,
+    appUUsernameTreasureIndexRoute: appUUsernameTreasureIndexRoute,
+  }
+
+const appUUsernameTreasureLayoutRouteWithChildren =
+  appUUsernameTreasureLayoutRoute._addFileChildren(
+    appUUsernameTreasureLayoutRouteChildren,
+  )
+
 const rootRouteChildren: RootRouteChildren = {
   authLayoutRoute: authLayoutRouteWithChildren,
   authenticatedLayoutRoute: authenticatedLayoutRouteWithChildren,
@@ -316,7 +371,7 @@ const rootRouteChildren: RootRouteChildren = {
   appIndexRoute: appIndexRoute,
   appASplatRoute: appASplatRoute,
   appAIndexRoute: appAIndexRoute,
-  appUUsernameSplatRoute: appUUsernameSplatRoute,
+  appUUsernameTreasureLayoutRoute: appUUsernameTreasureLayoutRouteWithChildren,
   appUUsernameIndexRoute: appUUsernameIndexRoute,
 }
 export const routeTree = rootRouteImport

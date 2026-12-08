@@ -1,12 +1,11 @@
 import { canonicalize, validateName } from "@diamomd/shared/names";
-import { useCallback } from "react";
 import type { NodeSource } from "@/app/node-source";
 import { createNode } from "@/lib/nodes-api";
 import { ApiError, createSyncTicket } from "@/lib/notes-api";
 import { getUserProfile } from "@/lib/users-api";
 import { useAnonymousNote } from "./use-anonymous-note";
 import { findNodeByPath } from "./use-resolve-note";
-import { useVault } from "./use-vault";
+import { useVaultState, type OpenVault, type VaultLoad } from "./use-vault";
 
 const joinPath = (parentPath: string | undefined, name: string) => (parentPath ? `${parentPath}/${name}` : name);
 
@@ -22,20 +21,20 @@ const notYet = async (): Promise<never> => {
   throw new Error("Renaming and deleting Treasures and Gems is coming soon.");
 };
 
-export function useOwnedSource(username: string, root: string, subPath: string): NodeSource {
-  const open = useCallback(
-    async (signal: AbortSignal) => {
-      const profile = await getUserProfile(username, signal);
-      const treasure = profile.treasures.find((candidate) => candidate.name === canonicalize(root));
-      if (!treasure) throw new ApiError("This Treasure doesn't exist.", 404, "VAULT_NOT_FOUND");
-      return { vault: { id: treasure.id, displayName: treasure.displayName }, canEdit: profile.canCreateTreasure };
-    },
-    [username, root],
-  );
-  const vault = useVault(root ? `${username}/${root}` : "", open);
+export function openTreasure(username: string, treasureName: string): OpenVault {
+  return async (signal) => {
+    const profile = await getUserProfile(username, signal);
+    const treasure = profile.treasures.find((candidate) => candidate.name === canonicalize(treasureName));
+    if (!treasure) throw new ApiError("This Treasure doesn't exist.", 404, "VAULT_NOT_FOUND");
+    return { vault: { id: treasure.id, displayName: treasure.displayName }, canEdit: profile.canCreateTreasure };
+  };
+}
+
+export function useOwnedSource(load: VaultLoad, retry: () => void, subPath: string): NodeSource {
+  const vault = useVaultState(load, retry);
 
   const vaultId = vault.vault?.id;
-  const node = vault.status === "ready" && vaultId && subPath ? findNodeByPath(vault.nodes, vaultId, subPath) : null;
+  const node = vaultId && subPath ? findNodeByPath(vault.nodes, vaultId, subPath) : null;
   const noteController = useAnonymousNote({ noteId: node && !node.isFolder ? node.id : null });
 
   const note: NodeSource["note"] =
@@ -43,13 +42,11 @@ export function useOwnedSource(username: string, root: string, subPath: string):
       ? { load: { status: "error", message: vault.error ?? "Couldn't open this Treasure." }, retry: vault.retry }
       : !subPath
         ? { load: { status: "idle" }, retry: noteController.retry }
-        : vault.status === "loading"
-          ? { load: { status: "loading" }, retry: noteController.retry }
-          : !node
-            ? { load: { status: "not_found" }, retry: vault.retry }
-            : node.isFolder
-              ? { load: { status: "error", message: "This path is a folder" }, retry: vault.retry }
-              : noteController;
+        : !node
+          ? { load: { status: "not_found" }, retry: vault.retry }
+          : node.isFolder
+            ? { load: { status: "error", message: "This path is a folder" }, retry: vault.retry }
+            : noteController;
 
   async function create(parentPath: string | undefined, name: string, isFolder: boolean) {
     if (!vaultId) throw new Error("The Treasure is still loading.");

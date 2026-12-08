@@ -43,7 +43,7 @@ export function NewTreasureDialog({ username }: { username: string }) {
       onSubmitAsync: async ({ value }) => {
         try {
           const treasure = await createNode({ parentId: null, name: value.name, isFolder: true });
-          void navigate({ to: "/u/$username/$", params: { username, _splat: treasure.displayName } });
+          void navigate({ to: "/u/$username/$treasure", params: { username, treasure: treasure.displayName } });
           return undefined;
         } catch (error) {
           return describeCreateError(error);

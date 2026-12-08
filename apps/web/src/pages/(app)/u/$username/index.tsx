@@ -20,8 +20,8 @@ function TreasureRow({ username, treasure }: { username: string; treasure: Treas
   return (
     <li className="flex items-center justify-between gap-4 border-b border-border bg-background/80 py-4 last:border-b-0">
       <Link
-        to="/u/$username/$"
-        params={{ username, _splat: treasure.displayName }}
+        to="/u/$username/$treasure"
+        params={{ username, treasure: treasure.displayName }}
         className="flex min-w-0 items-center gap-2 font-semibold text-primary hover:underline"
       >
         <Gem className="size-4 shrink-0" aria-hidden />
