@@ -16,6 +16,7 @@ import { canonicalize, validateName } from "@diamomd/shared/names";
 import { Link } from "@tanstack/react-router";
 import type { AnonymousNoteController } from "@/app/hooks/use-anonymous-note";
 import type { VaultState } from "@/app/hooks/use-vault";
+import { useYjsRoom } from "@/app/hooks/use-yjs-room";
 import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
 import { deleteNode, renameNode } from "@/lib/nodes-api";
 import { ApiError } from "@/lib/notes-api";
@@ -35,6 +36,7 @@ import {
 import { MarkdownPreview } from "@/components/editor/markdown-preview";
 import { EditorTabList } from "@/components/editor/editor-tabs";
 import { MarkdownEditor } from "@/components/editor/markdown-editor";
+import { OnlineAvatarList } from "@/components/editor/online-avatar-list";
 import { ViewModeSwitch } from "@/components/editor/view-mode-switch";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -381,6 +383,7 @@ function EditorPage({
   const { theme, setTheme } = useTheme();
   const isVaultMode = vault !== undefined;
   const readyNote = anonymousNote?.load.status === "ready" ? anonymousNote.load.note : undefined;
+  const yjsRoom = useYjsRoom(readyNote?.id ?? null);
   const initialTabKey = activeFilePath ? toTabKey(activeFilePath) : "";
   const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
   const [liveText, setLiveText] = useState<{ noteId: string; text: string } | null>(null);
@@ -922,7 +925,7 @@ function EditorPage({
           <DiamomdLockup height={32} />
         </Link>
         <div
-          className="flex min-w-0 items-center gap-3 overflow-hidden text-2xl font-light whitespace-nowrap text-muted-foreground italic"
+          className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden text-2xl font-light whitespace-nowrap text-muted-foreground italic"
           aria-label={`Caminho da nota ${notePath}`}
         >
           {[...prefix, ...notePath.split("/").filter(Boolean)].map((part, i) => (
@@ -932,6 +935,7 @@ function EditorPage({
             </Fragment>
           ))}
         </div>
+        <OnlineAvatarList awareness={yjsRoom.room?.provider.awareness ?? null} />
       </header>
       <div className="flex h-[calc(100vh-72px)] min-h-125 items-center p-1">
         <aside className="relative flex h-full max-h-[982px] w-[355px] rounded-2xl border border-border p-1 max-[900px]:w-[230px]">
@@ -1195,6 +1199,7 @@ function EditorPage({
                     <MarkdownEditor
                       key={readyNote ? readyNote.id : activeTab}
                       noteId={readyNote?.id ?? null}
+                      yjsRoom={yjsRoom}
                       onTextChange={readyNote ? (text) => setLiveText({ noteId: readyNote.id, text }) : undefined}
                       className={cn(
                         "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",

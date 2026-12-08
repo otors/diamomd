@@ -4,7 +4,7 @@ import {
   EMPTY_ONLINE_USERS,
   type AwarenessSource,
   type OnlineUser,
-} from "@/lib/collab/online-users";
+} from "../../lib/collab/online-users.js";
 
 function getServerSnapshot(): OnlineUser[] {
   return EMPTY_ONLINE_USERS;
