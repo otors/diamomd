@@ -8,7 +8,7 @@ import { tags as t } from "@lezer/highlight";
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { yCollab } from "y-codemirror.next";
-import { useYjsRoom } from "@/app/hooks/use-yjs-room";
+import { useYjsRoom, type UseYjsRoomResult } from "@/app/hooks/use-yjs-room";
 import type { NodeSource } from "@/app/node-source";
 import { cn } from "@/lib/utils";
 import { remoteCursorThemeRules } from "./remote-cursor-theme";
@@ -62,18 +62,21 @@ const theme = EditorView.theme({
 
 export function MarkdownEditor({
   noteId,
+  yjsRoom,
   requestSyncTicket,
   onTextChange,
   className,
 }: {
   noteId: string | null;
+  yjsRoom?: UseYjsRoomResult;
   requestSyncTicket: NodeSource["requestSyncTicket"];
   onTextChange?: (text: string) => void;
   className?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const onTextChangeRef = useRef(onTextChange);
-  const { room, synced, error } = useYjsRoom(noteId, requestSyncTicket);
+  const internalRoom = useYjsRoom(yjsRoom ? null : noteId, requestSyncTicket);
+  const { room, synced, error } = yjsRoom ?? internalRoom;
 
   useEffect(() => {
     onTextChangeRef.current = onTextChange;

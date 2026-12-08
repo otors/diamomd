@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { canonicalize, validateName } from "@diamomd/shared/names";
 import { Link } from "@tanstack/react-router";
+import { useYjsRoom } from "@/app/hooks/use-yjs-room";
 import type { NodeSource } from "@/app/node-source";
 import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
@@ -31,6 +32,7 @@ import {
 import { MarkdownPreview } from "@/components/editor/markdown-preview";
 import { EditorTabList } from "@/components/editor/editor-tabs";
 import { MarkdownEditor } from "@/components/editor/markdown-editor";
+import { OnlineAvatarList } from "@/components/editor/online-avatar-list";
 import { ViewModeSwitch } from "@/components/editor/view-mode-switch";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -382,6 +384,7 @@ function EditorPage({
   const { vault, note } = source;
   const canEdit = vault.canEdit;
   const readyNote = note.load.status === "ready" ? note.load.note : undefined;
+  const yjsRoom = useYjsRoom(readyNote?.id ?? null, source.requestSyncTicket);
   const initialTabKey = activeFilePath ? toTabKey(activeFilePath) : "";
   const [liveText, setLiveText] = useState<{ noteId: string; text: string } | null>(null);
   const [openTabs, setOpenTabs] = useState<string[]>(() => (initialTabKey ? [initialTabKey] : []));
@@ -725,7 +728,7 @@ function EditorPage({
           <DiamomdLockup height={32} />
         </Link>
         <div
-          className="flex min-w-0 items-center gap-3 overflow-hidden text-2xl font-light whitespace-nowrap text-muted-foreground italic"
+          className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden text-2xl font-light whitespace-nowrap text-muted-foreground italic"
           aria-label={`Note path ${notePath}`}
         >
           {[...prefix, ...notePath.split("/").filter(Boolean)].map((part, i) => (
@@ -735,6 +738,7 @@ function EditorPage({
             </Fragment>
           ))}
         </div>
+        <OnlineAvatarList awareness={yjsRoom.room?.provider.awareness ?? null} />
       </header>
       <div className="flex h-[calc(100vh-72px)] min-h-125 items-center p-1">
         <aside className="relative flex h-full max-h-[982px] w-[355px] rounded-2xl border border-border p-1 max-[900px]:w-[230px]">
@@ -891,6 +895,7 @@ function EditorPage({
                     <MarkdownEditor
                       key={readyNote ? readyNote.id : activeTab}
                       noteId={readyNote?.id ?? null}
+                      yjsRoom={yjsRoom}
                       requestSyncTicket={source.requestSyncTicket}
                       onTextChange={readyNote ? (text) => setLiveText({ noteId: readyNote.id, text }) : undefined}
                       className={cn(
