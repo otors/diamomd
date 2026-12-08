@@ -34,7 +34,7 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
         summary: "Create an owned Treasure or note",
         description:
           "Creates a node under `parentId`, owned by the parent's owner, or a Treasure at the top level of the " +
-          "signed-in user's profile when `parentId` is null. Only the owner may create. " +
+          "signed-in user's profile when `parentId` is null. Creating under a parent needs write access to it. " +
           "Returns 409 if something with this name already exists at that level for that owner.",
         body: createNodeBodySchema,
         response: {
@@ -49,10 +49,8 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
     },
     async (request, reply) => {
       const viewerId = await getViewerId(request);
-      if (!viewerId) {
-        return reply
-          .code(401)
-          .send({ error: "UNAUTHENTICATED" as const, message: "Sign in to create Treasures and notes." });
+      if (!viewerId && request.body.parentId === null) {
+        return reply.code(401).send({ error: "UNAUTHENTICATED" as const, message: "Sign in to create Treasures." });
       }
 
       const result = await createOwnedNode(fastify.db, viewerId, request.body);
@@ -62,9 +60,7 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
         case "parent_not_found":
           return reply.code(404).send({ error: "NODE_NOT_FOUND" as const, message: "No owned node has this id." });
         case "forbidden":
-          return reply
-            .code(403)
-            .send({ error: "FORBIDDEN" as const, message: "Only the owner can create notes here." });
+          return reply.code(403).send({ error: "FORBIDDEN" as const, message: "You don't have write access here." });
         case "too_deep":
           return reply.code(400).send({
             error: "INVALID_PATH" as const,

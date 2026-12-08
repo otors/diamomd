@@ -1,18 +1,15 @@
-import { and, isNull, or, eq } from "drizzle-orm";
 import type { DrizzleDatabase } from "../../db/client.js";
 import { nodes } from "../../db/schema.js";
+import { getNodeAccess } from "../access/service.js";
 import { isNote } from "../notes/service.js";
 
-/**
- * The single place that decides who may open a node's live connection: anyone for an anonymous
- * note, only the owner for an owned one. The Permission cards extend this.
- */
+/** The single place that decides who may open a node's live connection. */
 export async function canOpenSyncDocument(db: DrizzleDatabase, nodeId: string, viewerId: string | null) {
-  const ownedByViewer =
-    viewerId === null ? isNull(nodes.ownerId) : or(isNull(nodes.ownerId), eq(nodes.ownerId, viewerId));
-  const [note] = await db
-    .select({ id: nodes.id })
-    .from(nodes)
-    .where(and(isNote(nodeId), ownedByViewer));
-  return note !== undefined;
+  const [note] = await db.select({ ownerId: nodes.ownerId }).from(nodes).where(isNote(nodeId));
+  if (!note) return false;
+  if (note.ownerId === null) return true;
+
+  // Write, not read: until R8 makes the sync server enforce read-only, any open connection can edit.
+  const access = await getNodeAccess(db, nodeId, viewerId);
+  return access?.level === "write";
 }
