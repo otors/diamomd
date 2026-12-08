@@ -33,9 +33,11 @@ export function useAnonymousSource(root: string, subPath: string): NodeSource {
             },
             retry: resolved.retry,
           }
-        : vault.status === "loading" || resolved.status === "loading" || resolved.status === "idle"
-          ? { load: { status: "loading" }, retry: noteController.retry }
-          : noteController;
+        : resolved.status === "not_found"
+          ? { load: { status: "not_found" }, retry: resolved.retry }
+          : vault.status === "loading" || resolved.status === "loading" || resolved.status === "idle"
+            ? { load: { status: "loading" }, retry: noteController.retry }
+            : noteController;
 
   return {
     vault,
@@ -70,7 +72,8 @@ export function useAnonymousSource(root: string, subPath: string): NodeSource {
         if (error instanceof ApiError && (error.code === "NAME_CONFLICT" || error.status === 409)) {
           throw new Error("A note with this name already exists", { cause: error });
         }
-        throw new Error(error instanceof Error ? error.message : "Couldn't create folder.", { cause: error });
+        const message = error instanceof ApiError && error.status < 500 ? error.message : "Couldn't create folder.";
+        throw new Error(message, { cause: error });
       }
     },
 

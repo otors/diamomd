@@ -5,6 +5,7 @@ export type NoteLoadState =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "error"; message: string; fallbackSubPath?: string }
+  | { status: "not_found" }
   | { status: "ready"; note: { id: string } };
 
 export type AnonymousNoteController = {
@@ -14,12 +15,9 @@ export type AnonymousNoteController = {
 };
 
 type LoadedState =
-  { key: string; status: "ready"; note: { id: string } } | { key: string; status: "error"; message: string };
-
-function describeLoadError(error: unknown): string {
-  if (error instanceof ApiError && error.code === "NOTE_NOT_FOUND") return error.message;
-  return "Couldn't open this note. Check that the API is running and try again.";
-}
+  | { key: string; status: "ready"; note: { id: string } }
+  | { key: string; status: "error"; message: string }
+  | { key: string; status: "not_found" };
 
 export function useAnonymousNote({ noteId }: { noteId: string | null }): AnonymousNoteController {
   const [attempt, setAttempt] = useState(0);
@@ -29,9 +27,9 @@ export function useAnonymousNote({ noteId }: { noteId: string | null }): Anonymo
   const load: NoteLoadState = !noteId
     ? { status: "idle" }
     : loaded?.key === requestKey
-      ? loaded.status === "ready"
-        ? { status: "ready", note: loaded.note }
-        : { status: "error", message: loaded.message }
+      ? loaded.status === "error"
+        ? { status: "error", message: loaded.message }
+        : loaded
       : { status: "loading" };
 
   useEffect(() => {
@@ -47,7 +45,8 @@ export function useAnonymousNote({ noteId }: { noteId: string | null }): Anonymo
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setLoaded({ key, status: "error", message: describeLoadError(error) });
+        if (error instanceof ApiError && error.status === 404) setLoaded({ key, status: "not_found" });
+        else setLoaded({ key, status: "error", message: "Couldn't open this note." });
       });
 
     return () => {

@@ -1,4 +1,5 @@
 import EditorPage from "@/app/layouts/EditorPage";
+import { NotFoundPage } from "@/app/layouts/NotFoundPage";
 import { useOwnedSource } from "@/app/hooks/use-owned-source";
 import { noteTitle, splitVaultPath } from "@/lib/vault-path";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -13,6 +14,8 @@ function RouteComponent() {
   const navigate = useNavigate();
   const { root, subPath } = splitVaultPath(_splat);
   const source = useOwnedSource(username, root, subPath);
+
+  if (source.vault.status === "not_found" || source.note.load.status === "not_found") return <NotFoundPage />;
 
   return (
     <EditorPage

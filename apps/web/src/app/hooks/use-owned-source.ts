@@ -11,7 +11,7 @@ import { useVault } from "./use-vault";
 const joinPath = (parentPath: string | undefined, name: string) => (parentPath ? `${parentPath}/${name}` : name);
 
 function describeCreateError(error: unknown): string {
-  if (error instanceof ApiError) {
+  if (error instanceof ApiError && error.status < 500) {
     if (error.code === "NAME_CONFLICT") return "Something with this name already exists here.";
     return error.message;
   }
@@ -46,7 +46,7 @@ export function useOwnedSource(username: string, root: string, subPath: string):
         : vault.status === "loading"
           ? { load: { status: "loading" }, retry: noteController.retry }
           : !node
-            ? { load: { status: "error", message: "This note doesn't exist." }, retry: vault.retry }
+            ? { load: { status: "not_found" }, retry: vault.retry }
             : node.isFolder
               ? { load: { status: "error", message: "This path is a folder" }, retry: vault.retry }
               : noteController;

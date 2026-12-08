@@ -66,7 +66,7 @@ export function EditorTabList({ tabs, activeTab, onClose, onNew, canClose }: Edi
                 </TabsPrimitive.Tab>
                 <button
                   type="button"
-                  aria-label={`Fechar ${tab}`}
+                  aria-label={`Close ${tab}`}
                   onClick={() => onClose(tab)}
                   className={cn(
                     "absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground",
@@ -87,7 +87,7 @@ export function EditorTabList({ tabs, activeTab, onClose, onNew, canClose }: Edi
         {onNew && (
           <button
             type="button"
-            aria-label="Novo arquivo"
+            aria-label="New file"
             onClick={onNew}
             className="ml-1 flex size-8 shrink-0 items-center justify-center self-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >

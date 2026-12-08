@@ -114,7 +114,7 @@ function RenameInput({
     <Input
       autoFocus
       className="h-7 px-2 text-sm"
-      aria-label="Novo nome"
+      aria-label="New name"
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onBlur={onCommit}
@@ -689,11 +689,11 @@ function EditorPage({
         className="h-7 px-2 text-sm"
         value={newFileName.trimStart()}
         onChange={(event) => setNewFileName(event.target.value)}
-        placeholder="Nome do arquivo"
-        aria-label="Nome do novo arquivo"
+        placeholder="File name"
+        aria-label="New file name"
       />
       <Button type="submit" size="xs" variant="secondary" className="h-7">
-        Criar
+        Create
       </Button>
     </form>
   );
@@ -704,11 +704,11 @@ function EditorPage({
         className="h-7 px-2 text-sm"
         value={newFolderName.trimStart()}
         onChange={(event) => setNewFolderName(event.target.value)}
-        placeholder="Nome da pasta"
-        aria-label="Nome da nova pasta"
+        placeholder="Folder name"
+        aria-label="New folder name"
       />
       <Button type="submit" size="xs" variant="secondary" className="h-7">
-        Criar
+        Create
       </Button>
     </form>
   );
@@ -726,7 +726,7 @@ function EditorPage({
         </Link>
         <div
           className="flex min-w-0 items-center gap-3 overflow-hidden text-2xl font-light whitespace-nowrap text-muted-foreground italic"
-          aria-label={`Caminho da nota ${notePath}`}
+          aria-label={`Note path ${notePath}`}
         >
           {[...prefix, ...notePath.split("/").filter(Boolean)].map((part, i) => (
             <Fragment key={i}>
@@ -817,7 +817,7 @@ function EditorPage({
                         value={searchQuery}
                         onChange={(event) => setSearchQuery(event.target.value)}
                         placeholder="Search files"
-                        aria-label="Buscar arquivos"
+                        aria-label="Search files"
                       />
                     </InputGroup>
                     {query && (
@@ -982,13 +982,13 @@ function EditorPage({
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir {pendingDelete?.kind === "folder" ? "pasta" : "arquivo"}?</AlertDialogTitle>
-            <AlertDialogDescription>Esta ação não poderá ser desfeita.</AlertDialogDescription>
+            <AlertDialogTitle>Delete {pendingDelete?.kind === "folder" ? "folder" : "file"}?</AlertDialogTitle>
+            <AlertDialogDescription>This can't be undone.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={confirmDelete}>
-              Excluir
+              Delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -1,4 +1,5 @@
 import EditorPage from "@/app/layouts/EditorPage";
+import { NotFoundPage } from "@/app/layouts/NotFoundPage";
 import { ANONYMOUS_DEFAULT_NOTE, useAnonymousSource } from "@/app/hooks/use-anonymous-source";
 import { noteTitle, splitVaultPath } from "@/lib/vault-path";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
@@ -23,6 +24,8 @@ function RouteComponent() {
   const navigate = useNavigate();
   const { root, subPath } = splitVaultPath(_splat);
   const source = useAnonymousSource(root, subPath);
+
+  if (source.vault.status === "not_found" || source.note.load.status === "not_found") return <NotFoundPage />;
 
   return (
     <EditorPage

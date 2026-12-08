@@ -26,7 +26,7 @@ function checkName(value: string) {
 }
 
 function describeCreateError(error: unknown) {
-  if (error instanceof ApiError) {
+  if (error instanceof ApiError && error.status < 500) {
     if (error.code === "NAME_CONFLICT") return "You already have a Treasure with this name.";
     return error.message;
   }

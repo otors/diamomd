@@ -11,7 +11,7 @@ export type VaultInfo = {
 export type OpenVault = (signal: AbortSignal) => Promise<{ vault: VaultInfo; canEdit: boolean }>;
 
 export type VaultState = {
-  status: "loading" | "ready" | "error";
+  status: "loading" | "ready" | "error" | "not_found";
   vault: VaultInfo | null;
   canEdit: boolean;
   nodes: VaultNode[];
@@ -24,13 +24,12 @@ export type VaultState = {
 
 type VaultLoaded =
   | { key: string; status: "ready"; vault: VaultInfo; canEdit: boolean; nodes: VaultNode[] }
-  | { key: string; status: "error"; message: string };
+  | { key: string; status: "error"; message: string }
+  | { key: string; status: "not_found" };
 
 function describeVaultError(error: unknown): string {
-  if (error instanceof ApiError && (error.code === "INVALID_PATH" || error.code === "VAULT_NOT_FOUND")) {
-    return error.message;
-  }
-  return "Couldn't open this vault. Check that the API is running and try again.";
+  if (error instanceof ApiError && error.code === "INVALID_PATH") return error.message;
+  return "Couldn't open this vault.";
 }
 
 /** `vaultKey` names the vault being shown; `open` must keep its identity while the key is the same. */
@@ -60,7 +59,8 @@ export function useVault(vaultKey: string, open: OpenVault): VaultState {
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setLoaded({ key, status: "error", message: describeVaultError(error) });
+        if (error instanceof ApiError && error.status === 404) setLoaded({ key, status: "not_found" });
+        else setLoaded({ key, status: "error", message: describeVaultError(error) });
       });
 
     return () => controller.abort();
@@ -149,13 +149,13 @@ export function useVault(vaultKey: string, open: OpenVault): VaultState {
     };
   }
 
-  if (loaded.status === "error") {
+  if (loaded.status !== "ready") {
     return {
-      status: "error",
+      status: loaded.status,
       vault: null,
       canEdit: false,
       nodes: [],
-      error: loaded.message,
+      error: loaded.status === "error" ? loaded.message : null,
       retry,
       addNodes,
       updateNode,
