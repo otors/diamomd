@@ -11,7 +11,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { DEFAULT_DISPLAY_NAME, type AwarenessSource, type OnlineUser } from "@/lib/collab/online-users";
 import { GEM_ADJECTIVES, GEM_NAMES } from "@/lib/collab/user-identity";
-import { getAnonymousAnimalIcon } from "./anonymous-animal-icons";
+import { getAnonymousGemIcon } from "./anonymous-gem-icons";
 
 const GEM_ADJECTIVE_SET = new Set<string>(GEM_ADJECTIVES);
 const GEM_NAME_SET = new Set<string>(GEM_NAMES);
@@ -61,7 +61,7 @@ export function OnlineAvatarListView({ users }: { users: OnlineUser[] }) {
                 >
                   <Avatar size="default">
                     <AvatarFallback style={{ backgroundColor: user.color }} className="font-medium text-white">
-                      {isAnonymousUser(user) ? getAnonymousAnimalIcon(user.clientId) : getAvatarInitials(user.name)}
+                      {isAnonymousUser(user) ? getAnonymousGemIcon(user.clientId) : getAvatarInitials(user.name)}
                     </AvatarFallback>
                   </Avatar>
                 </TooltipTrigger>

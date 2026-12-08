@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
 import { createOnlineUsersStore, DEFAULT_DISPLAY_NAME, type OnlineUser } from "@/lib/collab/online-users";
-import { ANIMAL_ICONS, getAnonymousAnimalIcon } from "./anonymous-animal-icons";
+import { GEM_ICONS, getAnonymousGemIcon } from "./anonymous-gem-icons";
 import { getAvatarInitials, MAX_VISIBLE, OnlineAvatarListView } from "./online-avatar-list";
 
 let roomCounter = 0;
@@ -142,8 +142,8 @@ describe("OnlineAvatarListView", () => {
     expect(getAvatarInitials("  ")).toBe("?");
   });
 
-  it("renders distinct animal SVG icons for anonymous users instead of initials", () => {
-    expect(ANIMAL_ICONS.length).toBeGreaterThanOrEqual(16);
+  it("renders distinct gem SVG icons for anonymous users instead of initials", () => {
+    expect(GEM_ICONS.length).toBeGreaterThanOrEqual(16);
 
     const users = [
       makeUser(1, DEFAULT_DISPLAY_NAME, "#dc2626", true),
@@ -160,10 +160,10 @@ describe("OnlineAvatarListView", () => {
     expect(html).toContain(">AL<");
     expect(html.match(/<svg/g)).toHaveLength(2);
 
-    // Different clientIds map deterministically to different animal SVGs.
-    const icon1 = renderToStaticMarkup(createElement("div", null, getAnonymousAnimalIcon(1)));
-    const icon2 = renderToStaticMarkup(createElement("div", null, getAnonymousAnimalIcon(2)));
+    // Different clientIds map deterministically to different gem SVGs.
+    const icon1 = renderToStaticMarkup(createElement("div", null, getAnonymousGemIcon(1)));
+    const icon2 = renderToStaticMarkup(createElement("div", null, getAnonymousGemIcon(2)));
     expect(icon1).not.toBe(icon2);
-    expect(renderToStaticMarkup(createElement("div", null, getAnonymousAnimalIcon(1)))).toBe(icon1);
+    expect(renderToStaticMarkup(createElement("div", null, getAnonymousGemIcon(1)))).toBe(icon1);
   });
 });
