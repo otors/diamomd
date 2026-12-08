@@ -212,12 +212,12 @@ function hashName(input: string): number {
   return hash >>> 0;
 }
 
-/** Picks the minimalist gem icon matching the gem in `name`, or falls back deterministically. */
-export function getGemIcon(name: string, clientId: number): GemIconEntry {
-  const lower = name.toLowerCase();
+/** Picks the minimalist gem icon matching the gem in `name`, or falls back deterministically by name. */
+export function getGemIcon(name: string): GemIconEntry {
+  const lower = name.trim().toLowerCase();
   const matched = GEM_ICONS.find((entry) => lower.includes(entry.id));
   if (matched) return matched;
 
-  const index = hashName(`${name}:${clientId}`) % GEM_ICONS.length;
+  const index = hashName(lower) % GEM_ICONS.length;
   return GEM_ICONS[index];
 }

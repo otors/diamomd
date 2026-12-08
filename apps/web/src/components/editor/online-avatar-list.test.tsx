@@ -136,11 +136,35 @@ describe("OnlineAvatarListView", () => {
     expect(html).toContain('aria-label="21 more online users"');
   });
 
-  it("matches every gem name 1-to-1 regardless of adjective and falls back deterministically", () => {
-    for (const gemName of GEM_NAMES) {
-      expect(getGemIcon(`Fearless ${gemName}`, 1).id).toBe(gemName.toLowerCase());
+  it("matches every gem name 1-to-1 regardless of adjective and falls back deterministically by name", () => {
+    const dedicatedGems = [
+      "Diamond",
+      "Amethyst",
+      "Sapphire",
+      "Emerald",
+      "Ruby",
+      "Opal",
+      "Topaz",
+      "Quartz",
+      "Tourmaline",
+      "Jade",
+      "Onyx",
+      "Agate",
+      "Citrine",
+      "Beryl",
+      "Pearl",
+      "Zircon",
+    ];
+    for (const gemName of dedicatedGems) {
+      expect(getGemIcon(`Fearless ${gemName}`).id).toBe(gemName.toLowerCase());
+      expect(getGemIcon(`Fearless ${gemName} #2`).id).toBe(gemName.toLowerCase());
     }
-    expect(getGemIcon("Anonymous", 5).id).toBe(getGemIcon("Anonymous", 5).id);
+
+    // Gems without a dedicated icon still resolve consistently for the same name across calls.
+    expect(GEM_NAMES).toContain("Garnet");
+    expect(getGemIcon("Fearless Garnet").id).toBe(getGemIcon("Fearless Garnet").id);
+    expect(getGemIcon("Fearless Garnet #2").id).toBe(getGemIcon("Fearless Garnet #2").id);
+    expect(getGemIcon("Anonymous").id).toBe(getGemIcon("Anonymous").id);
   });
 
   it("renders the matching gem icon for the user's gem name even when multiple users share the same name", () => {

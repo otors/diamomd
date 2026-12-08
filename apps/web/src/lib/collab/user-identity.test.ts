@@ -4,12 +4,62 @@ import {
   GEM_ADJECTIVES,
   GEM_NAMES,
   getLocalUser,
-  getLocalUserId,
   pickUniqueColor,
   pickUniqueGemName,
   randomGemName,
+  resetMemorySessionIdentity,
   USER_COLOR_PALETTE,
 } from "./user-identity.js";
+
+function createMemoryStorage(initial: Record<string, string> = {}) {
+  const store = new Map<string, string>(Object.entries(initial));
+  return {
+    store,
+    api: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    },
+  };
+}
+
+describe("word lists", () => {
+  it("contains unique, single-word ASCII adjectives and gems yielding >= 5,000 combinations", () => {
+    expect(new Set(GEM_ADJECTIVES).size).toBe(GEM_ADJECTIVES.length);
+    expect(new Set(GEM_NAMES).size).toBe(GEM_NAMES.length);
+    expect(GEM_ADJECTIVES.length * GEM_NAMES.length).toBeGreaterThanOrEqual(5_000);
+
+    for (const word of [...GEM_ADJECTIVES, ...GEM_NAMES]) {
+      expect(word).toMatch(/^[A-Za-z]+$/);
+    }
+
+    const originalGems = [
+      "Diamond",
+      "Amethyst",
+      "Sapphire",
+      "Emerald",
+      "Ruby",
+      "Opal",
+      "Topaz",
+      "Quartz",
+      "Tourmaline",
+      "Jade",
+      "Onyx",
+      "Agate",
+      "Citrine",
+      "Beryl",
+      "Pearl",
+      "Zircon",
+    ];
+    for (const gem of originalGems) {
+      expect(GEM_NAMES).toContain(gem);
+    }
+  });
+});
 
 describe("colorFromId", () => {
   it("returns the same color for the same input", () => {
@@ -37,25 +87,16 @@ describe("colorFromId", () => {
   });
 });
 
-describe("getLocalUserId & getLocalUser", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
+describe("pickUniqueGemName", () => {
+  it("generates Adjective Gem names deterministically when an RNG is injected", () => {
+    const first = pickUniqueGemName(undefined, () => 0);
+    const second = pickUniqueGemName(undefined, () => 0);
 
-  it("persists and reuses the local user ID when localStorage is available", () => {
-    const store = new Map<string, string>();
-    vi.stubGlobal("localStorage", {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        store.set(key, value);
-      },
-    });
+    expect(first).toBe(`${GEM_ADJECTIVES[0]} ${GEM_NAMES[0]}`);
+    expect(second).toBe(first);
 
-    const firstId = getLocalUserId();
-    const secondId = getLocalUserId();
-
-    expect(firstId).toBeTruthy();
-    expect(secondId).toBe(firstId);
+    const last = pickUniqueGemName(undefined, () => 0.999999);
+    expect(last).toBe(`${GEM_ADJECTIVES[GEM_ADJECTIVES.length - 1]} ${GEM_NAMES[GEM_NAMES.length - 1]}`);
   });
 
   it("generates random gem-themed names from the word lists", () => {
@@ -80,9 +121,9 @@ describe("getLocalUserId & getLocalUser", () => {
     almostAll.delete("Swift Diamond");
     expect(pickUniqueGemName(almostAll)).toBe("Swift Diamond");
 
-    const fallback = pickUniqueGemName(allBase);
+    const fallback = pickUniqueGemName(allBase, () => 0);
     expect(allBase.has(fallback)).toBe(false);
-    expect(fallback).toMatch(/ #2$/);
+    expect(fallback).toBe(`${GEM_ADJECTIVES[0]} ${GEM_NAMES[0]} #2`);
   });
 
   it("picks an unused palette color when the preferred color is taken", () => {
@@ -95,22 +136,73 @@ describe("getLocalUserId & getLocalUser", () => {
     expect(USER_COLOR_PALETTE).toContain(switched.color);
     expect(switched.colorLight).toBe(`${switched.color}38`);
   });
+});
 
-  it("falls back safely when localStorage throws", () => {
-    vi.stubGlobal("localStorage", {
-      getItem: () => {
-        throw new Error("storage disabled");
-      },
-      setItem: () => {
-        throw new Error("storage disabled");
-      },
-    });
+describe("tab session persistence (getLocalUser)", () => {
+  afterEach(() => {
+    resetMemorySessionIdentity();
+    vi.unstubAllGlobals();
+  });
+
+  it("persists the same name and color in sessionStorage across calls and removes legacy localStorage key", () => {
+    const session = createMemoryStorage();
+    const local = createMemoryStorage({ "diamond:collab:user-id": "legacy-tracker-id" });
+    vi.stubGlobal("sessionStorage", session.api);
+    vi.stubGlobal("localStorage", local.api);
+
+    const first = getLocalUser();
+    const second = getLocalUser();
+
+    expect(second).toEqual(first);
+    expect(session.store.has("diamond:collab:session-user")).toBe(true);
+    expect(local.store.has("diamond:collab:user-id")).toBe(false);
+  });
+
+  it("reuses a valid identity already stored in sessionStorage", () => {
+    const saved = {
+      name: "Fearless Quartz",
+      color: USER_COLOR_PALETTE[2],
+      colorLight: `${USER_COLOR_PALETTE[2]}38`,
+    };
+    const session = createMemoryStorage({ "diamond:collab:session-user": JSON.stringify(saved) });
+    vi.stubGlobal("sessionStorage", session.api);
+
+    expect(getLocalUser()).toEqual(saved);
+  });
+
+  it("discards corrupted sessionStorage data and generates a valid new identity", () => {
+    const session = createMemoryStorage({ "diamond:collab:session-user": "{broken-json" });
+    vi.stubGlobal("sessionStorage", session.api);
 
     const user = getLocalUser();
     const [adjective, gem] = user.name.split(" ");
     expect(GEM_ADJECTIVES).toContain(adjective);
     expect(GEM_NAMES).toContain(gem);
     expect(USER_COLOR_PALETTE).toContain(user.color);
-    expect(user.colorLight.startsWith(user.color)).toBe(true);
+    expect(JSON.parse(session.store.get("diamond:collab:session-user") ?? "")).toEqual(user);
+  });
+
+  it("falls back to in-memory storage when sessionStorage throws", () => {
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => {
+        throw new Error("storage disabled");
+      },
+      setItem: () => {
+        throw new Error("storage disabled");
+      },
+      removeItem: () => {
+        throw new Error("storage disabled");
+      },
+    });
+
+    const first = getLocalUser();
+    const second = getLocalUser();
+    const [adjective, gem] = first.name.split(" ");
+
+    expect(GEM_ADJECTIVES).toContain(adjective);
+    expect(GEM_NAMES).toContain(gem);
+    expect(USER_COLOR_PALETTE).toContain(first.color);
+    expect(first.colorLight.startsWith(first.color)).toBe(true);
+    expect(second).toEqual(first);
   });
 });
