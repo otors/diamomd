@@ -1,4 +1,5 @@
 import { useOnlineUsers } from "@/app/hooks/use-online-users";
+import { assignGemIcons, getGemIcon } from "@/components/icons/gems";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -13,13 +14,6 @@ import type { AwarenessSource, OnlineUser } from "@/lib/collab/online-users";
 
 export const MAX_VISIBLE = 4;
 
-export function getAvatarInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0].charAt(0)}${parts[1].charAt(0)}`.toUpperCase();
-}
-
 export function formatUserLabel(user: OnlineUser): string {
   return user.isLocal ? `${user.name} (you)` : user.name;
 }
@@ -29,6 +23,7 @@ export function OnlineAvatarListView({ users }: { users: OnlineUser[] }) {
 
   const visibleUsers = users.slice(0, MAX_VISIBLE);
   const overflowUsers = users.slice(MAX_VISIBLE);
+  const assignedGems = assignGemIcons(users);
   const overflowLabel = `${overflowUsers.length} more online ${overflowUsers.length === 1 ? "user" : "users"}`;
 
   return (
@@ -36,6 +31,7 @@ export function OnlineAvatarListView({ users }: { users: OnlineUser[] }) {
       <AvatarGroup role="list" aria-label="Online users" className="shrink-0">
         {visibleUsers.map((user) => {
           const label = formatUserLabel(user);
+          const { id: gemId, Icon: GemIcon } = assignedGems.get(user.clientId) ?? getGemIcon(user.name, user.clientId);
           return (
             <div key={user.clientId} role="listitem" className="inline-flex">
               <Tooltip>
@@ -49,8 +45,8 @@ export function OnlineAvatarListView({ users }: { users: OnlineUser[] }) {
                   }
                 >
                   <Avatar size="default">
-                    <AvatarFallback style={{ backgroundColor: user.color }} className="font-medium text-white">
-                      {getAvatarInitials(user.name)}
+                    <AvatarFallback style={{ backgroundColor: user.color }} className="text-white">
+                      <GemIcon size={16} aria-hidden="true" data-gem={gemId} />
                     </AvatarFallback>
                   </Avatar>
                 </TooltipTrigger>

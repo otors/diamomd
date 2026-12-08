@@ -3,8 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
+import { assignGemIcons, GEM_ICONS, getGemIcon } from "@/components/icons/gems";
 import { createOnlineUsersStore, type OnlineUser } from "@/lib/collab/online-users";
-import { getAvatarInitials, MAX_VISIBLE, OnlineAvatarListView } from "./online-avatar-list";
+import { MAX_VISIBLE, OnlineAvatarListView } from "./online-avatar-list";
 
 let roomCounter = 0;
 
@@ -47,11 +48,11 @@ describe("OnlineAvatarListView", () => {
     expect(renderList([])).toBe("");
   });
 
-  it("renders up to MAX_VISIBLE avatars with initials, user colors, and accessibility attributes", () => {
+  it("renders up to MAX_VISIBLE avatars with gem icons, user colors, and accessibility attributes", () => {
     const users = [
       makeUser(1, "Swift Diamond", "#dc2626", true),
       makeUser(2, "Bright Ruby", "#1d4ed8"),
-      makeUser(3, "Alice", "#047857"),
+      makeUser(3, "Serene Pearl", "#047857"),
     ];
 
     const html = renderList(users);
@@ -61,13 +62,13 @@ describe("OnlineAvatarListView", () => {
     expect(html.match(/role="listitem"/g)).toHaveLength(3);
     expect(html).toContain('aria-label="Swift Diamond (you)"');
     expect(html).toContain('aria-label="Bright Ruby"');
-    expect(html).toContain('aria-label="Alice"');
+    expect(html).toContain('aria-label="Serene Pearl"');
     expect(html).toContain("background-color:#dc2626");
     expect(html).toContain("background-color:#1d4ed8");
     expect(html).toContain("background-color:#047857");
-    expect(html).toContain(">SD<");
-    expect(html).toContain(">BR<");
-    expect(html).toContain(">AL<");
+    expect(html).toContain('data-gem="diamond"');
+    expect(html).toContain('data-gem="ruby"');
+    expect(html).toContain('data-gem="pearl"');
     expect(html).not.toContain('data-slot="avatar-group-count"');
 
     // Local user appears before remote users in the markup.
@@ -134,9 +135,29 @@ describe("OnlineAvatarListView", () => {
     expect(html).toContain('aria-label="21 more online users"');
   });
 
-  it("computes avatar initials cleanly", () => {
-    expect(getAvatarInitials("Swift Diamond")).toBe("SD");
-    expect(getAvatarInitials("Alice")).toBe("AL");
-    expect(getAvatarInitials("  ")).toBe("?");
+  it("matches gem icons by name and falls back deterministically", () => {
+    expect(getGemIcon("Swift Diamond", 1).id).toBe("diamond");
+    expect(getGemIcon("Bright Ruby", 2).id).toBe("ruby");
+    expect(getGemIcon("Serene Pearl", 3).id).toBe("pearl");
+    expect(getGemIcon("Cosmic Sapphire", 4).id).toBe("sapphire");
+    expect(getGemIcon("Noble Emerald", 5).id).toBe("emerald");
+    expect(getGemIcon("Vivid Amethyst", 6).id).toBe("amethyst");
+    expect(getGemIcon("Anonymous", 5).id).toBe(getGemIcon("Anonymous", 5).id);
+  });
+
+  it("assigns unique gem icons without repeats up to the number of available gem icons", () => {
+    const sameGemUsers = Array.from({ length: GEM_ICONS.length }, (_, index) =>
+      makeUser(index + 1, "Swift Diamond", "#dc2626", index === 0),
+    );
+
+    const assigned = assignGemIcons(sameGemUsers);
+    const assignedIds = sameGemUsers.map((user) => assigned.get(user.clientId)?.id);
+
+    expect(new Set(assignedIds).size).toBe(GEM_ICONS.length);
+
+    const html = renderList(sameGemUsers);
+    const renderedGems = Array.from(html.matchAll(/data-gem="([^"]+)"/g), (match) => match[1]);
+    expect(renderedGems).toHaveLength(MAX_VISIBLE);
+    expect(new Set(renderedGems).size).toBe(MAX_VISIBLE);
   });
 });
