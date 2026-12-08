@@ -24,13 +24,13 @@ export function TreasureEditor({ subPath }: { subPath: string }) {
       activeFilePath={subPath}
       onNavigateNote={(nextSubPath, options) => {
         if (nextSubPath === subPath) return;
-        void (nextSubPath
+        return nextSubPath
           ? navigate({
               to: "/u/$username/$treasure/$",
               params: { username, treasure, _splat: nextSubPath },
               replace: options?.replace,
             })
-          : navigate({ to: "/u/$username/$treasure", params: { username, treasure }, replace: options?.replace }));
+          : navigate({ to: "/u/$username/$treasure", params: { username, treasure }, replace: options?.replace });
       }}
       source={source}
     />

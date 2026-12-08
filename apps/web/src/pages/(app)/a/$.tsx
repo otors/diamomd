@@ -35,7 +35,7 @@ function RouteComponent() {
       onNavigateNote={(nextSubPath, options) => {
         if (!root || nextSubPath === subPath) return;
         const splat = nextSubPath ? `${root}/${nextSubPath}` : root;
-        void navigate({ to: "/a/$", params: { _splat: splat }, replace: options?.replace });
+        return navigate({ to: "/a/$", params: { _splat: splat }, replace: options?.replace });
       }}
       source={source}
     />

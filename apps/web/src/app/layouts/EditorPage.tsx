@@ -375,7 +375,7 @@ function EditorPage({
   username?: string;
   notePath: string;
   activeFilePath?: string;
-  onNavigateNote: (subPath: string, options?: { replace?: boolean }) => void;
+  onNavigateNote: (subPath: string, options?: { replace?: boolean }) => void | Promise<void>;
   source: NodeSource;
 }) {
   const { theme, setTheme } = useTheme();
@@ -526,12 +526,11 @@ function EditorPage({
     }
 
     try {
-      const updated = await source.rename(target.nodeId, typedName);
+      const { displayName, commit } = await source.rename(target.nodeId, typedName);
 
       const oldPath = target.nodePath;
       const slashIndex = oldPath.lastIndexOf("/");
-      const newPath =
-        slashIndex === -1 ? updated.displayName : `${oldPath.slice(0, slashIndex)}/${updated.displayName}`;
+      const newPath = slashIndex === -1 ? displayName : `${oldPath.slice(0, slashIndex)}/${displayName}`;
       const oldTab = toTabKey(oldPath);
       const newTab = toTabKey(newPath);
 
@@ -556,14 +555,15 @@ function EditorPage({
 
       const nextActive = remapTab(activeTab);
       if (nextActive !== activeTab) {
-        const nextSubPath = stripMdExtension(nextActive);
         setActiveTab(nextActive);
         setSelectedFile(nextActive);
-        setSyncedFilePath(nextSubPath);
-        onNavigateNote(nextSubPath, { replace: true });
+        // The tree keeps the old name until the URL has moved: a source that creates missing paths would
+        // otherwise re-create the old one in between.
+        await onNavigateNote(stripMdExtension(nextActive), { replace: true });
       } else if (selectedFile === oldTab) {
         setSelectedFile(newTab);
       }
+      commit();
     } catch (error) {
       showError(error, "Couldn't rename this item.");
     }

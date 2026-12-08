@@ -80,8 +80,10 @@ export function useAnonymousSource(root: string, subPath: string): NodeSource {
     rename: async (nodeId, name) => {
       try {
         const updated = await renameNode(nodeId, name);
-        vault.updateNode(updated.id, { name: updated.name, displayName: updated.displayName });
-        return updated;
+        return {
+          displayName: updated.displayName,
+          commit: () => vault.updateNode(updated.id, { name: updated.name, displayName: updated.displayName }),
+        };
       } catch (error) {
         if (error instanceof ApiError && error.code === "NAME_CONFLICT") {
           throw new Error("An item with this name already exists in this folder", { cause: error });

@@ -14,7 +14,8 @@ export type NodeSource = {
   createNote: (parentPath: string | undefined, name: string) => Promise<string>;
   /** Returns the new folder's path relative to the vault. */
   createFolder: (parentPath: string | undefined, name: string) => Promise<string>;
-  rename: (nodeId: string, name: string) => Promise<{ displayName: string }>;
+  /** Renames on the server; `commit` then applies the new name to the local tree. */
+  rename: (nodeId: string, name: string) => Promise<{ displayName: string; commit: () => void }>;
   remove: (nodeId: string) => Promise<void>;
   requestSyncTicket: (noteId: string, signal?: AbortSignal) => Promise<SyncTicketResponse>;
 };
