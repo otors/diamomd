@@ -119,6 +119,21 @@ describe("OnlineAvatarListView", () => {
     expect(afterLeaveHtml).not.toContain("Remote Opal");
   });
 
+  it("handles more than 20 users by capping visible avatars and showing the +N overflow count", () => {
+    const users = Array.from({ length: 25 }, (_, index) =>
+      makeUser(index + 1, `User ${index + 1}`, "#1d4ed8", index === 0),
+    );
+
+    const html = renderList(users);
+
+    expect(html.match(/role="listitem"/g)).toHaveLength(MAX_VISIBLE + 1);
+    expect(html).toContain('aria-label="User 1 (you)"');
+    expect(html).toContain('aria-label="User 4"');
+    expect(html).not.toContain('aria-label="User 5"');
+    expect(html).toContain(">+21<");
+    expect(html).toContain('aria-label="21 more online users"');
+  });
+
   it("computes avatar initials cleanly", () => {
     expect(getAvatarInitials("Swift Diamond")).toBe("SD");
     expect(getAvatarInitials("Alice")).toBe("AL");

@@ -74,7 +74,7 @@ export function OnlineAvatarListView({ users }: { users: OnlineUser[] }) {
               >
                 <AvatarGroupCount>+{overflowUsers.length}</AvatarGroupCount>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuContent align="end" className="max-h-64 w-52 overflow-y-auto">
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>More online ({overflowUsers.length})</DropdownMenuLabel>
                   {overflowUsers.map((user) => (
