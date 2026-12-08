@@ -9,6 +9,7 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { yCollab } from "y-codemirror.next";
 import { useYjsRoom } from "@/app/hooks/use-yjs-room";
+import type { NodeSource } from "@/app/node-source";
 import { cn } from "@/lib/utils";
 import { remoteCursorThemeRules } from "./remote-cursor-theme";
 
@@ -61,16 +62,18 @@ const theme = EditorView.theme({
 
 export function MarkdownEditor({
   noteId,
+  requestSyncTicket,
   onTextChange,
   className,
 }: {
   noteId: string | null;
+  requestSyncTicket: NodeSource["requestSyncTicket"];
   onTextChange?: (text: string) => void;
   className?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const onTextChangeRef = useRef(onTextChange);
-  const { room, synced, error } = useYjsRoom(noteId);
+  const { room, synced, error } = useYjsRoom(noteId, requestSyncTicket);
 
   useEffect(() => {
     onTextChangeRef.current = onTextChange;
@@ -91,9 +94,9 @@ export function MarkdownEditor({
           // `markdownLanguage` = Markdown com GFM (tabelas, tarefas, riscado); `codeLanguages` colore os blocos ```lang.
           markdown({ base: markdownLanguage, codeLanguages: languages }),
           syntaxHighlighting(highlightStyle),
-          placeholder("Comece a escrever em Markdown..."),
+          placeholder("Start writing in Markdown..."),
           EditorView.lineWrapping,
-          EditorView.contentAttributes.of({ "aria-label": "Conteúdo Markdown", spellcheck: "false" }),
+          EditorView.contentAttributes.of({ "aria-label": "Markdown content", spellcheck: "false" }),
           theme,
           yCollab(room.ytext, room.provider.awareness, { undoManager: room.undoManager }),
         ],
@@ -127,7 +130,7 @@ export function MarkdownEditor({
           role="alert"
           className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-destructive"
         >
-          Não foi possível conectar ao editor em tempo real.
+          Couldn't connect to the live editor.
         </div>
       ) : noteId && !synced ? (
         <div
@@ -136,7 +139,7 @@ export function MarkdownEditor({
           className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground"
         >
           <Loader2 className="size-4 animate-spin" aria-hidden />
-          Carregando…
+          Loading…
         </div>
       ) : null}
     </div>

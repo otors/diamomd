@@ -1,7 +1,6 @@
 import { userNotFoundErrorSchema, userProfileParamsSchema, userProfileResponseSchema } from "@diamomd/shared/users";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
-import { fromNodeHeaders } from "better-auth/node";
-import { auth } from "../../config/auth.js";
+import { getViewerId } from "../../util/auth/viewer.js";
 import { canCreateTreasure } from "./access.js";
 import { findUserByUsername, listTreasures } from "./service.js";
 
@@ -26,13 +25,13 @@ export const userRoutes: FastifyPluginAsyncZod = async (fastify) => {
         return reply.code(404).send({ error: "USER_NOT_FOUND" as const, message: "No user has this username." });
       }
 
-      const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
+      const viewerId = await getViewerId(request);
       const treasures = await listTreasures(fastify.db, user.id);
 
       return {
         user: { username: user.username, displayUsername: user.displayUsername },
         treasures,
-        canCreateTreasure: canCreateTreasure(session?.user.id ?? null, user.id),
+        canCreateTreasure: canCreateTreasure(viewerId, user.id),
       };
     },
   );

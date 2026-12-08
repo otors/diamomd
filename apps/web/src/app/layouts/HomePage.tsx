@@ -5,6 +5,7 @@ import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { splitVaultPath } from "@/lib/vault-path";
 import { useNavigate } from "@tanstack/react-router";
 import React, { useState } from "react";
 
@@ -27,7 +28,10 @@ function HomePage() {
     }
 
     if (pathPrefix === "u") {
-      navigate({ to: "/u/$username/$", params: { _splat: path, username } });
+      const { root: treasure, subPath } = splitVaultPath(path);
+      if (!treasure) navigate({ to: "/u/$username", params: { username } });
+      else if (!subPath) navigate({ to: "/u/$username/$treasure", params: { username, treasure } });
+      else navigate({ to: "/u/$username/$treasure/$", params: { username, treasure, _splat: subPath } });
     }
   }
 

@@ -3,7 +3,7 @@ import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
 import { bindAwarenessLifecycle, resolveDuplicateUserIdentity } from "@/lib/collab/awareness-lifecycle";
 import { getLocalUser } from "@/lib/collab/user-identity";
-import { createSyncTicket } from "@/lib/notes-api";
+import type { NodeSource } from "@/app/node-source";
 
 export type YjsRoom = {
   ytext: Y.Text;
@@ -29,7 +29,10 @@ function isAbortError(error: unknown): boolean {
 }
 
 /** Connects a note's Yjs document and WebSocket provider for the active `noteId`. */
-export function useYjsRoom(noteId: string | null): UseYjsRoomResult {
+export function useYjsRoom(
+  noteId: string | null,
+  requestSyncTicket: NodeSource["requestSyncTicket"],
+): UseYjsRoomResult {
   const [state, setState] = useState<RoomState | null>(null);
 
   useEffect(() => {
@@ -57,7 +60,7 @@ export function useYjsRoom(noteId: string | null): UseYjsRoomResult {
       onClear: clearAwareness,
     });
 
-    void createSyncTicket(noteId, controller.signal)
+    void requestSyncTicket(noteId, controller.signal)
       .then(({ ticket }) => {
         if (cancelled) return;
 
@@ -110,7 +113,7 @@ export function useYjsRoom(noteId: string | null): UseYjsRoomResult {
       ydoc?.destroy();
       setState((current) => (current?.noteId === noteId ? null : current));
     };
-  }, [noteId]);
+  }, [noteId, requestSyncTicket]);
 
   if (!noteId || state?.noteId !== noteId) {
     return { room: null, synced: false, error: null };

@@ -1,0 +1,205 @@
+import { MAX_SEGMENTS } from "@diamomd/shared/names";
+import type { VaultNode } from "@diamomd/shared/vaults";
+import { eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { buildApp } from "../../app.js";
+import { nodeContent, nodes } from "../../db/schema.js";
+
+let app: Awaited<ReturnType<typeof buildApp>>;
+
+beforeAll(async () => {
+  app = await buildApp();
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+beforeEach(async () => {
+  await app.db.execute(sql`TRUNCATE users, nodes CASCADE`);
+});
+
+async function signUp(username: string) {
+  const response = await app.inject({
+    method: "POST",
+    url: "/auth/sign-up/email",
+    payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
+  });
+  expect(response.statusCode).toBe(200);
+  const cookie = String(response.headers["set-cookie"]).split(";")[0]!;
+  return { id: response.json<{ user: { id: string } }>().user.id, cookie };
+}
+
+const createNode = (body: { parentId: string | null; name: string; isFolder?: boolean }, cookie?: string) =>
+  app.inject({
+    method: "POST",
+    url: "/nodes",
+    payload: { isFolder: false, ...body },
+    headers: cookie ? { cookie } : {},
+  });
+
+async function created(body: { parentId: string | null; name: string; isFolder?: boolean }, cookie: string) {
+  const response = await createNode(body, cookie);
+  expect(response.statusCode).toBe(200);
+  return response.json<VaultNode>();
+}
+
+async function ownerOf(id: string) {
+  const [row] = await app.db.select({ ownerId: nodes.ownerId }).from(nodes).where(eq(nodes.id, id));
+  return row?.ownerId;
+}
+
+describe("POST /nodes", () => {
+  it("creates a Treasure owned by the signed-in user, always as a folder", async () => {
+    const alice = await signUp("Alice");
+
+    const treasure = await created({ parentId: null, name: "Work", isFolder: false }, alice.cookie);
+
+    expect(treasure).toMatchObject({ name: "work", displayName: "Work", parentId: null, isFolder: true });
+    expect(await ownerOf(treasure.id)).toBe(alice.id);
+  });
+
+  it("allows a Treasure named like another user's Treasure", async () => {
+    const alice = await signUp("Alice");
+    const bob = await signUp("Bob");
+
+    await created({ parentId: null, name: "Work" }, alice.cookie);
+    const bobs = await created({ parentId: null, name: "Work" }, bob.cookie);
+
+    expect(await ownerOf(bobs.id)).toBe(bob.id);
+  });
+
+  it("refuses the same name twice at one level for one owner, in any casing", async () => {
+    const alice = await signUp("Alice");
+    const treasure = await created({ parentId: null, name: "Work" }, alice.cookie);
+    await created({ parentId: treasure.id, name: "Plan" }, alice.cookie);
+
+    for (const body of [
+      { parentId: null, name: "work" },
+      { parentId: treasure.id, name: "PLAN", isFolder: true },
+    ]) {
+      const response = await createNode(body, alice.cookie);
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ error: "NAME_CONFLICT" });
+    }
+  });
+
+  it("creates a note inside a note that has text, and inside one that has subnotes", async () => {
+    const alice = await signUp("Alice");
+    const treasure = await created({ parentId: null, name: "Work" }, alice.cookie);
+    const withText = await created({ parentId: treasure.id, name: "Plan" }, alice.cookie);
+    await app.db.insert(nodeContent).values({ nodeId: withText.id, plainText: "Hello", isEmpty: false });
+    const withSubnotes = await created({ parentId: treasure.id, name: "Ideas" }, alice.cookie);
+    await created({ parentId: withSubnotes.id, name: "First" }, alice.cookie);
+
+    const underText = await created({ parentId: withText.id, name: "Step 1" }, alice.cookie);
+    const underSubnotes = await created({ parentId: withSubnotes.id, name: "Second" }, alice.cookie);
+
+    expect(underText.parentId).toBe(withText.id);
+    expect(underSubnotes.parentId).toBe(withSubnotes.id);
+  });
+
+  it("gives the new node the parent's owner and refuses other users", async () => {
+    const alice = await signUp("Alice");
+    const bob = await signUp("Bob");
+    const treasure = await created({ parentId: null, name: "Work" }, alice.cookie);
+
+    const note = await created({ parentId: treasure.id, name: "Plan" }, alice.cookie);
+    const response = await createNode({ parentId: treasure.id, name: "Bob's" }, bob.cookie);
+
+    expect(await ownerOf(note.id)).toBe(alice.id);
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toMatchObject({ error: "FORBIDDEN" });
+  });
+
+  it("requires a session", async () => {
+    const response = await createNode({ parentId: null, name: "Work" });
+
+    expect(response.statusCode).toBe(401);
+    expect(await app.db.select().from(nodes)).toHaveLength(0);
+  });
+
+  it("returns 404 for an anonymous or missing parent", async () => {
+    const alice = await signUp("Alice");
+    const [anonymous] = await app.db
+      .insert(nodes)
+      .values({ name: "vault", displayName: "vault", isFolder: true })
+      .returning({ id: nodes.id });
+
+    for (const parentId of [anonymous!.id, crypto.randomUUID()]) {
+      const response = await createNode({ parentId, name: "Plan" }, alice.cookie);
+      expect(response.statusCode).toBe(404);
+    }
+  });
+
+  it("refuses an invalid name", async () => {
+    const alice = await signUp("Alice");
+
+    const response = await createNode({ parentId: null, name: "a/b" }, alice.cookie);
+
+    expect(response.statusCode).toBe(400);
+  });
+
+  it(`refuses to nest deeper than ${MAX_SEGMENTS} levels`, async () => {
+    const alice = await signUp("Alice");
+    let parentId: string | null = null;
+    for (let level = 1; level <= MAX_SEGMENTS; level++) {
+      parentId = (await created({ parentId, name: `Level ${level}` }, alice.cookie)).id;
+    }
+
+    const response = await createNode({ parentId, name: "Too deep" }, alice.cookie);
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: "INVALID_PATH", code: "too_many_segments" });
+  });
+});
+
+async function aliceWorkspace() {
+  const alice = await signUp("Alice");
+  const treasure = await created({ parentId: null, name: "Work" }, alice.cookie);
+  const folder = await created({ parentId: treasure.id, name: "Ideas", isFolder: true }, alice.cookie);
+  const note = await created({ parentId: folder.id, name: "Plan" }, alice.cookie);
+  await app.db.insert(nodeContent).values({ nodeId: note.id, plainText: "Hello", isEmpty: false });
+  return { alice, treasure, folder, note };
+}
+
+describe("owned vaults (Treasures)", () => {
+  it("lists a Treasure's tree for anyone, with only the owner's nodes", async () => {
+    const { treasure, folder, note } = await aliceWorkspace();
+    const response = await app.inject({ method: "GET", url: `/vaults/${treasure.id}/nodes` });
+
+    const ids = response.json<{ nodes: VaultNode[] }>().nodes.map((node) => node.id);
+
+    expect(response.statusCode).toBe(200);
+    expect(ids.sort()).toEqual([folder.id, note.id].sort());
+  });
+
+  it("never creates by path inside a Treasure", async () => {
+    const { treasure } = await aliceWorkspace();
+
+    for (const url of [`/vaults/${treasure.id}/notes`, `/vaults/${treasure.id}/folders`]) {
+      const response = await app.inject({ method: "POST", url, payload: { path: "New" } });
+      expect(response.statusCode).toBe(404);
+    }
+  });
+
+  it("lets anyone read an owned note's text", async () => {
+    const { note } = await aliceWorkspace();
+    const response = await app.inject({ method: "GET", url: `/notes/${note.id}` });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ id: note.id, text: "Hello" });
+  });
+
+  it("gives a sync ticket for an owned note only to its owner", async () => {
+    const { alice, note } = await aliceWorkspace();
+    const bob = await signUp("Bob");
+    const ticketFor = (cookie?: string) =>
+      app.inject({ method: "POST", url: `/notes/${note.id}/sync-ticket`, headers: cookie ? { cookie } : {} });
+
+    expect((await ticketFor(alice.cookie)).statusCode).toBe(200);
+    expect((await ticketFor(bob.cookie)).statusCode).toBe(404);
+    expect((await ticketFor()).statusCode).toBe(404);
+  });
+});

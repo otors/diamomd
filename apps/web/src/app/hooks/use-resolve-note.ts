@@ -6,7 +6,7 @@ import { listVaultNodes, openVaultNote } from "@/lib/vaults-api";
 import type { VaultState } from "./use-vault";
 
 export type ResolvedNoteState = {
-  status: "idle" | "loading" | "ready" | "error";
+  status: "idle" | "loading" | "ready" | "error" | "not_found";
   noteId: string | null;
   error: string | null;
   isFolderError?: boolean;
@@ -15,7 +15,8 @@ export type ResolvedNoteState = {
 
 type ResolveResult =
   | { key: string; status: "ready"; noteId: string }
-  | { key: string; status: "error"; message: string; isFolderError?: boolean };
+  | { key: string; status: "error"; message: string; isFolderError?: boolean }
+  | { key: string; status: "not_found" };
 
 /**
  * Walks the flat node list from `vaultId` down through `subPath` segments,
@@ -48,7 +49,7 @@ function describeResolveError(error: unknown): string {
     if (error.code === "NAME_CONFLICT" || error.status === 409) return "This path is a folder";
     if (error.code === "INVALID_PATH") return error.message;
   }
-  return "Couldn't open this note. Check that the API is running and try again.";
+  return "Couldn't open this note.";
 }
 
 export function useResolveNote({ vault, subPath }: { vault: VaultState; subPath: string }): ResolvedNoteState {
@@ -95,6 +96,10 @@ export function useResolveNote({ vault, subPath }: { vault: VaultState; subPath:
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
+        if (error instanceof ApiError && error.status === 404) {
+          setResolved({ key, status: "not_found" });
+          return;
+        }
         const isFolderError = error instanceof ApiError && (error.code === "NAME_CONFLICT" || error.status === 409);
         setResolved({ key, status: "error", message: describeResolveError(error), isFolderError });
       });
@@ -125,9 +130,9 @@ export function useResolveNote({ vault, subPath }: { vault: VaultState; subPath:
   }
 
   if (resolved?.key === requestKey) {
-    return resolved.status === "ready"
-      ? { status: "ready", noteId: resolved.noteId, error: null, retry }
-      : { status: "error", noteId: null, error: resolved.message, isFolderError: resolved.isFolderError, retry };
+    if (resolved.status === "ready") return { status: "ready", noteId: resolved.noteId, error: null, retry };
+    if (resolved.status === "not_found") return { status: "not_found", noteId: null, error: null, retry };
+    return { status: "error", noteId: null, error: resolved.message, isFolderError: resolved.isFolderError, retry };
   }
 
   return { status: "loading", noteId: null, error: null, retry };

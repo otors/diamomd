@@ -7,7 +7,7 @@ type EditorTabListProps = {
   tabs: string[];
   activeTab: string;
   onClose: (tab: string) => void;
-  onNew: () => void;
+  onNew?: () => void;
   /** Tabs that must stay open (for example, the note that belongs to the current route). */
   canClose?: (tab: string) => boolean;
 };
@@ -66,7 +66,7 @@ export function EditorTabList({ tabs, activeTab, onClose, onNew, canClose }: Edi
                 </TabsPrimitive.Tab>
                 <button
                   type="button"
-                  aria-label={`Fechar ${tab}`}
+                  aria-label={`Close ${tab}`}
                   onClick={() => onClose(tab)}
                   className={cn(
                     "absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground",
@@ -84,14 +84,16 @@ export function EditorTabList({ tabs, activeTab, onClose, onNew, canClose }: Edi
             );
           })}
         </TabsPrimitive.List>
-        <button
-          type="button"
-          aria-label="Novo arquivo"
-          onClick={onNew}
-          className="ml-1 flex size-8 shrink-0 items-center justify-center self-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <Plus className="size-4" />
-        </button>
+        {onNew && (
+          <button
+            type="button"
+            aria-label="New file"
+            onClick={onNew}
+            className="ml-1 flex size-8 shrink-0 items-center justify-center self-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <Plus className="size-4" />
+          </button>
+        )}
       </div>
     </div>
   );

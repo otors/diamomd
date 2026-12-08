@@ -7,7 +7,8 @@ import { openSegmentPath, type Transaction } from "../nodes/segments.js";
 
 type Executor = DrizzleDatabase | Transaction;
 
-export const isAnonymousNote = (id: string) => and(eq(nodes.id, id), isNull(nodes.ownerId), eq(nodes.extension, "md"));
+export const isNote = (id: string) => and(eq(nodes.id, id), eq(nodes.extension, "md"));
+export const isAnonymousNote = (id: string) => and(isNote(id), isNull(nodes.ownerId));
 
 /**
  * Concurrency: a competing `INSERT … ON CONFLICT DO NOTHING` waits for the other transaction to
@@ -32,7 +33,7 @@ export async function readNoteText(db: Executor, id: string): Promise<NoteRespon
     .select({ id: nodes.id, text: sql<string>`coalesce(${nodeContent.plainText}, '')` })
     .from(nodes)
     .leftJoin(nodeContent, eq(nodeContent.nodeId, nodes.id))
-    .where(isAnonymousNote(id));
+    .where(isNote(id));
   return row;
 }
 

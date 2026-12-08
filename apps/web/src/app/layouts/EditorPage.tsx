@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import type { FocusEvent, FormEvent, ReactNode } from "react";
-import type { ContextTarget, Folder } from "../../types/editor";
+import type { ContextTarget } from "../../types/editor";
 import {
   ChevronRight,
   FileText,
@@ -14,12 +14,8 @@ import {
 } from "lucide-react";
 import { canonicalize, validateName } from "@diamomd/shared/names";
 import { Link } from "@tanstack/react-router";
-import type { AnonymousNoteController } from "@/app/hooks/use-anonymous-note";
-import type { VaultState } from "@/app/hooks/use-vault";
+import type { NodeSource } from "@/app/node-source";
 import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
-import { deleteNode, renameNode } from "@/lib/nodes-api";
-import { ApiError } from "@/lib/notes-api";
-import { createVaultFolder, listVaultNodes } from "@/lib/vaults-api";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
 import {
@@ -118,7 +114,7 @@ function RenameInput({
     <Input
       autoFocus
       className="h-7 px-2 text-sm"
-      aria-label="Novo nome"
+      aria-label="New name"
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onBlur={onCommit}
@@ -128,6 +124,7 @@ function RenameInput({
 }
 
 type EntryActions = {
+  canEdit: boolean;
   openInTab: (target: ContextTarget) => void;
   newFile: (folderName?: string) => void;
   newFolder: (folderName?: string) => void;
@@ -148,6 +145,8 @@ function EntryContextMenu({
 }) {
   const parentFolder = target.kind === "folder" ? (target.folderName ?? target.name) : target.folderName;
 
+  if (!actions.canEdit && target.kind !== "file") return <div className={className}>{children}</div>;
+
   return (
     <ContextMenu>
       <ContextMenuTrigger className={className}>{children}</ContextMenuTrigger>
@@ -156,9 +155,13 @@ function EntryContextMenu({
         {target.kind === "file" && (
           <ContextMenuItem onClick={() => actions.openInTab(target)}>Open in tab</ContextMenuItem>
         )}
-        <ContextMenuItem onClick={() => actions.newFile(parentFolder)}>New file</ContextMenuItem>
-        <ContextMenuItem onClick={() => actions.newFolder(parentFolder)}>New folder</ContextMenuItem>
-        {target.kind !== "root" && (
+        {actions.canEdit && (
+          <>
+            <ContextMenuItem onClick={() => actions.newFile(parentFolder)}>New file</ContextMenuItem>
+            <ContextMenuItem onClick={() => actions.newFolder(parentFolder)}>New folder</ContextMenuItem>
+          </>
+        )}
+        {actions.canEdit && target.kind !== "root" && (
           <>
             <ContextMenuSeparator />
             <ContextMenuItem onClick={() => actions.rename(target)}>Rename</ContextMenuItem>
@@ -308,11 +311,13 @@ function NoteLoading() {
 function NoteLoadError({
   message,
   onRetry,
-  fallbackPath,
+  fallbackSubPath,
+  onFallback,
 }: {
   message: string;
   onRetry: () => void;
-  fallbackPath?: string;
+  fallbackSubPath?: string;
+  onFallback: (subPath: string) => void;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center" role="alert">
@@ -321,9 +326,9 @@ function NoteLoadError({
         <p className="text-sm font-medium">Couldn't load this note</p>
         <p className="max-w-md text-sm text-muted-foreground">{message}</p>
       </div>
-      {fallbackPath ? (
-        <Button variant="outline" size="sm" render={<Link to="/a/$" params={{ _splat: fallbackPath }} />}>
-          Back to Welcome
+      {fallbackSubPath ? (
+        <Button variant="outline" size="sm" onClick={() => onFallback(fallbackSubPath)}>
+          Back to {fallbackSubPath}
         </Button>
       ) : (
         <Button variant="outline" size="sm" onClick={onRetry}>
@@ -333,9 +338,6 @@ function NoteLoadError({
     </div>
   );
 }
-
-const DEFAULT_FILES = ["Welcome.md", "Getting started.md"];
-const DEFAULT_FOLDERS: Folder[] = [{ name: "Projects", files: ["roadmap.md", "ideas.md"] }];
 
 function stripMdExtension(path: string): string {
   return path.replace(/\.md$/i, "");
@@ -368,37 +370,30 @@ function EditorPage({
   notePath,
   activeFilePath,
   onNavigateNote,
-  anonymousNote,
-  vault,
+  source,
 }: {
   username?: string;
   notePath: string;
   activeFilePath?: string;
-  onNavigateNote?: (subPath: string, options?: { replace?: boolean }) => void;
-  anonymousNote?: AnonymousNoteController;
-  vault?: VaultState;
+  onNavigateNote: (subPath: string, options?: { replace?: boolean }) => void | Promise<void>;
+  source: NodeSource;
 }) {
   const { theme, setTheme } = useTheme();
-  const isVaultMode = vault !== undefined;
-  const readyNote = anonymousNote?.load.status === "ready" ? anonymousNote.load.note : undefined;
+  const { vault, note } = source;
+  const canEdit = vault.canEdit;
+  const readyNote = note.load.status === "ready" ? note.load.note : undefined;
   const initialTabKey = activeFilePath ? toTabKey(activeFilePath) : "";
-  const [markdown, setMarkdown] = useState("# Testing write\n\nTest No Bold");
   const [liveText, setLiveText] = useState<{ noteId: string; text: string } | null>(null);
   const [openTabs, setOpenTabs] = useState<string[]>(() => (initialTabKey ? [initialTabKey] : []));
   const [activeTab, setActiveTab] = useState(() => initialTabKey);
   const [syncedFilePath, setSyncedFilePath] = useState(activeFilePath);
   const [previewing, setPreviewing] = useState(false);
-  const [tabContents, setTabContents] = useState<Record<string, string>>({});
   const [activePanel, setActivePanel] = useState<"explorer" | "search">("explorer");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsCategory, setSettingsCategory] = useState<"appearance" | "editor" | "about">("appearance");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFile, setSelectedFile] = useState(() => initialTabKey);
-  const [files, setFiles] = useState(DEFAULT_FILES);
-  const [folders, setFolders] = useState<Folder[]>(DEFAULT_FOLDERS);
-  const [openFolders, setOpenFolders] = useState<string[]>(() =>
-    isVaultMode ? ancestorPaths(activeFilePath ?? "") : ["Projects"],
-  );
+  const [openFolders, setOpenFolders] = useState<string[]>(() => ancestorPaths(activeFilePath ?? ""));
   const [newFileName, setNewFileName] = useState("");
   const [newFolderName, setNewFolderName] = useState("");
   const [creatingFileFolder, setCreatingFileFolder] = useState<string | undefined>();
@@ -424,22 +419,22 @@ function EditorPage({
         setSelectedFile(nextTabKey);
         setOpenTabs((current) => (current.includes(nextTabKey) ? current : [...current, nextTabKey]));
       }
-      if (isVaultMode) {
-        const ancestors = ancestorPaths(activeFilePath);
-        if (ancestors.length > 0) {
-          setOpenFolders((current) => {
-            const missing = ancestors.filter((path) => !current.includes(path));
-            return missing.length > 0 ? [...current, ...missing] : current;
-          });
-        }
+      const ancestors = ancestorPaths(activeFilePath);
+      if (ancestors.length > 0) {
+        setOpenFolders((current) => {
+          const missing = ancestors.filter((path) => !current.includes(path));
+          return missing.length > 0 ? [...current, ...missing] : current;
+        });
       }
     }
   }
 
   const prefix = username ? ["u", username] : ["a"];
-  const currentMarkdown = readyNote ? (liveText?.noteId === readyNote.id ? liveText.text : "") : markdown;
-  const vaultTree =
-    isVaultMode && vault.status === "ready" && vault.vault ? buildTree(vault.nodes, vault.vault.id) : [];
+  const currentMarkdown = readyNote && liveText?.noteId === readyNote.id ? liveText.text : "";
+  const vaultTree = vault.status === "ready" && vault.vault ? buildTree(vault.nodes, vault.vault.id) : [];
+
+  const showError = (error: unknown, fallback: string) =>
+    setSidebarError(error instanceof Error ? error.message : fallback);
 
   function openVaultFile(subPath: string, addToTabs = false) {
     const tabName = toTabKey(subPath);
@@ -460,57 +455,26 @@ function EditorPage({
       });
     }
     setActivePanel("explorer");
-    onNavigateNote?.(stripMdExtension(subPath));
+    onNavigateNote(stripMdExtension(subPath));
   }
 
-  function openFile(file: string, folderName?: string, addToTabs = false, initialContent?: string) {
-    const tabName = folderName ? `${folderName}/${file}` : file;
-    if (!onNavigateNote) {
-      // Prioridade: o que já foi digitado nessa aba > conteúdo inicial (arquivo novo) > texto de exemplo.
-      const content =
-        tabContents[tabName] ??
-        initialContent ??
-        (folderName
-          ? `# ${file.replace(".md", "")}\n\nWrite your markdown here.`
-          : file === "Welcome.md"
-            ? "# Testing write\n\nTest No Bold"
-            : "# Getting started\n\nWrite your markdown here.");
-      setMarkdown(content);
-      setTabContents((current) => (tabName in current ? current : { ...current, [tabName]: content }));
+  // Botão "+" das abas: cria "Untitled" (ou "Untitled 1", ...) na raiz e já abre numa aba nova.
+  async function createUntitledFile() {
+    const vaultId = vault.vault?.id;
+    const rootNames = new Set(
+      vaultId ? vault.nodes.filter((node) => node.parentId === vaultId).map((node) => node.name) : [],
+    );
+    let candidate = "Untitled";
+    for (let n = 1; rootNames.has(canonicalize(candidate)); n++) candidate = `Untitled ${n}`;
+    try {
+      openVaultFile(await source.createNote(undefined, candidate), true);
+    } catch (error) {
+      showError(error, "Couldn't create note.");
     }
-    setSelectedFile(tabName);
-    setActiveTab(tabName);
-    setOpenTabs((current) => {
-      if (current.includes(tabName)) return current;
-      if (addToTabs) return [...current, tabName];
-      if (current.length === 0) return [tabName];
-      return current.map((tab) => (tab === activeTab ? tabName : tab));
-    });
-    if (folderName) setOpenFolders((current) => (current.includes(folderName) ? current : [...current, folderName]));
-    setActivePanel("explorer");
-    onNavigateNote?.(stripMdExtension(tabName));
-  }
-
-  // Botão "+" das abas: cria "Untitled.md" (ou "Untitled 1.md", ...) na raiz e já abre numa aba nova.
-  function createUntitledFile() {
-    if (isVaultMode) {
-      const vaultId = vault.vault?.id;
-      const rootNames = new Set(
-        vaultId ? vault.nodes.filter((node) => node.parentId === vaultId).map((node) => node.name) : [],
-      );
-      let candidate = "Untitled";
-      for (let n = 1; rootNames.has(canonicalize(candidate)); n++) candidate = `Untitled ${n}`;
-      openVaultFile(candidate, true);
-      return;
-    }
-    let fileName = "Untitled.md";
-    for (let n = 1; files.includes(fileName); n++) fileName = `Untitled ${n}.md`;
-    setFiles((current) => [...current, fileName]);
-    openFile(fileName, undefined, true, "");
   }
 
   function closeTab(tabName: string) {
-    if (onNavigateNote && openTabs.length <= 1) return;
+    if (openTabs.length <= 1) return;
     const remaining = openTabs.filter((tab) => tab !== tabName);
     setOpenTabs(remaining);
     if (activeTab === tabName) {
@@ -519,40 +483,14 @@ function EditorPage({
       else {
         setActiveTab("");
         setSelectedFile("");
-        setMarkdown("");
       }
     }
-  }
-
-  // Chave da aba de um arquivo: "pasta/arquivo" dentro de pasta, ou só "arquivo" na raiz.
-  const fileKey = (file: string, folderName?: string) => (folderName ? `${folderName}/${file}` : file);
-
-  // Renomear arquivo/pasta: as abas, a seleção e o texto digitado passam a usar o nome novo.
-  function remapTabs(remap: (key: string) => string) {
-    setOpenTabs((current) => current.map(remap));
-    setActiveTab(remap);
-    setSelectedFile(remap);
-    setTabContents((current) => Object.fromEntries(Object.entries(current).map(([key, text]) => [remap(key), text])));
-  }
-
-  // Excluir arquivo/pasta: fecha as abas afetadas e descarta o texto delas
-  // (senão um arquivo recriado com o mesmo nome "ressuscitaria" o conteúdo antigo).
-  function removeTabs(shouldRemove: (key: string) => boolean) {
-    const remaining = openTabs.filter((tab) => !shouldRemove(tab));
-    setOpenTabs(remaining);
-    setTabContents((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !shouldRemove(key))));
-    if (!shouldRemove(activeTab)) return;
-    const nextTab = remaining[remaining.length - 1] ?? "";
-    setActiveTab(nextTab);
-    setSelectedFile(nextTab);
-    setMarkdown(tabContents[nextTab] ?? "");
   }
 
   function selectTab(tabName: string) {
     setActiveTab(tabName);
     setSelectedFile(tabName);
-    if (!onNavigateNote) setMarkdown(tabContents[tabName] ?? "");
-    onNavigateNote?.(stripMdExtension(tabName));
+    onNavigateNote(stripMdExtension(tabName));
   }
 
   function createFileIn(folderName?: string) {
@@ -577,97 +515,58 @@ function EditorPage({
     const typedRaw = editingValue.trim();
     if (!target || !typedRaw) return setEditingTarget(null);
 
-    if (isVaultMode) {
-      setEditingTarget(null);
-      const typedName = stripMdExtension(typedRaw);
-      if (!typedName || typedName === target.name || !target.nodeId || !target.nodePath) return;
+    setEditingTarget(null);
+    const typedName = stripMdExtension(typedRaw);
+    if (!typedName || typedName === target.name || !target.nodeId || !target.nodePath) return;
 
-      const parsed = validateName(typedName);
-      if (!parsed.ok) {
-        setSidebarError(parsed.error.message);
-        return;
-      }
-
-      try {
-        const updated = await renameNode(target.nodeId, typedName);
-        vault.updateNode(updated.id, { name: updated.name, displayName: updated.displayName });
-
-        const oldPath = target.nodePath;
-        const slashIndex = oldPath.lastIndexOf("/");
-        const newPath =
-          slashIndex === -1 ? updated.displayName : `${oldPath.slice(0, slashIndex)}/${updated.displayName}`;
-        const oldTab = toTabKey(oldPath);
-        const newTab = toTabKey(newPath);
-
-        const remapTab = (key: string) => {
-          if (target.kind === "folder") {
-            return key.startsWith(`${oldPath}/`) ? `${newPath}/${key.slice(oldPath.length + 1)}` : key;
-          }
-          return key === oldTab ? newTab : key;
-        };
-
-        const remapFolder = (path: string) =>
-          path === oldPath
-            ? newPath
-            : path.startsWith(`${oldPath}/`)
-              ? `${newPath}/${path.slice(oldPath.length + 1)}`
-              : path;
-
-        setOpenTabs((current) => current.map(remapTab));
-        if (target.kind === "folder") {
-          setOpenFolders((current) => current.map(remapFolder));
-        }
-
-        const nextActive = remapTab(activeTab);
-        if (nextActive !== activeTab) {
-          const nextSubPath = stripMdExtension(nextActive);
-          setActiveTab(nextActive);
-          setSelectedFile(nextActive);
-          setSyncedFilePath(nextSubPath);
-          onNavigateNote?.(nextSubPath, { replace: true });
-        } else if (selectedFile === oldTab) {
-          setSelectedFile(newTab);
-        }
-      } catch (error) {
-        if (error instanceof ApiError && error.code === "NAME_CONFLICT") {
-          setSidebarError("An item with this name already exists in this folder");
-        } else if (error instanceof ApiError && error.code === "NODE_NOT_FOUND") {
-          setSidebarError("This item no longer exists.");
-        } else {
-          setSidebarError("Couldn't rename this item.");
-        }
-      }
+    const parsed = validateName(typedName);
+    if (!parsed.ok) {
+      setSidebarError(parsed.error.message);
       return;
     }
 
-    const name = target.kind === "file" && !typedRaw.toLowerCase().endsWith(".md") ? `${typedRaw}.md` : typedRaw;
-    if (name === target.name) return setEditingTarget(null);
-    const siblings =
-      target.kind === "folder"
-        ? folders.map((folder) => folder.name)
-        : target.folderName
-          ? (folders.find((folder) => folder.name === target.folderName)?.files ?? [])
-          : files;
-    if (siblings.includes(name)) return setEditingTarget(null); // já existe um item com esse nome
-    if (target.kind === "folder") {
-      remapTabs((key) => (key.startsWith(`${target.name}/`) ? `${name}/${key.slice(target.name.length + 1)}` : key));
-      setFolders((current) => current.map((folder) => (folder.name === target.name ? { ...folder, name } : folder)));
-      setOpenFolders((current) => current.map((folderName) => (folderName === target.name ? name : folderName)));
-    } else {
-      const from = fileKey(target.name, target.folderName);
-      const to = fileKey(name, target.folderName);
-      remapTabs((key) => (key === from ? to : key));
-      if (target.folderName)
-        setFolders((current) =>
-          current.map((folder) =>
-            folder.name === target.folderName
-              ? { ...folder, files: folder.files.map((file) => (file === target.name ? name : file)) }
-              : folder,
-          ),
-        );
-      else setFiles((current) => current.map((file) => (file === target.name ? name : file)));
+    try {
+      const { displayName, commit } = await source.rename(target.nodeId, typedName);
+
+      const oldPath = target.nodePath;
+      const slashIndex = oldPath.lastIndexOf("/");
+      const newPath = slashIndex === -1 ? displayName : `${oldPath.slice(0, slashIndex)}/${displayName}`;
+      const oldTab = toTabKey(oldPath);
+      const newTab = toTabKey(newPath);
+
+      const remapTab = (key: string) => {
+        if (target.kind === "folder") {
+          return key.startsWith(`${oldPath}/`) ? `${newPath}/${key.slice(oldPath.length + 1)}` : key;
+        }
+        return key === oldTab ? newTab : key;
+      };
+
+      const remapFolder = (path: string) =>
+        path === oldPath
+          ? newPath
+          : path.startsWith(`${oldPath}/`)
+            ? `${newPath}/${path.slice(oldPath.length + 1)}`
+            : path;
+
+      setOpenTabs((current) => current.map(remapTab));
+      if (target.kind === "folder") {
+        setOpenFolders((current) => current.map(remapFolder));
+      }
+
+      const nextActive = remapTab(activeTab);
+      if (nextActive !== activeTab) {
+        setActiveTab(nextActive);
+        setSelectedFile(nextActive);
+        // The tree keeps the old name until the URL has moved: a source that creates missing paths would
+        // otherwise re-create the old one in between.
+        await onNavigateNote(stripMdExtension(nextActive), { replace: true });
+      } else if (selectedFile === oldTab) {
+        setSelectedFile(newTab);
+      }
+      commit();
+    } catch (error) {
+      showError(error, "Couldn't rename this item.");
     }
-    setEditingTarget(null);
   }
 
   function requestDelete(target: ContextTarget) {
@@ -679,105 +578,58 @@ function EditorPage({
   async function confirmDelete() {
     const target = pendingDelete;
     if (!target) return;
-
-    if (isVaultMode) {
-      if (!target.nodeId || !target.nodePath) {
-        setDeleteOpen(false);
-        return;
-      }
-
-      const targetId = target.nodeId;
-      const targetPath = target.nodePath;
-
-      try {
-        await deleteNode(targetId);
-      } catch (error) {
-        const alreadyGone = error instanceof ApiError && error.status === 404 && error.code === "NODE_NOT_FOUND";
-        if (!alreadyGone) {
-          setSidebarError("Couldn't delete this item.");
-          setDeleteOpen(false);
-          return;
-        }
-      }
-
-      vault.removeNodes(targetId);
-      const targetTab = toTabKey(targetPath);
-      const shouldRemoveTab = (key: string) =>
-        target.kind === "folder" ? key.startsWith(`${targetPath}/`) : key === targetTab;
-
-      const remaining = openTabs.filter((tab) => !shouldRemoveTab(tab));
-      setOpenTabs(remaining);
-      if (target.kind === "folder") {
-        setOpenFolders((current) =>
-          current.filter((path) => path !== targetPath && !path.startsWith(`${targetPath}/`)),
-        );
-      }
-
-      if (shouldRemoveTab(activeTab)) {
-        const nextTab = remaining[remaining.length - 1];
-        if (nextTab) {
-          selectTab(nextTab);
-        } else {
-          setActiveTab("");
-          setSelectedFile("");
-          onNavigateNote?.("Welcome", { replace: true });
-        }
-      }
+    if (!target.nodeId || !target.nodePath) {
       setDeleteOpen(false);
       return;
     }
 
-    if (target.kind === "folder") setFolders((current) => current.filter((folder) => folder.name !== target.name));
-    else if (target.folderName)
-      setFolders((current) =>
-        current.map((folder) =>
-          folder.name === target.folderName
-            ? { ...folder, files: folder.files.filter((file) => file !== target.name) }
-            : folder,
-        ),
-      );
-    else setFiles((current) => current.filter((file) => file !== target.name));
-    if (target.kind === "folder") removeTabs((key) => key.startsWith(`${target.name}/`));
-    else {
-      const deletedKey = fileKey(target.name, target.folderName);
-      removeTabs((key) => key === deletedKey);
+    const targetId = target.nodeId;
+    const targetPath = target.nodePath;
+
+    try {
+      await source.remove(targetId);
+    } catch (error) {
+      showError(error, "Couldn't delete this item.");
+      setDeleteOpen(false);
+      return;
+    }
+
+    const targetTab = toTabKey(targetPath);
+    const shouldRemoveTab = (key: string) =>
+      target.kind === "folder" ? key.startsWith(`${targetPath}/`) : key === targetTab;
+
+    const remaining = openTabs.filter((tab) => !shouldRemoveTab(tab));
+    setOpenTabs(remaining);
+    if (target.kind === "folder") {
+      setOpenFolders((current) => current.filter((path) => path !== targetPath && !path.startsWith(`${targetPath}/`)));
+    }
+
+    if (shouldRemoveTab(activeTab)) {
+      const nextTab = remaining[remaining.length - 1];
+      if (nextTab) {
+        selectTab(nextTab);
+      } else {
+        setActiveTab("");
+        setSelectedFile("");
+        onNavigateNote("", { replace: true });
+      }
     }
     setDeleteOpen(false);
   }
 
-  function createFile(event: FormEvent<HTMLFormElement>) {
+  async function createFile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const name = newFileName.trim();
+    const name = stripMdExtension(newFileName.trim());
     if (!name) return;
     const folderName = creatingFileFolder;
-    if (isVaultMode) {
-      const cleanName = stripMdExtension(name);
-      if (!cleanName) return;
-      const subPath = folderName ? `${folderName}/${cleanName}` : cleanName;
-      setCreatingFileFolder(undefined);
-      setNewFileName("");
-      setNewFolderName("");
-      openVaultFile(subPath, true);
-      return;
-    }
-    const fileName = name.endsWith(".md") ? name : `${name}.md`;
-    const exists = folderName
-      ? (folders.find((folder) => folder.name === folderName)?.files.includes(fileName) ?? false)
-      : files.includes(fileName);
-    if (!exists) {
-      if (folderName)
-        setFolders((current) =>
-          current.map((folder) =>
-            folder.name === folderName ? { ...folder, files: [...folder.files, fileName] } : folder,
-          ),
-        );
-      else setFiles((current) => [...current, fileName]);
-    }
     setCreatingFileFolder(undefined);
     setNewFileName("");
     setNewFolderName("");
-    // Arquivo novo abre vazio numa aba nova; se o nome já existia, só abre o que já está lá.
-    openFile(fileName, folderName, true, exists ? undefined : "");
+    try {
+      openVaultFile(await source.createNote(folderName, name), true);
+    } catch (error) {
+      showError(error, "Couldn't create note.");
+    }
   }
 
   async function createFolder(event: FormEvent<HTMLFormElement>) {
@@ -785,60 +637,26 @@ function EditorPage({
     const name = newFolderName.trim();
     if (!name) return;
 
-    if (isVaultMode) {
-      const vaultId = vault.vault?.id;
-      if (!vaultId) return;
-
-      const parsed = validateName(name);
-      if (!parsed.ok) {
-        setSidebarError(parsed.error.message);
-        return;
-      }
-
-      const parentPath = creatingFolderParent;
-      const relativePath = parentPath ? `${parentPath}/${name}` : name;
-      setNewFolderName("");
-      setCreatingFolderParent(undefined);
-
-      try {
-        const created = await createVaultFolder(vaultId, relativePath);
-        if (created.displayPath.length === 1) {
-          const displayName = created.displayPath[0]!;
-          vault.addNodes([
-            {
-              id: created.id,
-              name: canonicalize(displayName),
-              displayName,
-              extension: "md",
-              parentId: vaultId,
-              isFolder: true,
-            },
-          ]);
-        } else {
-          const { nodes } = await listVaultNodes(vaultId);
-          vault.addNodes(nodes);
-        }
-
-        const folderPath = created.displayPath.join("/");
-        const toOpen = [...ancestorPaths(folderPath), folderPath];
-        setOpenFolders((current) => {
-          const missing = toOpen.filter((path) => !current.includes(path));
-          return missing.length > 0 ? [...current, ...missing] : current;
-        });
-      } catch (error) {
-        if (error instanceof ApiError && (error.code === "NAME_CONFLICT" || error.status === 409)) {
-          setSidebarError("A note with this name already exists");
-        } else {
-          setSidebarError(error instanceof Error ? error.message : "Couldn't create folder.");
-        }
-      }
+    const parsed = validateName(name);
+    if (!parsed.ok) {
+      setSidebarError(parsed.error.message);
       return;
     }
 
-    if (folders.some((folder) => folder.name === name)) return;
-    setFolders((current) => [...current, { name, files: [] }]);
-    setOpenFolders((current) => [...current, name]);
+    const parentPath = creatingFolderParent;
     setNewFolderName("");
+    setCreatingFolderParent(undefined);
+
+    try {
+      const folderPath = await source.createFolder(parentPath, name);
+      const toOpen = [...ancestorPaths(folderPath), folderPath];
+      setOpenFolders((current) => {
+        const missing = toOpen.filter((path) => !current.includes(path));
+        return missing.length > 0 ? [...current, ...missing] : current;
+      });
+    } catch (error) {
+      showError(error, "Couldn't create folder.");
+    }
   }
 
   function cancelInlineCreate() {
@@ -853,13 +671,10 @@ function EditorPage({
   }
 
   const entryActions: EntryActions = {
+    canEdit,
     openInTab: (target) => {
-      if (isVaultMode) {
-        const subPath = target.folderName ? `${target.folderName}/${target.name}` : target.name;
-        openVaultFile(subPath, true);
-      } else {
-        openFile(target.name, target.folderName, true);
-      }
+      const subPath = target.folderName ? `${target.folderName}/${target.name}` : target.name;
+      openVaultFile(subPath, true);
     },
     newFile: createFileIn,
     newFolder: createFolderFromMenu,
@@ -874,11 +689,11 @@ function EditorPage({
         className="h-7 px-2 text-sm"
         value={newFileName.trimStart()}
         onChange={(event) => setNewFileName(event.target.value)}
-        placeholder="Nome do arquivo"
-        aria-label="Nome do novo arquivo"
+        placeholder="File name"
+        aria-label="New file name"
       />
       <Button type="submit" size="xs" variant="secondary" className="h-7">
-        Criar
+        Create
       </Button>
     </form>
   );
@@ -889,31 +704,19 @@ function EditorPage({
         className="h-7 px-2 text-sm"
         value={newFolderName.trimStart()}
         onChange={(event) => setNewFolderName(event.target.value)}
-        placeholder="Nome da pasta"
-        aria-label="Nome da nova pasta"
+        placeholder="Folder name"
+        aria-label="New folder name"
       />
       <Button type="submit" size="xs" variant="secondary" className="h-7">
-        Criar
+        Create
       </Button>
     </form>
   );
 
   const query = searchQuery.trim().toLowerCase();
-  const vaultSearchResults =
-    isVaultMode && query ? collectTreeFiles(vaultTree).filter((node) => node.path.toLowerCase().includes(query)) : [];
-  const searchResults =
-    !isVaultMode && query
-      ? [
-          ...files
-            .filter((file) => file.toLowerCase().includes(query))
-            .map((file) => ({ file, folderName: undefined })),
-          ...folders.flatMap((folder) =>
-            folder.files
-              .filter((file) => file.toLowerCase().includes(query))
-              .map((file) => ({ file, folderName: folder.name as string | undefined })),
-          ),
-        ]
-      : [];
+  const vaultSearchResults = query
+    ? collectTreeFiles(vaultTree).filter((node) => node.path.toLowerCase().includes(query))
+    : [];
 
   return (
     <main className="min-h-screen min-w-80 overflow-hidden bg-background text-foreground">
@@ -923,7 +726,7 @@ function EditorPage({
         </Link>
         <div
           className="flex min-w-0 items-center gap-3 overflow-hidden text-2xl font-light whitespace-nowrap text-muted-foreground italic"
-          aria-label={`Caminho da nota ${notePath}`}
+          aria-label={`Note path ${notePath}`}
         >
           {[...prefix, ...notePath.split("/").filter(Boolean)].map((part, i) => (
             <Fragment key={i}>
@@ -973,128 +776,37 @@ function EditorPage({
             <ScrollArea className="min-h-0 flex-1">
               <div className="min-h-full p-3">
                 {activePanel === "explorer" ? (
-                  isVaultMode ? (
-                    <div className="flex flex-col gap-px">
-                      {vaultTree.map((node) => (
-                        <TreeNode
-                          key={node.id}
-                          node={node}
-                          activeCanonicalPath={canonicalPath(activeFilePath ?? "")}
-                          openFolders={openFolders}
-                          onToggleFolder={(path, open) =>
-                            setOpenFolders((current) =>
-                              open
-                                ? current.includes(path)
-                                  ? current
-                                  : [...current, path]
-                                : current.filter((item) => item !== path),
-                            )
-                          }
-                          onOpenFile={(path) => openVaultFile(path)}
-                          actions={entryActions}
-                          editingTarget={editingTarget}
-                          editingValue={editingValue}
-                          onEditingValueChange={setEditingValue}
-                          onCommitRename={commitRename}
-                          creatingFileFolder={creatingFileFolder}
-                          inlineFileForm={inlineFileForm}
-                          creatingFolderParent={creatingFolderParent}
-                          inlineFolderForm={inlineFolderForm}
-                        />
-                      ))}
-                      {!creatingFileFolder && newFileName !== "" && inlineFileForm}
-                      {!creatingFolderParent && newFolderName !== "" && inlineFolderForm}
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-px">
-                      {files.map((file) =>
-                        editingTarget?.kind === "file" && editingTarget.name === file && !editingTarget.folderName ? (
-                          <RenameInput
-                            key={file}
-                            value={editingValue}
-                            onChange={setEditingValue}
-                            onCommit={commitRename}
-                          />
-                        ) : (
-                          <EntryContextMenu key={file} target={{ kind: "file", name: file }} actions={entryActions}>
-                            <FileRow name={file} selected={selectedFile === file} onClick={() => openFile(file)} />
-                          </EntryContextMenu>
-                        ),
-                      )}
-                      {!creatingFileFolder && newFileName !== "" && inlineFileForm}
-                      {folders.map((folder) => {
-                        const isOpen = openFolders.includes(folder.name);
-                        return (
-                          <Collapsible
-                            key={folder.name}
-                            open={isOpen}
-                            onOpenChange={(open) =>
-                              setOpenFolders((current) =>
-                                open
-                                  ? current.includes(folder.name)
-                                    ? current
-                                    : [...current, folder.name]
-                                  : current.filter((name) => name !== folder.name),
-                              )
-                            }
-                          >
-                            {editingTarget?.kind === "folder" && editingTarget.name === folder.name ? (
-                              <RenameInput value={editingValue} onChange={setEditingValue} onCommit={commitRename} />
-                            ) : (
-                              <EntryContextMenu target={{ kind: "folder", name: folder.name }} actions={entryActions}>
-                                <CollapsibleTrigger
-                                  render={
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="group/folder h-7 w-full justify-start gap-1.5 px-2 font-normal"
-                                    />
-                                  }
-                                >
-                                  <ChevronRight className="text-muted-foreground transition-transform group-data-panel-open/folder:rotate-90" />
-                                  {isOpen ? (
-                                    <FolderOpen className="text-primary" />
-                                  ) : (
-                                    <FolderIcon className="text-primary" />
-                                  )}
-                                  <span className="truncate">{folder.name}</span>
-                                </CollapsibleTrigger>
-                              </EntryContextMenu>
-                            )}
-                            <CollapsibleContent className="ml-3.5 flex flex-col gap-px border-l border-border pl-2">
-                              {folder.files.map((file) =>
-                                editingTarget?.folderName === folder.name && editingTarget.name === file ? (
-                                  <RenameInput
-                                    key={file}
-                                    value={editingValue}
-                                    onChange={setEditingValue}
-                                    onCommit={commitRename}
-                                  />
-                                ) : (
-                                  <EntryContextMenu
-                                    key={file}
-                                    target={{ kind: "file", name: file, folderName: folder.name }}
-                                    actions={entryActions}
-                                  >
-                                    <FileRow
-                                      name={file}
-                                      selected={selectedFile === `${folder.name}/${file}`}
-                                      onClick={() => openFile(file, folder.name)}
-                                    />
-                                  </EntryContextMenu>
-                                ),
-                              )}
-                              {creatingFileFolder === folder.name && newFileName !== "" && inlineFileForm}
-                              {folder.files.length === 0 && !creatingFileFolder && (
-                                <span className="px-2 py-1 text-sm text-muted-foreground italic">Empty folder</span>
-                              )}
-                            </CollapsibleContent>
-                          </Collapsible>
-                        );
-                      })}
-                      {newFolderName !== "" && inlineFolderForm}
-                    </div>
-                  )
+                  <div className="flex flex-col gap-px">
+                    {vaultTree.map((node) => (
+                      <TreeNode
+                        key={node.id}
+                        node={node}
+                        activeCanonicalPath={canonicalPath(activeFilePath ?? "")}
+                        openFolders={openFolders}
+                        onToggleFolder={(path, open) =>
+                          setOpenFolders((current) =>
+                            open
+                              ? current.includes(path)
+                                ? current
+                                : [...current, path]
+                              : current.filter((item) => item !== path),
+                          )
+                        }
+                        onOpenFile={(path) => openVaultFile(path)}
+                        actions={entryActions}
+                        editingTarget={editingTarget}
+                        editingValue={editingValue}
+                        onEditingValueChange={setEditingValue}
+                        onCommitRename={commitRename}
+                        creatingFileFolder={creatingFileFolder}
+                        inlineFileForm={inlineFileForm}
+                        creatingFolderParent={creatingFolderParent}
+                        inlineFolderForm={inlineFolderForm}
+                      />
+                    ))}
+                    {!creatingFileFolder && newFileName !== "" && inlineFileForm}
+                    {!creatingFolderParent && newFolderName !== "" && inlineFolderForm}
+                  </div>
                 ) : (
                   <div className="flex flex-col gap-3">
                     <InputGroup className="h-8">
@@ -1105,37 +817,24 @@ function EditorPage({
                         value={searchQuery}
                         onChange={(event) => setSearchQuery(event.target.value)}
                         placeholder="Search files"
-                        aria-label="Buscar arquivos"
+                        aria-label="Search files"
                       />
                     </InputGroup>
                     {query && (
                       <div className="flex flex-col gap-px">
-                        {isVaultMode
-                          ? vaultSearchResults.map((node) => (
-                              <Button
-                                key={node.id}
-                                variant="ghost"
-                                size="sm"
-                                className="h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground"
-                                onClick={() => openVaultFile(node.path)}
-                              >
-                                <FileText />
-                                <span className="truncate">{node.path.split("/").join(" / ")}.md</span>
-                              </Button>
-                            ))
-                          : searchResults.map(({ file, folderName }) => (
-                              <Button
-                                key={`${folderName ?? ""}/${file}`}
-                                variant="ghost"
-                                size="sm"
-                                className="h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground"
-                                onClick={() => openFile(file, folderName)}
-                              >
-                                <FileText />
-                                <span className="truncate">{folderName ? `${folderName} / ${file}` : file}</span>
-                              </Button>
-                            ))}
-                        {(isVaultMode ? vaultSearchResults.length : searchResults.length) === 0 && (
+                        {vaultSearchResults.map((node) => (
+                          <Button
+                            key={node.id}
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground"
+                            onClick={() => openVaultFile(node.path)}
+                          >
+                            <FileText />
+                            <span className="truncate">{node.path.split("/").join(" / ")}.md</span>
+                          </Button>
+                        ))}
+                        {vaultSearchResults.length === 0 && (
                           <span className="px-2 py-1 text-sm text-muted-foreground italic">No files found</span>
                         )}
                       </div>
@@ -1160,8 +859,8 @@ function EditorPage({
                 tabs={openTabs}
                 activeTab={activeTab}
                 onClose={closeTab}
-                onNew={createUntitledFile}
-                canClose={(tab) => !onNavigateNote || openTabs.length > 1 || tab !== activeTab}
+                onNew={canEdit ? () => void createUntitledFile() : undefined}
+                canClose={(tab) => openTabs.length > 1 || tab !== activeTab}
               />
             )}
             {activeTab && (
@@ -1169,17 +868,14 @@ function EditorPage({
                 value={activeTab}
                 className="@container relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-2xl border border-t-0 border-border bg-card"
               >
-                {anonymousNote?.load.status === "loading" || anonymousNote?.load.status === "idle" ? (
+                {note.load.status === "loading" || note.load.status === "idle" ? (
                   <NoteLoading />
-                ) : anonymousNote?.load.status === "error" ? (
+                ) : note.load.status === "error" ? (
                   <NoteLoadError
-                    message={anonymousNote.load.message}
-                    onRetry={anonymousNote.retry}
-                    fallbackPath={
-                      anonymousNote.load.fallbackSubPath
-                        ? `${notePath.split("/")[0]}/${anonymousNote.load.fallbackSubPath}`
-                        : undefined
-                    }
+                    message={note.load.message}
+                    onRetry={note.retry}
+                    fallbackSubPath={note.load.fallbackSubPath}
+                    onFallback={(subPath) => onNavigateNote(subPath)}
                   />
                 ) : (
                   <>
@@ -1195,6 +891,7 @@ function EditorPage({
                     <MarkdownEditor
                       key={readyNote ? readyNote.id : activeTab}
                       noteId={readyNote?.id ?? null}
+                      requestSyncTicket={source.requestSyncTicket}
                       onTextChange={readyNote ? (text) => setLiveText({ noteId: readyNote.id, text }) : undefined}
                       className={cn(
                         "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
@@ -1218,6 +915,15 @@ function EditorPage({
                   </>
                 )}
               </TabsContent>
+            )}
+            {!activeTab && (
+              <div className="flex min-h-0 flex-1 items-center justify-center rounded-2xl border border-border bg-card px-6 text-center text-sm text-muted-foreground">
+                {vault.status === "error"
+                  ? vault.error
+                  : canEdit
+                    ? "Pick a Gem or create one."
+                    : "Pick a Gem to read it."}
+              </div>
             )}
           </Tabs>
         </section>
@@ -1276,13 +982,13 @@ function EditorPage({
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir {pendingDelete?.kind === "folder" ? "pasta" : "arquivo"}?</AlertDialogTitle>
-            <AlertDialogDescription>Esta ação não poderá ser desfeita.</AlertDialogDescription>
+            <AlertDialogTitle>Delete {pendingDelete?.kind === "folder" ? "folder" : "file"}?</AlertDialogTitle>
+            <AlertDialogDescription>This can't be undone.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={confirmDelete}>
-              Excluir
+              Delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
