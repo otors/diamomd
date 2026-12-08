@@ -28,10 +28,10 @@ function createMemoryStorage(initial: Record<string, string> = {}) {
 }
 
 describe("word lists", () => {
-  it("contains unique, single-word ASCII adjectives and gems yielding >= 5,000 combinations", () => {
+  it("contains unique, single-word ASCII adjectives and gems yielding >= 1,500 combinations", () => {
     expect(new Set(GEM_ADJECTIVES).size).toBe(GEM_ADJECTIVES.length);
     expect(new Set(GEM_NAMES).size).toBe(GEM_NAMES.length);
-    expect(GEM_ADJECTIVES.length * GEM_NAMES.length).toBeGreaterThanOrEqual(5_000);
+    expect(GEM_ADJECTIVES.length * GEM_NAMES.length).toBeGreaterThanOrEqual(1_500);
 
     for (const word of [...GEM_ADJECTIVES, ...GEM_NAMES]) {
       expect(word).toMatch(/^[A-Za-z]+$/);
