@@ -4,16 +4,19 @@ import {
   forbiddenErrorSchema,
   invalidPathErrorSchema,
   nameConflictErrorSchema,
+  nodeAccessResponseSchema,
   nodeNotFoundErrorSchema,
   nodeParamsSchema,
   renameNodeBodySchema,
   renameNodeResponseSchema,
+  setNodeAccessBodySchema,
   unauthenticatedErrorSchema,
   vaultNodeSchema,
 } from "@diamomd/shared/vaults";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { getViewerId } from "../../util/auth/viewer.js";
+import { clearNodeMode, setNodeMode } from "../access/service.js";
 import { createOwnedNode, deleteNode, renameNode } from "./service.js";
 
 const fastifyErrorSchema = z.object({
@@ -24,6 +27,9 @@ const fastifyErrorSchema = z.object({
 });
 
 const nodeNotFound = { error: "NODE_NOT_FOUND", message: "No anonymous node has this id." } as const;
+const ownedNodeNotFound = { error: "NODE_NOT_FOUND", message: "No owned node has this id." } as const;
+const notOwner = { error: "FORBIDDEN", message: "Only the owner can change who has access." } as const;
+const signInToChangeAccess = { error: "UNAUTHENTICATED", message: "Sign in to change who has access." } as const;
 
 export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
   fastify.post(
@@ -58,7 +64,7 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
         case "ok":
           return result.node;
         case "parent_not_found":
-          return reply.code(404).send({ error: "NODE_NOT_FOUND" as const, message: "No owned node has this id." });
+          return reply.code(404).send(ownedNodeNotFound);
         case "forbidden":
           return reply.code(403).send({ error: "FORBIDDEN" as const, message: "You don't have write access here." });
         case "too_deep":
@@ -73,6 +79,67 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
             message: "Something with this name already exists here.",
           });
       }
+    },
+  );
+
+  fastify.put(
+    "/nodes/:nodeId/access",
+    {
+      schema: {
+        tags: ["Nodes"],
+        summary: "Set an owned node's access mode",
+        description:
+          "Gives the node its own mode, replacing the one it inherited; nodes below it without settings inherit it. " +
+          "Owner only. Anonymous nodes are always public read-write and have no settings: they answer 404.",
+        params: nodeParamsSchema,
+        body: setNodeAccessBodySchema,
+        response: {
+          200: nodeAccessResponseSchema,
+          401: unauthenticatedErrorSchema,
+          403: forbiddenErrorSchema,
+          404: nodeNotFoundErrorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const viewerId = await getViewerId(request);
+      if (!viewerId) return reply.code(401).send(signInToChangeAccess);
+
+      const { nodeId } = request.params;
+      const { mode } = request.body;
+      const result = await setNodeMode(fastify.db, viewerId, nodeId, mode);
+      if (result.status === "not_found") return reply.code(404).send(ownedNodeNotFound);
+      if (result.status === "forbidden") return reply.code(403).send(notOwner);
+      return { nodeId, mode };
+    },
+  );
+
+  fastify.delete(
+    "/nodes/:nodeId/access",
+    {
+      schema: {
+        tags: ["Nodes"],
+        summary: "Clear an owned node's access mode",
+        description:
+          "Removes the node's own settings so it inherits from its nearest ancestor with settings again " +
+          "(public read-only if none has any). Owner only. Anonymous nodes answer 404.",
+        params: nodeParamsSchema,
+        response: {
+          204: z.null().describe("Cleared"),
+          401: unauthenticatedErrorSchema,
+          403: forbiddenErrorSchema,
+          404: nodeNotFoundErrorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const viewerId = await getViewerId(request);
+      if (!viewerId) return reply.code(401).send(signInToChangeAccess);
+
+      const result = await clearNodeMode(fastify.db, viewerId, request.params.nodeId);
+      if (result.status === "not_found") return reply.code(404).send(ownedNodeNotFound);
+      if (result.status === "forbidden") return reply.code(403).send(notOwner);
+      return reply.code(204).send(null);
     },
   );
 
