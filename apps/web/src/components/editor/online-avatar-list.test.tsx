@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
-import { createOnlineUsersStore, type OnlineUser } from "@/lib/collab/online-users";
+import { createOnlineUsersStore, DEFAULT_DISPLAY_NAME, type OnlineUser } from "@/lib/collab/online-users";
+import { ANIMAL_ICONS, getAnonymousAnimalIcon } from "./anonymous-animal-icons";
 import { getAvatarInitials, MAX_VISIBLE, OnlineAvatarListView } from "./online-avatar-list";
 
 let roomCounter = 0;
@@ -65,9 +66,10 @@ describe("OnlineAvatarListView", () => {
     expect(html).toContain("background-color:#dc2626");
     expect(html).toContain("background-color:#1d4ed8");
     expect(html).toContain("background-color:#047857");
-    expect(html).toContain(">SD<");
-    expect(html).toContain(">BR<");
+    expect(html).not.toContain(">SD<");
+    expect(html).not.toContain(">BR<");
     expect(html).toContain(">AL<");
+    expect(html.match(/<svg/g)).toHaveLength(2);
     expect(html).not.toContain('data-slot="avatar-group-count"');
 
     // Local user appears before remote users in the markup.
@@ -138,5 +140,30 @@ describe("OnlineAvatarListView", () => {
     expect(getAvatarInitials("Swift Diamond")).toBe("SD");
     expect(getAvatarInitials("Alice")).toBe("AL");
     expect(getAvatarInitials("  ")).toBe("?");
+  });
+
+  it("renders distinct animal SVG icons for anonymous users instead of initials", () => {
+    expect(ANIMAL_ICONS.length).toBeGreaterThanOrEqual(16);
+
+    const users = [
+      makeUser(1, DEFAULT_DISPLAY_NAME, "#dc2626", true),
+      makeUser(2, DEFAULT_DISPLAY_NAME, "#1d4ed8"),
+      makeUser(3, "Alice", "#047857"),
+    ];
+
+    const html = renderList(users);
+
+    expect(html).toContain('aria-label="Anonymous (you)"');
+    expect(html).toContain('aria-label="Anonymous"');
+    expect(html).toContain('aria-label="Alice"');
+    expect(html).not.toContain(">AN<");
+    expect(html).toContain(">AL<");
+    expect(html.match(/<svg/g)).toHaveLength(2);
+
+    // Different clientIds map deterministically to different animal SVGs.
+    const icon1 = renderToStaticMarkup(createElement("div", null, getAnonymousAnimalIcon(1)));
+    const icon2 = renderToStaticMarkup(createElement("div", null, getAnonymousAnimalIcon(2)));
+    expect(icon1).not.toBe(icon2);
+    expect(renderToStaticMarkup(createElement("div", null, getAnonymousAnimalIcon(1)))).toBe(icon1);
   });
 });

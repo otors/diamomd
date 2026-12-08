@@ -9,7 +9,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import type { AwarenessSource, OnlineUser } from "@/lib/collab/online-users";
+import { DEFAULT_DISPLAY_NAME, type AwarenessSource, type OnlineUser } from "@/lib/collab/online-users";
+import { GEM_ADJECTIVES, GEM_NAMES } from "@/lib/collab/user-identity";
+import { getAnonymousAnimalIcon } from "./anonymous-animal-icons";
+
+const GEM_ADJECTIVE_SET = new Set<string>(GEM_ADJECTIVES);
+const GEM_NAME_SET = new Set<string>(GEM_NAMES);
 
 export const MAX_VISIBLE = 4;
 
@@ -22,6 +27,12 @@ export function getAvatarInitials(name: string): string {
 
 export function formatUserLabel(user: OnlineUser): string {
   return user.isLocal ? `${user.name} (you)` : user.name;
+}
+
+export function isAnonymousUser(user: OnlineUser): boolean {
+  if (user.name === DEFAULT_DISPLAY_NAME) return true;
+  const parts = user.name.trim().split(/\s+/);
+  return parts.length === 2 && GEM_ADJECTIVE_SET.has(parts[0]) && GEM_NAME_SET.has(parts[1]);
 }
 
 export function OnlineAvatarListView({ users }: { users: OnlineUser[] }) {
@@ -50,7 +61,7 @@ export function OnlineAvatarListView({ users }: { users: OnlineUser[] }) {
                 >
                   <Avatar size="default">
                     <AvatarFallback style={{ backgroundColor: user.color }} className="font-medium text-white">
-                      {getAvatarInitials(user.name)}
+                      {isAnonymousUser(user) ? getAnonymousAnimalIcon(user.clientId) : getAvatarInitials(user.name)}
                     </AvatarFallback>
                   </Avatar>
                 </TooltipTrigger>
