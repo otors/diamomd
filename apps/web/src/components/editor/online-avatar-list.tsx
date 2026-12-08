@@ -1,5 +1,5 @@
 import { useOnlineUsers } from "@/app/hooks/use-online-users";
-import { assignGemIcons, getGemIcon } from "@/components/icons/gems";
+import { getGemIcon } from "@/components/icons/gems";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -23,7 +23,6 @@ export function OnlineAvatarListView({ users }: { users: OnlineUser[] }) {
 
   const visibleUsers = users.slice(0, MAX_VISIBLE);
   const overflowUsers = users.slice(MAX_VISIBLE);
-  const assignedGems = assignGemIcons(users);
   const overflowLabel = `${overflowUsers.length} more online ${overflowUsers.length === 1 ? "user" : "users"}`;
 
   return (
@@ -31,7 +30,7 @@ export function OnlineAvatarListView({ users }: { users: OnlineUser[] }) {
       <AvatarGroup role="list" aria-label="Online users" className="shrink-0">
         {visibleUsers.map((user) => {
           const label = formatUserLabel(user);
-          const { id: gemId, Icon: GemIcon } = assignedGems.get(user.clientId) ?? getGemIcon(user.name, user.clientId);
+          const { id: gemId, Icon: GemIcon } = getGemIcon(user.name, user.clientId);
           return (
             <div key={user.clientId} role="listitem" className="inline-flex">
               <Tooltip>

@@ -3,8 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
-import { assignGemIcons, GEM_ICONS, getGemIcon } from "@/components/icons/gems";
+import { getGemIcon } from "@/components/icons/gems";
 import { createOnlineUsersStore, type OnlineUser } from "@/lib/collab/online-users";
+import { GEM_NAMES } from "@/lib/collab/user-identity";
 import { MAX_VISIBLE, OnlineAvatarListView } from "./online-avatar-list";
 
 let roomCounter = 0;
@@ -135,29 +136,23 @@ describe("OnlineAvatarListView", () => {
     expect(html).toContain('aria-label="21 more online users"');
   });
 
-  it("matches gem icons by name and falls back deterministically", () => {
-    expect(getGemIcon("Swift Diamond", 1).id).toBe("diamond");
-    expect(getGemIcon("Bright Ruby", 2).id).toBe("ruby");
-    expect(getGemIcon("Serene Pearl", 3).id).toBe("pearl");
-    expect(getGemIcon("Cosmic Sapphire", 4).id).toBe("sapphire");
-    expect(getGemIcon("Noble Emerald", 5).id).toBe("emerald");
-    expect(getGemIcon("Vivid Amethyst", 6).id).toBe("amethyst");
+  it("matches every gem name 1-to-1 regardless of adjective and falls back deterministically", () => {
+    for (const gemName of GEM_NAMES) {
+      expect(getGemIcon(`Fearless ${gemName}`, 1).id).toBe(gemName.toLowerCase());
+    }
     expect(getGemIcon("Anonymous", 5).id).toBe(getGemIcon("Anonymous", 5).id);
   });
 
-  it("assigns unique gem icons without repeats up to the number of available gem icons", () => {
-    const sameGemUsers = Array.from({ length: GEM_ICONS.length }, (_, index) =>
-      makeUser(index + 1, "Swift Diamond", "#dc2626", index === 0),
-    );
+  it("renders the matching gem icon for the user's gem name even when multiple users share the same name", () => {
+    const users = [
+      makeUser(1, "Fearless Quartz", "#dc2626", true),
+      makeUser(2, "Bright Quartz", "#1d4ed8"),
+      makeUser(3, "Cosmic Onyx", "#047857"),
+    ];
 
-    const assigned = assignGemIcons(sameGemUsers);
-    const assignedIds = sameGemUsers.map((user) => assigned.get(user.clientId)?.id);
-
-    expect(new Set(assignedIds).size).toBe(GEM_ICONS.length);
-
-    const html = renderList(sameGemUsers);
+    const html = renderList(users);
     const renderedGems = Array.from(html.matchAll(/data-gem="([^"]+)"/g), (match) => match[1]);
-    expect(renderedGems).toHaveLength(MAX_VISIBLE);
-    expect(new Set(renderedGems).size).toBe(MAX_VISIBLE);
+
+    expect(renderedGems).toEqual(["quartz", "quartz", "onyx"]);
   });
 });

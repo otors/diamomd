@@ -97,12 +97,12 @@ export const Quartz = createCustomIcon("Quartz", [
   ],
 ]);
 
-/** Trillion-cut triangular citrine with three bezel facets and inner table. */
-export const Citrine = createCustomIcon("Citrine", [
+/** Bi-color pointed tourmaline crystal rod. */
+export const Tourmaline = createCustomIcon("Tourmaline", [
   [
     "path",
     {
-      d: "M12 2.6L16.3 10.2H7.7L12 2.6ZM6.9 11.4L11.3 19.2H3L6.9 11.4ZM17.1 11.4L21 19.2H12.7L17.1 11.4ZM8.4 11.4H15.6L12 17.8L8.4 11.4Z",
+      d: "M12 2L16.5 6.5H7.5L12 2ZM7.5 7.7H16.5V11.3H7.5V7.7ZM7.5 12.7H16.5V16.3H7.5V12.7ZM7.5 17.5H16.5L12 22L7.5 17.5Z",
       fillRule: "evenodd",
       clipRule: "evenodd",
     },
@@ -115,6 +115,54 @@ export const Jade = createCustomIcon("Jade", [
     "path",
     {
       d: "M12 2.8A9.2 9.2 0 1 0 12 21.2A9.2 9.2 0 1 0 12 2.8ZM12 7.5L16.5 12L12 16.5L7.5 12L12 7.5Z",
+      fillRule: "evenodd",
+      clipRule: "evenodd",
+    },
+  ],
+]);
+
+/** Bold shield-cut onyx with a sharp chevron facet cutout. */
+export const Onyx = createCustomIcon("Onyx", [
+  [
+    "path",
+    {
+      d: "M7 3H17L21 7V15.5L12 22L3 15.5V7L7 3ZM12 7.5L16.5 12L15 13.5L12 10.5L9 13.5L7.5 12L12 7.5Z",
+      fillRule: "evenodd",
+      clipRule: "evenodd",
+    },
+  ],
+]);
+
+/** Concentric banded agate geode disc. */
+export const Agate = createCustomIcon("Agate", [
+  [
+    "path",
+    {
+      d: "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3ZM12 6.2A5.8 5.8 0 1 0 12 17.8A5.8 5.8 0 1 0 12 6.2ZM12 7.8A4.2 4.2 0 1 1 12 16.2A4.2 4.2 0 1 1 12 7.8ZM12 9.8A2.2 2.2 0 1 0 12 14.2A2.2 2.2 0 1 0 12 9.8Z",
+      fillRule: "evenodd",
+      clipRule: "evenodd",
+    },
+  ],
+]);
+
+/** Trillion-cut triangular citrine with three bezel facets and inner table. */
+export const Citrine = createCustomIcon("Citrine", [
+  [
+    "path",
+    {
+      d: "M12 2.6L16.3 10.2H7.7L12 2.6ZM6.9 11.4L11.3 19.2H3L6.9 11.4ZM17.1 11.4L21 19.2H12.7L17.1 11.4ZM8.4 11.4H15.6L12 17.8L8.4 11.4Z",
+      fillRule: "evenodd",
+      clipRule: "evenodd",
+    },
+  ],
+]);
+
+/** Step-cut hexagonal beryl with a concentric hexagonal table. */
+export const Beryl = createCustomIcon("Beryl", [
+  [
+    "path",
+    {
+      d: "M12 2.2L20.5 7.1V16.9L12 21.8L3.5 16.9V7.1L12 2.2ZM12 6.2L17 9.1V14.9L12 17.8L7 14.9V9.1L12 6.2ZM12 7.8L8.4 9.9V14.1L12 16.2L15.6 14.1V9.9L12 7.8Z",
       fillRule: "evenodd",
       clipRule: "evenodd",
     },
@@ -135,16 +183,20 @@ export const Zircon = createCustomIcon("Zircon", [
 
 export const GEM_ICONS = [
   { id: "diamond", Icon: Diamomd },
-  { id: "ruby", Icon: Ruby },
-  { id: "pearl", Icon: Pearl },
+  { id: "amethyst", Icon: Amethyst },
   { id: "sapphire", Icon: Sapphire },
   { id: "emerald", Icon: Emerald },
-  { id: "amethyst", Icon: Amethyst },
-  { id: "topaz", Icon: Topaz },
+  { id: "ruby", Icon: Ruby },
   { id: "opal", Icon: Opal },
+  { id: "topaz", Icon: Topaz },
   { id: "quartz", Icon: Quartz },
-  { id: "citrine", Icon: Citrine },
+  { id: "tourmaline", Icon: Tourmaline },
   { id: "jade", Icon: Jade },
+  { id: "onyx", Icon: Onyx },
+  { id: "agate", Icon: Agate },
+  { id: "citrine", Icon: Citrine },
+  { id: "beryl", Icon: Beryl },
+  { id: "pearl", Icon: Pearl },
   { id: "zircon", Icon: Zircon },
 ] as const;
 
@@ -160,7 +212,7 @@ function hashName(input: string): number {
   return hash >>> 0;
 }
 
-/** Picks the preferred minimalist gem icon for a user based on name (or deterministic hash). */
+/** Picks the minimalist gem icon matching the gem in `name`, or falls back deterministically. */
 export function getGemIcon(name: string, clientId: number): GemIconEntry {
   const lower = name.toLowerCase();
   const matched = GEM_ICONS.find((entry) => lower.includes(entry.id));
@@ -168,40 +220,4 @@ export function getGemIcon(name: string, clientId: number): GemIconEntry {
 
   const index = hashName(`${name}:${clientId}`) % GEM_ICONS.length;
   return GEM_ICONS[index];
-}
-
-/**
- * Assigns a gem icon to each online user without repeating icons while `users.length <= GEM_ICONS.length`.
- * Assigns in ascending `clientId` order so newly joining clients do not steal an existing client's gem.
- */
-export function assignGemIcons(users: readonly { clientId: number; name: string }[]): Map<number, GemIconEntry> {
-  const assigned = new Map<number, GemIconEntry>();
-  const used = new Set<GemIconId>();
-  const ordered = [...users].sort((a, b) => a.clientId - b.clientId);
-
-  for (const user of ordered) {
-    const preferred = getGemIcon(user.name, user.clientId);
-
-    if (!used.has(preferred.id)) {
-      used.add(preferred.id);
-      assigned.set(user.clientId, preferred);
-      continue;
-    }
-
-    const startIndex = hashName(`${user.name}:${user.clientId}`) % GEM_ICONS.length;
-    let chosen: GemIconEntry = preferred;
-
-    for (let offset = 0; offset < GEM_ICONS.length; offset += 1) {
-      const candidate = GEM_ICONS[(startIndex + offset) % GEM_ICONS.length];
-      if (!used.has(candidate.id)) {
-        chosen = candidate;
-        used.add(candidate.id);
-        break;
-      }
-    }
-
-    assigned.set(user.clientId, chosen);
-  }
-
-  return assigned;
 }
