@@ -7,6 +7,7 @@ import { GemBackground } from "@/components/gem-background";
 import { MainHeader } from "@/components/main-header";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { NewTreasureDialog } from "./-components/new-treasure-dialog";
 
 export const Route = createFileRoute("/(app)/u/$username/")({
@@ -16,20 +17,25 @@ export const Route = createFileRoute("/(app)/u/$username/")({
 
 const createdDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 
-function TreasureRow({ username, treasure }: { username: string; treasure: Treasure }) {
+function TreasureCard({ username, treasure }: { username: string; treasure: Treasure }) {
   return (
-    <li className="flex items-center justify-between gap-4 border-b border-border bg-background/80 py-4 last:border-b-0">
-      <Link
-        to="/u/$username/$treasure"
-        params={{ username, treasure: treasure.displayName }}
-        className="flex min-w-0 items-center gap-2 font-semibold text-primary hover:underline"
-      >
-        <Gem className="size-4 shrink-0" aria-hidden />
-        <span className="truncate">{treasure.displayName}</span>
-      </Link>
-      <span className="shrink-0 text-sm text-muted-foreground">
-        Created {createdDate.format(new Date(treasure.createdAt))}
-      </span>
+    <li className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-background/80 p-4">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Link
+              to="/u/$username/$treasure"
+              params={{ username, treasure: treasure.displayName }}
+              className="flex min-w-0 items-center gap-2 self-start max-w-full font-semibold text-primary hover:underline"
+            />
+          }
+        >
+          <Gem className="size-4 shrink-0" aria-hidden />
+          <span className="truncate">{treasure.displayName}</span>
+        </TooltipTrigger>
+        <TooltipContent className="break-all">{treasure.displayName}</TooltipContent>
+      </Tooltip>
+      <span className="text-sm text-muted-foreground">Created {createdDate.format(new Date(treasure.createdAt))}</span>
     </li>
   );
 }
@@ -63,11 +69,13 @@ function UserProfile({ profile }: { profile: UserProfileResponse }) {
         {treasures.length === 0 ? (
           <p className="relative z-10 py-8 text-center text-sm text-muted-foreground">No Treasures yet.</p>
         ) : (
-          <ul className="relative z-10">
-            {treasures.map((treasure) => (
-              <TreasureRow key={treasure.id} username={user.username} treasure={treasure} />
-            ))}
-          </ul>
+          <TooltipProvider>
+            <ul className="relative z-10 grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
+              {treasures.map((treasure) => (
+                <TreasureCard key={treasure.id} username={user.username} treasure={treasure} />
+              ))}
+            </ul>
+          </TooltipProvider>
         )}
       </section>
     </div>
