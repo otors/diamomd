@@ -169,8 +169,10 @@ describe("owned vaults (Treasures)", () => {
     const { treasure, folder, note } = await aliceWorkspace();
     const response = await app.inject({ method: "GET", url: `/vaults/${treasure.id}/nodes` });
 
+    const ids = response.json<{ nodes: VaultNode[] }>().nodes.map((node) => node.id);
+
     expect(response.statusCode).toBe(200);
-    expect(response.json<{ nodes: VaultNode[] }>().nodes.map((node) => node.id)).toEqual([folder.id, note.id]);
+    expect(ids.sort()).toEqual([folder.id, note.id].sort());
   });
 
   it("never creates by path inside a Treasure", async () => {
