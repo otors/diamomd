@@ -54,7 +54,7 @@ describe("POST /notes/:id/sync-ticket", () => {
     expect(response.statusCode).toBe(404);
     expect(response.json<NoteNotFoundError>()).toEqual({
       error: "NOTE_NOT_FOUND",
-      message: "No anonymous note has this id.",
+      message: "No note has this id.",
     });
   });
 

@@ -1,16 +1,22 @@
 import type { VaultNode } from "@diamomd/shared/vaults";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "@/lib/notes-api";
-import { listVaultNodes, openVault } from "@/lib/vaults-api";
+import { listVaultNodes } from "@/lib/vaults-api";
 
 export type VaultInfo = {
   id: string;
   displayName: string;
 };
 
+export type OpenVault = (signal: AbortSignal) => Promise<{ vault: VaultInfo; canEdit: boolean }>;
+
+export type VaultLoad =
+  { status: "ready"; vault: VaultInfo; canEdit: boolean; nodes: VaultNode[] } | { status: "error"; message: string };
+
 export type VaultState = {
-  status: "loading" | "ready" | "error";
+  status: "loading" | "ready" | "error" | "not_found";
   vault: VaultInfo | null;
+  canEdit: boolean;
   nodes: VaultNode[];
   error: string | null;
   retry: () => void;
@@ -19,130 +25,104 @@ export type VaultState = {
   removeNodes: (rootId: string) => void;
 };
 
-type VaultLoaded =
-  | { key: string; status: "ready"; vault: VaultInfo; nodes: VaultNode[] }
-  | { key: string; status: "error"; message: string };
-
 function describeVaultError(error: unknown): string {
   if (error instanceof ApiError && error.code === "INVALID_PATH") return error.message;
-  return "Couldn't open this vault. Check that the API is running and try again.";
+  return "Couldn't open this vault.";
 }
 
-export function useVault(vaultName: string): VaultState {
+/** Rethrows a 404 `ApiError` so the caller can treat it as not found; any other failure becomes an error result. */
+export async function fetchVault(open: OpenVault, signal: AbortSignal): Promise<VaultLoad> {
+  try {
+    const { vault, canEdit } = await open(signal);
+    const { nodes } = await listVaultNodes(vault.id, signal);
+    return { status: "ready", vault: { id: vault.id, displayName: vault.displayName }, canEdit, nodes };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) throw error;
+    return { status: "error", message: describeVaultError(error) };
+  }
+}
+
+const nodesOf = (load: VaultLoad | null) => (load?.status === "ready" ? load.nodes : []);
+
+/** Keeps the vault tree editable locally, starting from `load` and starting over whenever `load` changes. */
+export function useVaultState(load: VaultLoad | null, retry: () => void): VaultState {
+  const [trackedLoad, setTrackedLoad] = useState(load);
+  const [nodes, setNodes] = useState(() => nodesOf(load));
+  if (trackedLoad !== load) {
+    setTrackedLoad(load);
+    setNodes(nodesOf(load));
+  }
+
+  const addNodes = useCallback((newNodes: readonly VaultNode[]) => {
+    if (newNodes.length === 0) return;
+    setNodes((current) => {
+      const existingIds = new Set(current.map((node) => node.id));
+      const toAdd = newNodes.filter((node) => !existingIds.has(node.id));
+      return toAdd.length === 0 ? current : [...current, ...toAdd];
+    });
+  }, []);
+
+  const updateNode = useCallback((id: string, patch: { name: string; displayName: string }) => {
+    setNodes((current) =>
+      current.map((node) => (node.id === id ? { ...node, name: patch.name, displayName: patch.displayName } : node)),
+    );
+  }, []);
+
+  const removeNodes = useCallback((rootId: string) => {
+    setNodes((current) => {
+      const toRemove = new Set<string>([rootId]);
+      let added = true;
+      while (added) {
+        added = false;
+        for (const node of current) {
+          if (node.parentId && toRemove.has(node.parentId) && !toRemove.has(node.id)) {
+            toRemove.add(node.id);
+            added = true;
+          }
+        }
+      }
+      return current.filter((node) => !toRemove.has(node.id));
+    });
+  }, []);
+
+  const actions = { retry, addNodes, updateNode, removeNodes };
+  if (!load) return { status: "loading", vault: null, canEdit: false, nodes: [], error: null, ...actions };
+  if (load.status === "error") {
+    return { status: "error", vault: null, canEdit: false, nodes: [], error: load.message, ...actions };
+  }
+  return { status: "ready", vault: load.vault, canEdit: load.canEdit, nodes, error: null, ...actions };
+}
+
+type Fetched = { key: string; load: VaultLoad | "not_found" };
+
+const INVALID_VAULT_NAME: VaultLoad = { status: "error", message: "Invalid vault name." };
+
+/** `vaultKey` names the vault being shown; `open` must keep its identity while the key is the same. */
+export function useVault(vaultKey: string, open: OpenVault): VaultState {
   const [attempt, setAttempt] = useState(0);
-  const [loaded, setLoaded] = useState<VaultLoaded | null>(null);
-  const requestKey = `${vaultName}#${attempt}`;
+  const [fetched, setFetched] = useState<Fetched | null>(null);
+  const requestKey = `${vaultKey}#${attempt}`;
 
   useEffect(() => {
-    if (!vaultName) return;
+    if (!vaultKey) return;
 
     const controller = new AbortController();
     const key = requestKey;
 
-    openVault(vaultName, controller.signal)
-      .then(async (vault) => {
-        if (controller.signal.aborted) return;
-        const { nodes } = await listVaultNodes(vault.id, controller.signal);
-        if (controller.signal.aborted) return;
-        setLoaded({
-          key,
-          status: "ready",
-          vault: { id: vault.id, displayName: vault.displayName },
-          nodes,
-        });
+    fetchVault(open, controller.signal)
+      .then((load) => {
+        if (!controller.signal.aborted) setFetched({ key, load });
       })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        setLoaded({ key, status: "error", message: describeVaultError(error) });
+      .catch(() => {
+        if (!controller.signal.aborted) setFetched({ key, load: "not_found" });
       });
 
     return () => controller.abort();
-  }, [vaultName, requestKey]);
+  }, [vaultKey, requestKey, open]);
 
   const retry = useCallback(() => setAttempt((current) => current + 1), []);
 
-  const addNodes = useCallback(
-    (newNodes: readonly VaultNode[]) => {
-      if (newNodes.length === 0) return;
-      setLoaded((current) => {
-        if (!current || current.key !== requestKey || current.status !== "ready") return current;
-        const existingIds = new Set(current.nodes.map((node) => node.id));
-        const toAdd = newNodes.filter((node) => !existingIds.has(node.id));
-        if (toAdd.length === 0) return current;
-        return { ...current, nodes: [...current.nodes, ...toAdd] };
-      });
-    },
-    [requestKey],
-  );
-
-  const updateNode = useCallback(
-    (id: string, patch: { name: string; displayName: string }) => {
-      setLoaded((current) => {
-        if (!current || current.key !== requestKey || current.status !== "ready") return current;
-        return {
-          ...current,
-          nodes: current.nodes.map((node) =>
-            node.id === id ? { ...node, name: patch.name, displayName: patch.displayName } : node,
-          ),
-        };
-      });
-    },
-    [requestKey],
-  );
-
-  const removeNodes = useCallback(
-    (rootId: string) => {
-      setLoaded((current) => {
-        if (!current || current.key !== requestKey || current.status !== "ready") return current;
-        const toRemove = new Set<string>([rootId]);
-        let added = true;
-        while (added) {
-          added = false;
-          for (const node of current.nodes) {
-            if (node.parentId && toRemove.has(node.parentId) && !toRemove.has(node.id)) {
-              toRemove.add(node.id);
-              added = true;
-            }
-          }
-        }
-        return {
-          ...current,
-          nodes: current.nodes.filter((node) => !toRemove.has(node.id)),
-        };
-      });
-    },
-    [requestKey],
-  );
-
-  if (!vaultName) {
-    return {
-      status: "error",
-      vault: null,
-      nodes: [],
-      error: "Invalid vault name.",
-      retry,
-      addNodes,
-      updateNode,
-      removeNodes,
-    };
-  }
-
-  if (loaded?.key !== requestKey) {
-    return { status: "loading", vault: null, nodes: [], error: null, retry, addNodes, updateNode, removeNodes };
-  }
-
-  if (loaded.status === "error") {
-    return { status: "error", vault: null, nodes: [], error: loaded.message, retry, addNodes, updateNode, removeNodes };
-  }
-
-  return {
-    status: "ready",
-    vault: loaded.vault,
-    nodes: loaded.nodes,
-    error: null,
-    retry,
-    addNodes,
-    updateNode,
-    removeNodes,
-  };
+  const current = fetched?.key === requestKey ? fetched.load : null;
+  const state = useVaultState(!vaultKey ? INVALID_VAULT_NAME : current === "not_found" ? null : current, retry);
+  return current === "not_found" ? { ...state, status: "not_found" } : state;
 }

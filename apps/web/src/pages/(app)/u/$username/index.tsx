@@ -1,6 +1,6 @@
 import type { Treasure, UserProfileResponse } from "@diamomd/shared/users";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Gem, Plus } from "lucide-react";
+import { Gem } from "lucide-react";
 import { useUserProfile } from "@/app/hooks/use-user-profile";
 import { NotFoundPage } from "@/app/layouts/NotFoundPage";
 import { GemBackground } from "@/components/gem-background";
@@ -8,6 +8,7 @@ import { MainHeader } from "@/components/main-header";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { NewTreasureDialog } from "./-components/new-treasure-dialog";
 
 export const Route = createFileRoute("/(app)/u/$username/")({
   component: UserPage,
@@ -16,36 +17,27 @@ export const Route = createFileRoute("/(app)/u/$username/")({
 
 const createdDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 
-function NewTreasureButton() {
+function TreasureCard({ username, treasure }: { username: string; treasure: Treasure }) {
   return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger render={<span tabIndex={0} />}>
-          <Button size="sm" disabled>
-            <Plus data-icon="inline-start" aria-hidden />
-            New Treasure
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Coming soon</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  );
-}
-
-function TreasureRow({ username, treasure }: { username: string; treasure: Treasure }) {
-  return (
-    <li className="flex items-center justify-between gap-4 border-b border-border bg-background/80 py-4 last:border-b-0">
+    <li className="min-w-0">
       <Link
-        to="/u/$username/$"
-        params={{ username, _splat: treasure.displayName }}
-        className="flex min-w-0 items-center gap-2 font-semibold text-primary hover:underline"
+        to="/u/$username/$treasure"
+        params={{ username, treasure: treasure.displayName }}
+        className="group flex h-full flex-col gap-2 rounded-md border border-border bg-background/80 p-4 transition-colors hover:border-ring focus-visible:outline-2 focus-visible:outline-ring"
       >
-        <Gem className="size-4 shrink-0" aria-hidden />
-        <span className="truncate">{treasure.displayName}</span>
+        <span className="flex min-w-0 items-center gap-2 font-semibold text-primary">
+          <Gem className="size-4 shrink-0" aria-hidden />
+          <Tooltip>
+            <TooltipTrigger render={<span className="truncate group-hover:underline" />}>
+              {treasure.displayName}
+            </TooltipTrigger>
+            <TooltipContent className="break-all">{treasure.displayName}</TooltipContent>
+          </Tooltip>
+        </span>
+        <span className="text-sm text-muted-foreground">
+          Created {createdDate.format(new Date(treasure.createdAt))}
+        </span>
       </Link>
-      <span className="shrink-0 text-sm text-muted-foreground">
-        Created {createdDate.format(new Date(treasure.createdAt))}
-      </span>
     </li>
   );
 }
@@ -74,16 +66,18 @@ function UserProfile({ profile }: { profile: UserProfileResponse }) {
           <h2 id="treasures-heading" className="text-lg font-semibold">
             Treasures
           </h2>
-          {canCreateTreasure && <NewTreasureButton />}
+          {canCreateTreasure && <NewTreasureDialog username={user.username} />}
         </div>
         {treasures.length === 0 ? (
           <p className="relative z-10 py-8 text-center text-sm text-muted-foreground">No Treasures yet.</p>
         ) : (
-          <ul className="relative z-10">
-            {treasures.map((treasure) => (
-              <TreasureRow key={treasure.id} username={user.username} treasure={treasure} />
-            ))}
-          </ul>
+          <TooltipProvider>
+            <ul className="relative z-10 grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
+              {treasures.map((treasure) => (
+                <TreasureCard key={treasure.id} username={user.username} treasure={treasure} />
+              ))}
+            </ul>
+          </TooltipProvider>
         )}
       </section>
     </div>

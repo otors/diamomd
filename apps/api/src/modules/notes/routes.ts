@@ -13,7 +13,7 @@ import { z } from "zod";
 import { fastifyErrorSchema } from "../../util/fastify-error-schema.js";
 import { getNoteText, openAnonymousNote, saveNoteText } from "./service.js";
 
-export const notFound = { error: "NOTE_NOT_FOUND", message: "No anonymous note has this id." } as const;
+export const notFound = { error: "NOTE_NOT_FOUND", message: "No note has this id." } as const;
 
 export const notesRoutes: FastifyPluginAsyncZod = async (fastify) => {
   fastify.post(

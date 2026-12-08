@@ -8,6 +8,7 @@ import {
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { fastifyErrorSchema } from "../../util/fastify-error-schema.js";
 import { notFound } from "../notes/routes.js";
+import { getViewerId } from "../../util/auth/viewer.js";
 import { canOpenSyncDocument } from "./access.js";
 import { buildSyncAsyncApi } from "./asyncapi.js";
 
@@ -40,7 +41,8 @@ export const syncRoutes: FastifyPluginAsyncZod = async (fastify) => {
     },
     async (request, reply) => {
       const { id } = request.params;
-      if (!(await canOpenSyncDocument(fastify.db, id))) return reply.code(404).send(notFound);
+      if (!(await canOpenSyncDocument(fastify.db, id, await getViewerId(request))))
+        return reply.code(404).send(notFound);
       const { ticket, expiresAt } = fastify.syncTickets.issue(id);
       return { ticket, expiresAt: expiresAt.toISOString() };
     },
@@ -67,7 +69,8 @@ export const syncRoutes: FastifyPluginAsyncZod = async (fastify) => {
         if (ticket === undefined || !fastify.syncTickets.consume(ticket, id)) {
           return reply.code(401).send(invalidTicket);
         }
-        if (!(await canOpenSyncDocument(fastify.db, id))) return reply.code(404).send(notFound);
+        if (!(await canOpenSyncDocument(fastify.db, id, await getViewerId(request))))
+          return reply.code(404).send(notFound);
       },
     },
     (socket, request) => {
