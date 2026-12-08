@@ -7,6 +7,7 @@ export {
   parseEncodedPath,
   parsePath,
   parseSegments,
+  utf8Bytes,
   validateName,
   type NameError,
   type NameErrorCode,

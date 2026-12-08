@@ -1,4 +1,4 @@
-import { validateName } from "@diamomd/shared/names";
+import { MAX_NAME_BYTES, utf8Bytes, validateName } from "@diamomd/shared/names";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -23,6 +23,18 @@ import { blurAndValidate, describedBy, toMessages, validatesLive } from "@/pages
 function checkName(value: string) {
   const parsed = validateName(value);
   return parsed.ok ? undefined : parsed.error.message;
+}
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function fitNameBytes(value: string) {
+  if (utf8Bytes(value) <= MAX_NAME_BYTES) return value;
+  let fitted = "";
+  for (const { segment } of graphemes.segment(value)) {
+    if (utf8Bytes(fitted + segment) > MAX_NAME_BYTES) break;
+    fitted += segment;
+  }
+  return fitted;
 }
 
 function describeCreateError(error: unknown) {
@@ -104,7 +116,7 @@ export function NewTreasureDialog({ username }: { username: string }) {
                       autoFocus
                       required
                       value={field.state.value}
-                      onChange={(event) => field.handleChange(event.target.value)}
+                      onChange={(event) => field.handleChange(fitNameBytes(event.target.value))}
                       onBlur={() => blurAndValidate(field)}
                       aria-invalid={invalid}
                       aria-describedby={describedBy(invalid && "treasure-name-error")}
