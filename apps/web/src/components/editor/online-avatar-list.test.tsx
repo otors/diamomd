@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
-import { createOnlineUsersStore, type OnlineUser } from "../../lib/collab/online-users.js";
-import { getAvatarInitials, MAX_VISIBLE, OnlineAvatarListView } from "./online-avatar-list.js";
+import { createOnlineUsersStore, type OnlineUser } from "@/lib/collab/online-users";
+import { getAvatarInitials, MAX_VISIBLE, OnlineAvatarListView } from "./online-avatar-list";
 
 let roomCounter = 0;
 

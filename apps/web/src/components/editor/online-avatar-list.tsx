@@ -1,5 +1,5 @@
-import { useOnlineUsers } from "../../app/hooks/use-online-users.js";
-import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount } from "../ui/avatar.js";
+import { useOnlineUsers } from "@/app/hooks/use-online-users";
+import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -7,9 +7,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu.js";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip.js";
-import type { AwarenessSource, OnlineUser } from "../../lib/collab/online-users.js";
+} from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import type { AwarenessSource, OnlineUser } from "@/lib/collab/online-users";
 
 export const MAX_VISIBLE = 4;
 
