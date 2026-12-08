@@ -19,23 +19,25 @@ const createdDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 
 function TreasureCard({ username, treasure }: { username: string; treasure: Treasure }) {
   return (
-    <li className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-background/80 p-4">
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Link
-              to="/u/$username/$treasure"
-              params={{ username, treasure: treasure.displayName }}
-              className="flex min-w-0 items-center gap-2 self-start max-w-full font-semibold text-primary hover:underline"
-            />
-          }
-        >
+    <li className="min-w-0">
+      <Link
+        to="/u/$username/$treasure"
+        params={{ username, treasure: treasure.displayName }}
+        className="group flex h-full flex-col gap-2 rounded-md border border-border bg-background/80 p-4 transition-colors hover:border-ring focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <span className="flex min-w-0 items-center gap-2 font-semibold text-primary">
           <Gem className="size-4 shrink-0" aria-hidden />
-          <span className="truncate">{treasure.displayName}</span>
-        </TooltipTrigger>
-        <TooltipContent className="break-all">{treasure.displayName}</TooltipContent>
-      </Tooltip>
-      <span className="text-sm text-muted-foreground">Created {createdDate.format(new Date(treasure.createdAt))}</span>
+          <Tooltip>
+            <TooltipTrigger render={<span className="truncate group-hover:underline" />}>
+              {treasure.displayName}
+            </TooltipTrigger>
+            <TooltipContent className="break-all">{treasure.displayName}</TooltipContent>
+          </Tooltip>
+        </span>
+        <span className="text-sm text-muted-foreground">
+          Created {createdDate.format(new Date(treasure.createdAt))}
+        </span>
+      </Link>
     </li>
   );
 }
