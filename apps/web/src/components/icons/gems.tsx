@@ -1,5 +1,20 @@
 import { createCustomIcon } from "./create-custom-icon";
 import { Diamomd } from "./diamomd";
+import {
+  Aquamarine,
+  Garnet,
+  Lapis,
+  Moonstone,
+  Morganite,
+  Obsidian,
+  Peridot,
+  Spinel,
+  Sunstone,
+  Tanzanite,
+  Turquoise,
+} from "./gems-extended";
+
+export { Aquamarine, Garnet, Lapis, Moonstone, Morganite, Obsidian, Peridot, Spinel, Sunstone, Tanzanite, Turquoise };
 
 /** Octagonal emerald/step-cut ruby with chamfered bezel facets. */
 export const Ruby = createCustomIcon("Ruby", [
@@ -121,24 +136,24 @@ export const Jade = createCustomIcon("Jade", [
   ],
 ]);
 
-/** Bold shield-cut onyx with a sharp chevron facet cutout. */
+/** Bold shield-cut onyx with a wide chevron facet cutout for crisp small-size legibility. */
 export const Onyx = createCustomIcon("Onyx", [
   [
     "path",
     {
-      d: "M7 3H17L21 7V15.5L12 22L3 15.5V7L7 3ZM12 7.5L16.5 12L15 13.5L12 10.5L9 13.5L7.5 12L12 7.5Z",
+      d: "M7 3H17L21 7V15.5L12 22L3 15.5V7L7 3ZM12 6.8L17.2 12L15.4 13.8L12 10.4L8.6 13.8L6.8 12L12 6.8Z",
       fillRule: "evenodd",
       clipRule: "evenodd",
     },
   ],
 ]);
 
-/** Concentric banded agate geode disc. */
+/** Concentric banded agate geode disc with wide ring spacing for 24px legibility. */
 export const Agate = createCustomIcon("Agate", [
   [
     "path",
     {
-      d: "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3ZM12 6.2A5.8 5.8 0 1 0 12 17.8A5.8 5.8 0 1 0 12 6.2ZM12 7.8A4.2 4.2 0 1 1 12 16.2A4.2 4.2 0 1 1 12 7.8ZM12 9.8A2.2 2.2 0 1 0 12 14.2A2.2 2.2 0 1 0 12 9.8Z",
+      d: "M12 3A9 9 0 1 0 12 21A9 9 0 1 0 12 3ZM12 6.6A5.4 5.4 0 1 0 12 17.4A5.4 5.4 0 1 0 12 6.6ZM12 8.6A3.4 3.4 0 1 1 12 15.4A3.4 3.4 0 1 1 12 8.6Z",
       fillRule: "evenodd",
       clipRule: "evenodd",
     },
@@ -151,30 +166,6 @@ export const Citrine = createCustomIcon("Citrine", [
     "path",
     {
       d: "M12 2.6L16.3 10.2H7.7L12 2.6ZM6.9 11.4L11.3 19.2H3L6.9 11.4ZM17.1 11.4L21 19.2H12.7L17.1 11.4ZM8.4 11.4H15.6L12 17.8L8.4 11.4Z",
-      fillRule: "evenodd",
-      clipRule: "evenodd",
-    },
-  ],
-]);
-
-/** Step-cut hexagonal beryl with a concentric hexagonal table. */
-export const Beryl = createCustomIcon("Beryl", [
-  [
-    "path",
-    {
-      d: "M12 2.2L20.5 7.1V16.9L12 21.8L3.5 16.9V7.1L12 2.2ZM12 6.2L17 9.1V14.9L12 17.8L7 14.9V9.1L12 6.2ZM12 7.8L8.4 9.9V14.1L12 16.2L15.6 14.1V9.9L12 7.8Z",
-      fillRule: "evenodd",
-      clipRule: "evenodd",
-    },
-  ],
-]);
-
-/** Marquise-cut zircon with elongated pointed facets and central diamond table. */
-export const Zircon = createCustomIcon("Zircon", [
-  [
-    "path",
-    {
-      d: "M12 2L16.8 9.2L12 7.2L7.2 9.2L12 2ZM6.6 10.4L11.3 8.4V15.6L6.6 13.6C6.1 12.6 6.1 11.4 6.6 10.4ZM17.4 10.4C17.9 11.4 17.9 12.6 17.4 13.6L12.7 15.6V8.4L17.4 10.4ZM7.2 14.8L12 16.8L16.8 14.8L12 22L7.2 14.8Z",
       fillRule: "evenodd",
       clipRule: "evenodd",
     },
@@ -195,13 +186,24 @@ export const GEM_ICONS = [
   { id: "onyx", Icon: Onyx },
   { id: "agate", Icon: Agate },
   { id: "citrine", Icon: Citrine },
-  { id: "beryl", Icon: Beryl },
   { id: "pearl", Icon: Pearl },
-  { id: "zircon", Icon: Zircon },
+  { id: "garnet", Icon: Garnet },
+  { id: "peridot", Icon: Peridot },
+  { id: "aquamarine", Icon: Aquamarine },
+  { id: "turquoise", Icon: Turquoise },
+  { id: "tanzanite", Icon: Tanzanite },
+  { id: "morganite", Icon: Morganite },
+  { id: "spinel", Icon: Spinel },
+  { id: "moonstone", Icon: Moonstone },
+  { id: "lapis", Icon: Lapis },
+  { id: "obsidian", Icon: Obsidian },
+  { id: "sunstone", Icon: Sunstone },
 ] as const;
 
 export type GemIconId = (typeof GEM_ICONS)[number]["id"];
 export type GemIconEntry = (typeof GEM_ICONS)[number];
+
+const GEM_ICON_BY_ID = new Map<string, GemIconEntry>(GEM_ICONS.map((entry) => [entry.id, entry]));
 
 function hashName(input: string): number {
   let hash = 0x811c9dc5;
@@ -212,12 +214,22 @@ function hashName(input: string): number {
   return hash >>> 0;
 }
 
-/** Picks the minimalist gem icon matching the gem in `name`, or falls back deterministically by name. */
+function extractGemWord(name: string): string {
+  const withoutSuffix = name.trim().replace(/\s+#\d+$/, "");
+  const parts = withoutSuffix.split(/\s+/).filter(Boolean);
+  return (parts.at(-1) ?? "").toLowerCase();
+}
+
+/**
+ * Picks the dedicated minimalist gem icon matching the gem word in `name` (exact match, ignoring
+ * adjectives and `" #N"` suffixes). Falls back to a deterministic hash only as a safety net for
+ * unknown names (e.g. from peers running a different word list).
+ */
 export function getGemIcon(name: string): GemIconEntry {
-  const lower = name.trim().toLowerCase();
-  const matched = GEM_ICONS.find((entry) => lower.includes(entry.id));
+  const gemWord = extractGemWord(name);
+  const matched = GEM_ICON_BY_ID.get(gemWord);
   if (matched) return matched;
 
-  const index = hashName(lower) % GEM_ICONS.length;
+  const index = hashName(name.trim().toLowerCase()) % GEM_ICONS.length;
   return GEM_ICONS[index];
 }
