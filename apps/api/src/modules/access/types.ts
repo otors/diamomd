@@ -1,16 +1,16 @@
-import type { AccessMode } from "@diamomd/shared/vaults";
+import type { AccessMode, SecretLevel } from "@diamomd/shared/vaults";
 
-export type { AccessMode };
+export type { AccessMode, SecretLevel };
 
 export type AccessLevel = "none" | "read" | "write";
 
-export type SecretLevel = "read" | "write";
+export type StoredSecret = { level: SecretLevel; secretId: string };
 
 export type NodeAccessSettings = {
   mode: AccessMode;
   readWriteUsers: string[];
   readOnlyUsers: string[];
-  secretLevels: SecretLevel[];
+  secrets: StoredSecret[];
   blacklist: { blockEveryone: boolean; userIds: string[] } | null;
 };
 
@@ -20,7 +20,7 @@ export type AccessChain = {
   nodes: { nodeId: string; settings: NodeAccessSettings | null }[];
 };
 
-export type SecretGrant = { nodeId: string; level: SecretLevel };
+export type SecretGrant = { nodeId: string } & StoredSecret;
 
 export type Requester = { userId: string | null; grants: SecretGrant[] };
 

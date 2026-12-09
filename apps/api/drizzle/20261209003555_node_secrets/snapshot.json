@@ -1,0 +1,224 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "4abbe2e9-8574-4616-8a77-fab5ab726504",
+  "prevIds": [
+    "f2ec85c6-d729-4cbb-8c7e-fc98190ff360"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "node_secret_level"
+      ],
+      "writes": [
+        "s|enum|public.node_secret_level",
+        "n|enum|public.node_secret_level",
+        "e|enum|public.node_secret_level",
+        "n|type|public.node_secret_level"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "node_secrets"
+      ],
+      "writes": [
+        "s|tbl|public.node_secrets",
+        "n|tbl|public.node_secrets",
+        "e|tbl|public.node_secrets",
+        "n|rel|public.node_secrets",
+        "n|type|public.node_secrets",
+        "n|rel|public.node_secrets_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.node_secret_level"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "node_secrets"
+      ],
+      "writes": [
+        "s|fk|public.node_secrets.node_secrets_node_id_node_access_settings_node_id_fkey",
+        "n|fk|public.node_secrets.node_secrets_node_id_node_access_settings_node_id_fkey",
+        "e|fk|public.node_secrets.node_secrets_node_id_node_access_settings_node_id_fkey",
+        "n|con|public.node_secrets.node_secrets_node_id_node_access_settings_node_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.node_secrets",
+        "n|sch|public",
+        "n|tbl|public.node_access_settings",
+        "n|sch|public",
+        "n|col|public.node_secrets.node_id",
+        "n|col|public.node_access_settings.node_id",
+        "e|uniqueness|public.node_access_settings.node_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "node_secrets",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "node_secret_level",
+        "values": [
+          "read",
+          "write"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_secrets",
+        "name": "node_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_secrets",
+        "name": "level",
+        "type": "node_secret_level",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_secrets",
+        "name": "hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_secrets",
+        "name": "secret_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_secrets",
+        "name": "created_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_secrets",
+        "name": "updated_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_secrets",
+        "name": "node_secrets_node_id_node_access_settings_node_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "node_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "node_access_settings",
+        "columnsTo": [
+          "node_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_secrets",
+        "name": "node_secrets_pkey",
+        "columns": [
+          "node_id",
+          "level"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

@@ -125,6 +125,29 @@ export const nodeAccessResponseSchema = z.object({
   mode: accessModeSchema,
 });
 
+export const SECRET_LEVELS = ["read", "write"] as const;
+
+export const SECRET_MIN_LENGTH = 8;
+export const SECRET_MAX_LENGTH = 128;
+
+export const secretLevelSchema = z
+  .enum(SECRET_LEVELS)
+  .describe("read: the read-only secret. write: the read-write secret.");
+
+export const nodeSecretParamsSchema = z.object({
+  nodeId: z.uuid(),
+  level: secretLevelSchema,
+});
+
+export const setNodeSecretBodySchema = z.object({
+  secret: z.string().min(SECRET_MIN_LENGTH).max(SECRET_MAX_LENGTH),
+});
+
+export const secretConflictErrorSchema = z.object({
+  error: z.literal("SECRET_CONFLICT"),
+  message: z.string(),
+});
+
 export const unauthenticatedErrorSchema = z.object({
   error: z.literal("UNAUTHENTICATED"),
   message: z.string(),
@@ -165,6 +188,10 @@ export type CreateNodeBody = z.infer<typeof createNodeBodySchema>;
 export type AccessMode = z.infer<typeof accessModeSchema>;
 export type SetNodeAccessBody = z.infer<typeof setNodeAccessBodySchema>;
 export type NodeAccessResponse = z.infer<typeof nodeAccessResponseSchema>;
+export type SecretLevel = z.infer<typeof secretLevelSchema>;
+export type NodeSecretParams = z.infer<typeof nodeSecretParamsSchema>;
+export type SetNodeSecretBody = z.infer<typeof setNodeSecretBodySchema>;
+export type SecretConflictError = z.infer<typeof secretConflictErrorSchema>;
 export type VaultNotFoundError = z.infer<typeof vaultNotFoundErrorSchema>;
 export type NodeNotFoundError = z.infer<typeof nodeNotFoundErrorSchema>;
 export type NameConflictError = z.infer<typeof nameConflictErrorSchema>;
