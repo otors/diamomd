@@ -1,4 +1,5 @@
 import type { OpenNoteResponse, SyncTicketResponse } from "@diamomd/shared/notes";
+import type { VaultNode } from "@diamomd/shared/vaults";
 import { eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,7 +28,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await app.db.execute(sql`TRUNCATE nodes CASCADE`);
+  await app.db.execute(sql`TRUNCATE users, nodes CASCADE`);
 });
 
 afterEach(() => {
@@ -63,22 +64,27 @@ async function connect(noteId: string) {
   return { doc, provider, text: doc.getText("content") };
 }
 
-/** Status code of the HTTP response that refused the upgrade, or "open" if the socket opened. */
-function upgradeStatus(url: string) {
-  return new Promise<number | "open">((resolve, reject) => {
-    const socket = new WebSocket(url);
+/** Close code and reason when the server rejects a WebSocket right after upgrade. */
+function closeDetails(url: string, headers?: Record<string, string>) {
+  return new Promise<{ code: number; reason: string }>((resolve, reject) => {
+    const socket = new WebSocket(url, { headers });
     socket.on("unexpected-response", (_request, response) => {
-      resolve(response.statusCode ?? 0);
+      reject(new Error(`Unexpected HTTP response ${response.statusCode}`));
       socket.terminate();
     });
-    socket.on("open", () => {
-      resolve("open");
-      socket.terminate();
-    });
-    socket.on("error", (error) => {
-      if (!error.message.startsWith("Unexpected server response")) reject(error);
-    });
+    socket.on("close", (code, reason) => resolve({ code, reason: reason.toString() }));
+    socket.on("error", reject);
   });
+}
+
+async function signUp(username: string) {
+  const response = await app.inject({
+    method: "POST",
+    url: "/auth/sign-up/email",
+    payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
+  });
+  expect(response.statusCode).toBe(200);
+  return String(response.headers["set-cookie"]).split(";")[0]!;
 }
 
 describe("sync WebSocket", () => {
@@ -175,58 +181,156 @@ describe("sync persistence", () => {
   });
 });
 
-describe("sync WebSocket upgrade checks", () => {
-  it("refuses a connection without a ticket", async () => {
+describe("sync WebSocket connection checks", () => {
+  it("closes with 4401 without a ticket and does not load the note", async () => {
     const note = await openNote("private");
 
-    expect(await upgradeStatus(`${syncUrl}/${note.id}`)).toBe(401);
+    expect(await closeDetails(`${syncUrl}/${note.id}`)).toEqual({ code: 4401, reason: "unauthorized" });
+    expect(app.sync.hasDocument(note.id)).toBe(false);
   });
 
-  it("refuses a ticket that is unknown", async () => {
+  it("closes with 4401 for an unknown ticket and does not load the note", async () => {
     const note = await openNote("private");
 
-    expect(await upgradeStatus(`${syncUrl}/${note.id}?ticket=made-up`)).toBe(401);
+    expect(await closeDetails(`${syncUrl}/${note.id}?ticket=made-up`)).toEqual({
+      code: 4401,
+      reason: "unauthorized",
+    });
+    expect(app.sync.hasDocument(note.id)).toBe(false);
   });
 
-  it("refuses a ticket that was already used", async () => {
+  it("closes with 4401 when reusing a ticket and does not load the note", async () => {
     const note = await openNote("private");
     const ticket = await ticketFor(note.id);
 
-    expect(await upgradeStatus(`${syncUrl}/${note.id}?ticket=${ticket}`)).toBe("open");
-    expect(await upgradeStatus(`${syncUrl}/${note.id}?ticket=${ticket}`)).toBe(401);
+    const first = await connect(note.id);
+    expect(app.sync.hasDocument(note.id)).toBe(true);
+    first.provider.destroy();
+    await vi.waitFor(() => expect(app.sync.hasDocument(note.id)).toBe(false));
+
+    // Reuse a freshly issued ticket after consuming it once.
+    const socket = new WebSocket(`${syncUrl}/${note.id}?ticket=${ticket}`);
+    const firstClose = new Promise<{ code: number; reason: string }>((resolve) =>
+      socket.on("close", (code, reason) => resolve({ code, reason: reason.toString() })),
+    );
+    await new Promise<void>((resolve) => socket.on("open", () => resolve()));
+    socket.close();
+    await firstClose;
+
+    const reusedTicket = await ticketFor(note.id);
+    const second = new WebSocket(`${syncUrl}/${note.id}?ticket=${reusedTicket}`);
+    await new Promise<void>((resolve) => second.on("open", () => resolve()));
+    second.close();
+    await vi.waitFor(() => expect(app.sync.hasDocument(note.id)).toBe(false));
+
+    expect(await closeDetails(`${syncUrl}/${note.id}?ticket=${reusedTicket}`)).toEqual({
+      code: 4401,
+      reason: "unauthorized",
+    });
+    expect(app.sync.hasDocument(note.id)).toBe(false);
   });
 
-  it("refuses a ticket issued for another note", async () => {
+  it("closes with 4401 for a ticket issued for another note", async () => {
     const note = await openNote("private");
     const other = await openNote("other");
 
-    expect(await upgradeStatus(`${syncUrl}/${note.id}?ticket=${await ticketFor(other.id)}`)).toBe(401);
+    expect(await closeDetails(`${syncUrl}/${note.id}?ticket=${await ticketFor(other.id)}`)).toEqual({
+      code: 4401,
+      reason: "unauthorized",
+    });
+    expect(app.sync.hasDocument(note.id)).toBe(false);
   });
 
-  it("refuses a ticket that has expired", async () => {
+  it("closes with 4401 when the ticket has expired", async () => {
     const note = await openNote("private");
     const ticket = await ticketFor(note.id);
 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 30_000);
 
-    expect(await upgradeStatus(`${syncUrl}/${note.id}?ticket=${ticket}`)).toBe(401);
+    expect(await closeDetails(`${syncUrl}/${note.id}?ticket=${ticket}`)).toEqual({
+      code: 4401,
+      reason: "unauthorized",
+    });
+    expect(app.sync.hasDocument(note.id)).toBe(false);
   });
 
-  it("gives the same answer for a note that does not exist, so it reveals nothing", async () => {
-    expect(await upgradeStatus(`${syncUrl}/44444444-4444-4444-8444-444444444444?ticket=made-up`)).toBe(401);
+  it("gives the same 4401 close for a note that does not exist when the ticket is invalid", async () => {
+    const missingId = "44444444-4444-4444-8444-444444444444";
+    expect(await closeDetails(`${syncUrl}/${missingId}?ticket=made-up`)).toEqual({
+      code: 4401,
+      reason: "unauthorized",
+    });
+    expect(app.sync.hasDocument(missingId)).toBe(false);
   });
 
-  it("refuses a valid ticket once its note is gone", async () => {
+  it("closes with 4404 for a valid ticket once its note is gone, without loading it", async () => {
     const note = await openNote("deleted");
     const ticket = await ticketFor(note.id);
     await app.db.execute(sql`DELETE FROM nodes WHERE id = ${note.id}`);
 
-    expect(await upgradeStatus(`${syncUrl}/${note.id}?ticket=${ticket}`)).toBe(404);
+    expect(await closeDetails(`${syncUrl}/${note.id}?ticket=${ticket}`)).toEqual({
+      code: 4404,
+      reason: "note_not_found",
+    });
+    expect(app.sync.hasDocument(note.id)).toBe(false);
   });
 
-  it("refuses an id that is not a UUID", async () => {
-    expect(await upgradeStatus(`${syncUrl}/not-a-uuid?ticket=made-up`)).toBe(400);
+  it("closes with 4403 for a valid ticket when the viewer has no write permission, without loading it", async () => {
+    const aliceCookie = await signUp("Alice");
+    const treasureRes = await app.inject({
+      method: "POST",
+      url: "/nodes",
+      payload: { parentId: null, name: "Work", isFolder: true },
+      headers: { cookie: aliceCookie },
+    });
+    const treasureId = treasureRes.json<VaultNode>().id;
+    const noteRes = await app.inject({
+      method: "POST",
+      url: "/nodes",
+      payload: { parentId: treasureId, name: "Plan", isFolder: false },
+      headers: { cookie: aliceCookie },
+    });
+    const noteId = noteRes.json<VaultNode>().id;
+
+    // Make the note public_write so an anonymous viewer can obtain a ticket, then revoke access.
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${treasureId}/access`,
+      payload: { mode: "public_write" },
+      headers: { cookie: aliceCookie },
+    });
+    const ticket = await ticketFor(noteId);
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${treasureId}/access`,
+      payload: { mode: "private" },
+      headers: { cookie: aliceCookie },
+    });
+
+    expect(await closeDetails(`${syncUrl}/${noteId}?ticket=${ticket}`)).toEqual({
+      code: 4403,
+      reason: "forbidden",
+    });
+    expect(app.sync.hasDocument(noteId)).toBe(false);
+  });
+
+  it("refuses an id that is not a UUID before the upgrade with 400", async () => {
+    const status = await new Promise<number>((resolve, reject) => {
+      const socket = new WebSocket(`${syncUrl}/not-a-uuid?ticket=made-up`);
+      socket.on("unexpected-response", (_request, response) => {
+        resolve(response.statusCode ?? 0);
+        socket.terminate();
+      });
+      socket.on("open", () => {
+        socket.terminate();
+        reject(new Error("Expected HTTP 400 before upgrade"));
+      });
+      socket.on("error", (error) => {
+        if (!error.message.startsWith("Unexpected server response")) reject(error);
+      });
+    });
+    expect(status).toBe(400);
   });
 });
 
