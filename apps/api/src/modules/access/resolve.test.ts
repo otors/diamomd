@@ -54,6 +54,7 @@ describe("resolveAccess: level table", () => {
     ["public_read", "read-only secret", as(null, [grant("n", "read")]), "read"],
     ["public_write", "everyone", ANONYMOUS, "write"],
     ["public_write", "owner", as(ALICE), "write"],
+    ["public_write", "read-write allowlist", as(ANA), "write"],
     ["public_write", "read-only allowlist", as(BOB), "write"],
     ["public_write", "read-only secret", as(null, [grant("n", "read")]), "write"],
     ["private", "everyone", ANONYMOUS, "none"],
@@ -128,11 +129,14 @@ describe("resolveAccess: owner and lists", () => {
     expect(resolveAccess(as(ALICE), chain(["n", s]))).toMatchObject({ level: "write", isOwner: true });
   });
 
-  it("gives someone on both allowlists the higher level", () => {
-    const s = settings("private", { readWriteUsers: [ANA], readOnlyUsers: [ANA] });
+  it.each(["private", "public_read", "public_write"] as const)(
+    "gives someone on both allowlists the higher level (%s)",
+    (mode) => {
+      const s = settings(mode, { readWriteUsers: [ANA], readOnlyUsers: [ANA] });
 
-    expect(resolveAccess(as(ANA), chain(["n", s])).level).toBe("write");
-  });
+      expect(resolveAccess(as(ANA), chain(["n", s])).level).toBe("write");
+    },
+  );
 
   it("isn't owner for anyone else", () => {
     const s = settings("private", { readWriteUsers: [ANA] });

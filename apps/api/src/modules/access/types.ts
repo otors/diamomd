@@ -1,6 +1,6 @@
-import type { AccessMode, SecretLevel } from "@diamomd/shared/vaults";
+import type { AccessMode, AllowlistLevel, SecretLevel } from "@diamomd/shared/vaults";
 
-export type { AccessMode, SecretLevel };
+export type { AccessMode, AllowlistLevel, SecretLevel };
 
 export type AccessLevel = "none" | "read" | "write";
 

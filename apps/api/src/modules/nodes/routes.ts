@@ -1,10 +1,13 @@
 import { MAX_SEGMENTS } from "@diamomd/shared/names";
+import { userNotFoundErrorSchema } from "@diamomd/shared/users";
 import {
+  allowlistConflictErrorSchema,
   createNodeBodySchema,
   forbiddenErrorSchema,
   invalidPathErrorSchema,
   nameConflictErrorSchema,
   nodeAccessResponseSchema,
+  nodeAllowlistParamsSchema,
   nodeNotFoundErrorSchema,
   nodeParamsSchema,
   nodeSecretParamsSchema,
@@ -19,7 +22,14 @@ import {
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { getViewerId } from "../../util/auth/viewer.js";
-import { clearNodeMode, removeNodeSecret, setNodeMode, setNodeSecret } from "../access/service.js";
+import {
+  addAllowlistUser,
+  clearNodeMode,
+  removeAllowlistUser,
+  removeNodeSecret,
+  setNodeMode,
+  setNodeSecret,
+} from "../access/service.js";
 import { createOwnedNode, deleteNode, renameNode } from "./service.js";
 
 const fastifyErrorSchema = z.object({
@@ -33,6 +43,7 @@ const nodeNotFound = { error: "NODE_NOT_FOUND", message: "No anonymous node has 
 const ownedNodeNotFound = { error: "NODE_NOT_FOUND", message: "No owned node has this id." } as const;
 const notOwner = { error: "FORBIDDEN", message: "Only the owner can change who has access." } as const;
 const signInToChangeAccess = { error: "UNAUTHENTICATED", message: "Sign in to change who has access." } as const;
+const userNotFound = { error: "USER_NOT_FOUND", message: "No user has this username." } as const;
 
 export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
   fastify.post(
@@ -222,6 +233,89 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
       if (result.status === "not_found") return reply.code(404).send(ownedNodeNotFound);
       if (result.status === "forbidden") return reply.code(403).send(notOwner);
       return reply.code(204).send(null);
+    },
+  );
+
+  fastify.put(
+    "/nodes/:nodeId/access/allowlists/:level/:username",
+    {
+      schema: {
+        tags: ["Nodes"],
+        summary: "Add a user to a node's read-only or read-write list",
+        description:
+          "Owner only. On a private node both lists apply; on a public read-only node only the read-write list does. " +
+          "A user on both lists gets the higher level. The node needs its own access mode first (409), and the " +
+          "username must exist (404). Adding someone already on the list succeeds. Anonymous nodes answer 404.",
+        params: nodeAllowlistParamsSchema,
+        response: {
+          204: z.null().describe("Added"),
+          400: fastifyErrorSchema,
+          401: unauthenticatedErrorSchema,
+          403: forbiddenErrorSchema,
+          404: z.union([nodeNotFoundErrorSchema, userNotFoundErrorSchema]),
+          409: allowlistConflictErrorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const viewerId = await getViewerId(request);
+      if (!viewerId) return reply.code(401).send(signInToChangeAccess);
+
+      const { nodeId, level, username } = request.params;
+      const result = await addAllowlistUser(fastify.db, viewerId, nodeId, level, username);
+      switch (result.status) {
+        case "ok":
+          return reply.code(204).send(null);
+        case "not_found":
+          return reply.code(404).send(ownedNodeNotFound);
+        case "forbidden":
+          return reply.code(403).send(notOwner);
+        case "user_not_found":
+          return reply.code(404).send(userNotFound);
+        case "no_settings":
+          return reply.code(409).send({
+            error: "ALLOWLIST_CONFLICT" as const,
+            message: "Give this node its own access mode before adding people.",
+          });
+      }
+    },
+  );
+
+  fastify.delete(
+    "/nodes/:nodeId/access/allowlists/:level/:username",
+    {
+      schema: {
+        tags: ["Nodes"],
+        summary: "Remove a user from a node's read-only or read-write list",
+        description:
+          "Owner only. Succeeds when the user wasn't on the list; the username must exist (404). " +
+          "Anonymous nodes answer 404.",
+        params: nodeAllowlistParamsSchema,
+        response: {
+          204: z.null().describe("Removed"),
+          400: fastifyErrorSchema,
+          401: unauthenticatedErrorSchema,
+          403: forbiddenErrorSchema,
+          404: z.union([nodeNotFoundErrorSchema, userNotFoundErrorSchema]),
+        },
+      },
+    },
+    async (request, reply) => {
+      const viewerId = await getViewerId(request);
+      if (!viewerId) return reply.code(401).send(signInToChangeAccess);
+
+      const { nodeId, level, username } = request.params;
+      const result = await removeAllowlistUser(fastify.db, viewerId, nodeId, level, username);
+      switch (result.status) {
+        case "ok":
+          return reply.code(204).send(null);
+        case "not_found":
+          return reply.code(404).send(ownedNodeNotFound);
+        case "forbidden":
+          return reply.code(403).send(notOwner);
+        case "user_not_found":
+          return reply.code(404).send(userNotFound);
+      }
     },
   );
 
