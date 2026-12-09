@@ -1,7 +1,7 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { DrizzleDatabase } from "../../db/client.js";
-import { nodeAccessSettings, nodeSecrets, nodes } from "../../db/schema.js";
+import { nodeAccessSettings, nodeAllowlistEntries, nodeSecrets, nodes } from "../../db/schema.js";
 import type { PasswordHasher } from "../../util/password.js";
 import { resolveAccess } from "./resolve.js";
 import {
@@ -21,6 +21,8 @@ export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Prom
     owner_id: string | null;
     mode: AccessMode | null;
     secrets: StoredSecret[];
+    read_write_users: string[];
+    read_only_users: string[];
   }>(sql`
     WITH RECURSIVE chain(id, parent_id, owner_id, depth) AS (
       SELECT id, parent_id, owner_id, 0
@@ -36,7 +38,19 @@ export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Prom
        FROM ${nodeSecrets} ns
        WHERE ns.node_id = c.id),
       '[]'::json
-    ) AS secrets
+    ) AS secrets,
+    COALESCE(
+      (SELECT json_agg(ae.user_id ORDER BY ae.user_id)
+       FROM ${nodeAllowlistEntries} ae
+       WHERE ae.node_id = c.id AND ae.level = 'write'),
+      '[]'::json
+    ) AS read_write_users,
+    COALESCE(
+      (SELECT json_agg(ae.user_id ORDER BY ae.user_id)
+       FROM ${nodeAllowlistEntries} ae
+       WHERE ae.node_id = c.id AND ae.level = 'read'),
+      '[]'::json
+    ) AS read_only_users
     FROM chain c
     LEFT JOIN ${nodeAccessSettings} s ON s.node_id = c.id
     WHERE NOT c.is_cycle
@@ -51,7 +65,13 @@ export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Prom
     nodes: result.rows.map((row) => ({
       nodeId: row.id,
       settings: row.mode
-        ? { mode: row.mode, readWriteUsers: [], readOnlyUsers: [], secrets: row.secrets, blacklist: null }
+        ? {
+            mode: row.mode,
+            readWriteUsers: row.read_write_users,
+            readOnlyUsers: row.read_only_users,
+            secrets: row.secrets,
+            blacklist: null,
+          }
         : null,
     })),
   };

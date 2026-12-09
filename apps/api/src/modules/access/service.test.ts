@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
-import { nodeAccessSettings, nodeSecrets, nodes, users } from "../../db/schema.js";
+import { nodeAccessSettings, nodeAllowlistEntries, nodeSecrets, nodes, users } from "../../db/schema.js";
 import type { AccessMode } from "./types.js";
 import { getNodeAccess, loadAccessChain } from "./service.js";
 
@@ -80,6 +80,28 @@ describe("loadAccessChain", () => {
     ]);
   });
 
+  it("lists each node's read-write and read-only users", async () => {
+    const alice = await createUser("alice");
+    const bob = await createUser("bob");
+    const carol = await createUser("carol");
+    const treasure = await createNode("t", alice);
+    const folder = await createNode("f", alice, treasure);
+    await setMode(treasure, "private");
+    await setMode(folder, "private");
+    await app.db.insert(nodeAllowlistEntries).values([
+      { nodeId: treasure, userId: bob, level: "write" },
+      { nodeId: treasure, userId: bob, level: "read" },
+      { nodeId: treasure, userId: carol, level: "read" },
+      { nodeId: folder, userId: carol, level: "write" },
+    ]);
+
+    const chain = await loadAccessChain(app.db, folder);
+
+    expect(chain?.nodes[0]?.settings).toMatchObject({ readWriteUsers: [carol], readOnlyUsers: [] });
+    expect(chain?.nodes[1]?.settings?.readWriteUsers).toEqual([bob]);
+    expect(chain?.nodes[1]?.settings?.readOnlyUsers).toEqual([bob, carol].sort());
+  });
+
   it("returns null for a missing or anonymous node", async () => {
     const anonymous = await createNode("a", null);
 
@@ -139,6 +161,32 @@ describe("node_secrets", () => {
   });
 });
 
+describe("node_allowlist_entries", () => {
+  it("needs the node's own settings and goes away with them or with the user", async () => {
+    const alice = await createUser("alice");
+    const bob = await createUser("bob");
+    const carol = await createUser("carol");
+    const treasure = await createNode("t", alice);
+    const allow = (userId: string) =>
+      app.db.insert(nodeAllowlistEntries).values({ nodeId: treasure, userId, level: "read" });
+
+    await expect(allow(bob)).rejects.toThrow();
+
+    await setMode(treasure, "private");
+    await allow(bob);
+    await allow(carol);
+    await app.db.delete(users).where(eq(users.id, carol));
+
+    expect(await app.db.select({ userId: nodeAllowlistEntries.userId }).from(nodeAllowlistEntries)).toEqual([
+      { userId: bob },
+    ]);
+
+    await app.db.delete(nodeAccessSettings).where(eq(nodeAccessSettings.nodeId, treasure));
+
+    expect(await app.db.select().from(nodeAllowlistEntries)).toEqual([]);
+  });
+});
+
 describe("getNodeAccess", () => {
   it("resolves against the stored settings", async () => {
     const alice = await createUser("alice");
@@ -152,5 +200,20 @@ describe("getNodeAccess", () => {
 
     expect(await getNodeAccess(app.db, note, bob)).toMatchObject({ level: "none", governingNodeId: treasure });
     expect(await getNodeAccess(app.db, note, alice)).toMatchObject({ level: "write", isOwner: true });
+  });
+
+  it("uses only the governing node's allowlists", async () => {
+    const alice = await createUser("alice");
+    const bob = await createUser("bob");
+    const treasure = await createNode("t", alice);
+    const folder = await createNode("f", alice, treasure);
+    await setMode(treasure, "private");
+    await app.db.insert(nodeAllowlistEntries).values({ nodeId: treasure, userId: bob, level: "write" });
+
+    expect(await getNodeAccess(app.db, folder, bob)).toMatchObject({ level: "write" });
+
+    await setMode(folder, "private");
+
+    expect(await getNodeAccess(app.db, folder, bob)).toMatchObject({ level: "none", governingNodeId: folder });
   });
 });
