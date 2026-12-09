@@ -1,0 +1,252 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d8ffb667-7ae2-41ce-961f-bbfd5ed30dda",
+  "prevIds": [
+    "4abbe2e9-8574-4616-8a77-fab5ab726504"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "node_allowlist_level"
+      ],
+      "writes": [
+        "s|enum|public.node_allowlist_level",
+        "n|enum|public.node_allowlist_level",
+        "e|enum|public.node_allowlist_level",
+        "n|type|public.node_allowlist_level"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "node_allowlist_entries"
+      ],
+      "writes": [
+        "s|tbl|public.node_allowlist_entries",
+        "n|tbl|public.node_allowlist_entries",
+        "e|tbl|public.node_allowlist_entries",
+        "n|rel|public.node_allowlist_entries",
+        "n|type|public.node_allowlist_entries",
+        "n|rel|public.node_allowlist_entries_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.node_allowlist_level"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "node_allowlist_entries"
+      ],
+      "writes": [
+        "s|fk|public.node_allowlist_entries.node_allowlist_entries_PwLwXTNXkpxh_fkey",
+        "n|fk|public.node_allowlist_entries.node_allowlist_entries_PwLwXTNXkpxh_fkey",
+        "e|fk|public.node_allowlist_entries.node_allowlist_entries_PwLwXTNXkpxh_fkey",
+        "n|con|public.node_allowlist_entries.node_allowlist_entries_PwLwXTNXkpxh_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.node_allowlist_entries",
+        "n|sch|public",
+        "n|tbl|public.node_access_settings",
+        "n|sch|public",
+        "n|col|public.node_allowlist_entries.node_id",
+        "n|col|public.node_access_settings.node_id",
+        "e|uniqueness|public.node_access_settings.node_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "node_allowlist_entries"
+      ],
+      "writes": [
+        "s|fk|public.node_allowlist_entries.node_allowlist_entries_user_id_users_id_fkey",
+        "n|fk|public.node_allowlist_entries.node_allowlist_entries_user_id_users_id_fkey",
+        "e|fk|public.node_allowlist_entries.node_allowlist_entries_user_id_users_id_fkey",
+        "n|con|public.node_allowlist_entries.node_allowlist_entries_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.node_allowlist_entries",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.node_allowlist_entries.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "node_allowlist_entries",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "node_allowlist_level",
+        "values": [
+          "read",
+          "write"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_allowlist_entries",
+        "name": "node_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_allowlist_entries",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_allowlist_entries",
+        "name": "level",
+        "type": "node_allowlist_level",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_allowlist_entries",
+        "name": "created_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_allowlist_entries",
+        "name": "updated_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_allowlist_entries",
+        "name": "node_allowlist_entries_PwLwXTNXkpxh_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "node_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "node_access_settings",
+        "columnsTo": [
+          "node_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_allowlist_entries",
+        "name": "node_allowlist_entries_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "node_allowlist_entries",
+        "name": "node_allowlist_entries_pkey",
+        "columns": [
+          "node_id",
+          "user_id",
+          "level"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

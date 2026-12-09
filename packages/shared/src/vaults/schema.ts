@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { usernameSchema } from "../auth/schema.js";
 import { NODE_EXTENSIONS } from "../names/extensions.js";
 import { MAX_NAME_BYTES, MAX_PATH_BYTES } from "../names/limits.js";
 import { nameSchema } from "../names/schema.js";
@@ -148,6 +149,23 @@ export const secretConflictErrorSchema = z.object({
   message: z.string(),
 });
 
+export const ALLOWLIST_LEVELS = ["read", "write"] as const;
+
+export const allowlistLevelSchema = z
+  .enum(ALLOWLIST_LEVELS)
+  .describe("read: the read-only list. write: the read-write list.");
+
+export const nodeAllowlistParamsSchema = z.object({
+  nodeId: z.uuid(),
+  level: allowlistLevelSchema,
+  username: usernameSchema,
+});
+
+export const allowlistConflictErrorSchema = z.object({
+  error: z.literal("ALLOWLIST_CONFLICT"),
+  message: z.string(),
+});
+
 export const unauthenticatedErrorSchema = z.object({
   error: z.literal("UNAUTHENTICATED"),
   message: z.string(),
@@ -192,6 +210,9 @@ export type SecretLevel = z.infer<typeof secretLevelSchema>;
 export type NodeSecretParams = z.infer<typeof nodeSecretParamsSchema>;
 export type SetNodeSecretBody = z.infer<typeof setNodeSecretBodySchema>;
 export type SecretConflictError = z.infer<typeof secretConflictErrorSchema>;
+export type AllowlistLevel = z.infer<typeof allowlistLevelSchema>;
+export type NodeAllowlistParams = z.infer<typeof nodeAllowlistParamsSchema>;
+export type AllowlistConflictError = z.infer<typeof allowlistConflictErrorSchema>;
 export type VaultNotFoundError = z.infer<typeof vaultNotFoundErrorSchema>;
 export type NodeNotFoundError = z.infer<typeof nodeNotFoundErrorSchema>;
 export type NameConflictError = z.infer<typeof nameConflictErrorSchema>;
