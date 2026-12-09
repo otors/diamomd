@@ -28,7 +28,8 @@ function createMemoryStorage(initial: Record<string, string> = {}) {
 }
 
 describe("word lists", () => {
-  it("contains unique, single-word ASCII adjectives and gems yielding >= 1,500 combinations", () => {
+  it("contains 25 unique, single-word ASCII gems and adjectives yielding >= 1,500 combinations", () => {
+    expect(GEM_NAMES).toHaveLength(25);
     expect(new Set(GEM_ADJECTIVES).size).toBe(GEM_ADJECTIVES.length);
     expect(new Set(GEM_NAMES).size).toBe(GEM_NAMES.length);
     expect(GEM_ADJECTIVES.length * GEM_NAMES.length).toBeGreaterThanOrEqual(1_500);
@@ -51,9 +52,7 @@ describe("word lists", () => {
       "Onyx",
       "Agate",
       "Citrine",
-      "Beryl",
       "Pearl",
-      "Zircon",
     ];
     for (const gem of originalGems) {
       expect(GEM_NAMES).toContain(gem);
