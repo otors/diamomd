@@ -1,10 +1,10 @@
-import type { ACCESS_MODES } from "../../db/schema/nodes/access-settings.js";
+import type { AccessMode } from "@diamomd/shared/vaults";
+
+export type { AccessMode };
 
 export type AccessLevel = "none" | "read" | "write";
 
 export type SecretLevel = "read" | "write";
-
-export type AccessMode = (typeof ACCESS_MODES)[number];
 
 export type NodeAccessSettings = {
   mode: AccessMode;

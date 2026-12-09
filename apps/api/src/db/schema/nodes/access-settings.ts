@@ -1,8 +1,7 @@
+import { ACCESS_MODES } from "@diamomd/shared/vaults";
 import { pgEnum, snakeCase } from "drizzle-orm/pg-core";
 import { timeMetadata } from "../columns.helpers.js";
 import { nodes } from "./nodes.js";
-
-export const ACCESS_MODES = ["public_read", "public_write", "private"] as const;
 
 export const nodeAccessMode = pgEnum("node_access_mode", ACCESS_MODES);
 

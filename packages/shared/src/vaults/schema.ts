@@ -110,6 +110,21 @@ export const createNodeBodySchema = z.object({
   isFolder: z.boolean().describe("Ignored at the top level: a Treasure is always a folder."),
 });
 
+export const ACCESS_MODES = ["public_read", "public_write", "private"] as const;
+
+export const accessModeSchema = z
+  .enum(ACCESS_MODES)
+  .describe("public_read: everyone can read. public_write: everyone can edit. private: only the owner.");
+
+export const setNodeAccessBodySchema = z.object({
+  mode: accessModeSchema,
+});
+
+export const nodeAccessResponseSchema = z.object({
+  nodeId: z.uuid(),
+  mode: accessModeSchema,
+});
+
 export const unauthenticatedErrorSchema = z.object({
   error: z.literal("UNAUTHENTICATED"),
   message: z.string(),
@@ -147,6 +162,9 @@ export type NodeParams = z.infer<typeof nodeParamsSchema>;
 export type RenameNodeBody = z.infer<typeof renameNodeBodySchema>;
 export type RenameNodeResponse = z.infer<typeof renameNodeResponseSchema>;
 export type CreateNodeBody = z.infer<typeof createNodeBodySchema>;
+export type AccessMode = z.infer<typeof accessModeSchema>;
+export type SetNodeAccessBody = z.infer<typeof setNodeAccessBodySchema>;
+export type NodeAccessResponse = z.infer<typeof nodeAccessResponseSchema>;
 export type VaultNotFoundError = z.infer<typeof vaultNotFoundErrorSchema>;
 export type NodeNotFoundError = z.infer<typeof nodeNotFoundErrorSchema>;
 export type NameConflictError = z.infer<typeof nameConflictErrorSchema>;

@@ -78,6 +78,30 @@ describe("loadAccessChain", () => {
   });
 });
 
+describe("node_access_settings", () => {
+  it("accepts settings on an owned node and refuses them on an anonymous one", async () => {
+    const alice = await createUser("alice");
+    const owned = await createNode("t", alice);
+    const anonymousVault = await createNode("v", null);
+    const anonymousNote = await createNode("n", null, anonymousVault);
+
+    await expect(setMode(owned, "private")).resolves.toBeDefined();
+    await expect(setMode(anonymousVault, "private")).rejects.toThrow();
+    await expect(setMode(anonymousNote, "public_write")).rejects.toThrow();
+  });
+
+  it("refuses moving existing settings onto an anonymous node", async () => {
+    const alice = await createUser("alice");
+    const owned = await createNode("t", alice);
+    const anonymous = await createNode("v", null);
+    await setMode(owned, "private");
+
+    await expect(
+      app.db.update(nodeAccessSettings).set({ nodeId: anonymous }).where(eq(nodeAccessSettings.nodeId, owned)),
+    ).rejects.toThrow();
+  });
+});
+
 describe("getNodeAccess", () => {
   it("resolves against the stored settings", async () => {
     const alice = await createUser("alice");

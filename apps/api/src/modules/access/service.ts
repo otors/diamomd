@@ -1,8 +1,8 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { DrizzleDatabase } from "../../db/client.js";
 import { nodeAccessSettings, nodes } from "../../db/schema.js";
 import { resolveAccess } from "./resolve.js";
-import type { AccessChain, AccessMode, AccessResult } from "./types.js";
+import { isHidden, type AccessChain, type AccessMode, type AccessResult } from "./types.js";
 
 /** Null for a missing node or an anonymous one: anonymous notes never go through the resolver. */
 export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Promise<AccessChain | null> {
@@ -35,6 +35,43 @@ export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Prom
         : null,
     })),
   };
+}
+
+export type ChangeNodeAccessResult = { status: "ok" } | { status: "not_found" } | { status: "forbidden" };
+
+async function checkOwner(db: DrizzleDatabase, viewerId: string, nodeId: string): Promise<ChangeNodeAccessResult> {
+  const access = await getNodeAccess(db, nodeId, viewerId);
+  if (!access || isHidden(access)) return { status: "not_found" };
+  if (!access.isOwner) return { status: "forbidden" };
+  return { status: "ok" };
+}
+
+export async function setNodeMode(
+  db: DrizzleDatabase,
+  viewerId: string,
+  nodeId: string,
+  mode: AccessMode,
+): Promise<ChangeNodeAccessResult> {
+  const check = await checkOwner(db, viewerId, nodeId);
+  if (check.status !== "ok") return check;
+
+  await db
+    .insert(nodeAccessSettings)
+    .values({ nodeId, mode })
+    .onConflictDoUpdate({ target: nodeAccessSettings.nodeId, set: { mode, updatedAt: sql`now()` } });
+  return check;
+}
+
+export async function clearNodeMode(
+  db: DrizzleDatabase,
+  viewerId: string,
+  nodeId: string,
+): Promise<ChangeNodeAccessResult> {
+  const check = await checkOwner(db, viewerId, nodeId);
+  if (check.status !== "ok") return check;
+
+  await db.delete(nodeAccessSettings).where(eq(nodeAccessSettings.nodeId, nodeId));
+  return check;
 }
 
 export async function getNodeAccess(
