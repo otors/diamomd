@@ -33,6 +33,7 @@ import { MarkdownPreview } from "@/components/editor/markdown-preview";
 import { EditorTabList } from "@/components/editor/editor-tabs";
 import { MarkdownEditor } from "@/components/editor/markdown-editor";
 import { OnlineAvatarList } from "@/components/editor/online-avatar-list";
+import { SyncStatusBanner } from "@/components/editor/sync-status-banner";
 import { ViewModeSwitch } from "@/components/editor/view-mode-switch";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -883,40 +884,47 @@ function EditorPage({
                   />
                 ) : (
                   <>
-                    {/* Flutua no canto do painel (fora do fluxo) para a área de escrita ficar colada nas abas.
-                      Em painéis estreitos a coluna de texto encosta na borda; aí o switch sai da frente da barra de rolagem. */}
-                    <ViewModeSwitch
-                      className="absolute top-2.5 right-4 z-10 flex @max-[920px]:right-[calc((100cqw-min(760px,100cqw-64px))/2+1.25rem)]"
-                      previewing={previewing}
-                      onPreviewingChange={setPreviewing}
+                    <SyncStatusBanner
+                      initialized={yjsRoom.initialized}
+                      status={yjsRoom.status}
+                      permanentError={yjsRoom.permanentError}
                     />
-                    {/* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
-                  O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */}
-                    <MarkdownEditor
-                      key={readyNote ? readyNote.id : activeTab}
-                      noteId={readyNote?.id ?? null}
-                      yjsRoom={yjsRoom}
-                      requestSyncTicket={source.requestSyncTicket}
-                      onTextChange={readyNote ? (text) => setLiveText({ noteId: readyNote.id, text }) : undefined}
-                      className={cn(
-                        "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
-                        previewing && "hidden",
-                      )}
-                    />
-                    {/* Mesma rolagem nativa do editor: a barra fica na borda da coluna de escrita, não do painel. */}
-                    {previewing && (
-                      <div
-                        tabIndex={0}
-                        aria-label="Viewer"
-                        className="mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 overflow-y-scroll border-x border-border px-18 pt-13 pb-40 outline-none [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
-                      >
-                        {currentMarkdown.trim() ? (
-                          <MarkdownPreview value={currentMarkdown} />
-                        ) : (
-                          <p className="text-muted-foreground">Nothing to preview yet.</p>
+                    <div className="relative flex min-h-0 flex-1 flex-col">
+                      {/* Flutua no canto do painel (fora do fluxo) para a área de escrita ficar colada nas abas.
+                        Em painéis estreitos a coluna de texto encosta na borda; aí o switch sai da frente da barra de rolagem. */}
+                      <ViewModeSwitch
+                        className="absolute top-2.5 right-4 z-10 flex @max-[920px]:right-[calc((100cqw-min(760px,100cqw-64px))/2+1.25rem)]"
+                        previewing={previewing}
+                        onPreviewingChange={setPreviewing}
+                      />
+                      {/* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
+                    O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */}
+                      <MarkdownEditor
+                        key={readyNote ? readyNote.id : activeTab}
+                        noteId={readyNote?.id ?? null}
+                        yjsRoom={yjsRoom}
+                        requestSyncTicket={source.requestSyncTicket}
+                        onTextChange={readyNote ? (text) => setLiveText({ noteId: readyNote.id, text }) : undefined}
+                        className={cn(
+                          "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
+                          previewing && "hidden",
                         )}
-                      </div>
-                    )}
+                      />
+                      {/* Mesma rolagem nativa do editor: a barra fica na borda da coluna de escrita, não do painel. */}
+                      {previewing && (
+                        <div
+                          tabIndex={0}
+                          aria-label="Viewer"
+                          className="mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 overflow-y-scroll border-x border-border px-18 pt-13 pb-40 outline-none [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+                        >
+                          {currentMarkdown.trim() ? (
+                            <MarkdownPreview value={currentMarkdown} />
+                          ) : (
+                            <p className="text-muted-foreground">Nothing to preview yet.</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </>
                 )}
               </TabsContent>
