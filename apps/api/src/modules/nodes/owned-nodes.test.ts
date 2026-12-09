@@ -3,7 +3,8 @@ import type { VaultNode } from "@diamomd/shared/vaults";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
-import { nodeContent, nodes } from "../../db/schema.js";
+import { nodeAccessSettings, nodeContent, nodes } from "../../db/schema.js";
+import type { AccessMode } from "../access/types.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 
@@ -201,5 +202,52 @@ describe("owned vaults (Treasures)", () => {
     expect((await ticketFor(alice.cookie)).statusCode).toBe(200);
     expect((await ticketFor(bob.cookie)).statusCode).toBe(404);
     expect((await ticketFor()).statusCode).toBe(404);
+  });
+});
+
+describe("access settings on owned nodes", () => {
+  const setMode = (nodeId: string, mode: AccessMode) => app.db.insert(nodeAccessSettings).values({ nodeId, mode });
+  const read = (id: string, cookie?: string) =>
+    app.inject({ method: "GET", url: `/notes/${id}`, headers: cookie ? { cookie } : {} });
+  const ticket = (id: string, cookie?: string) =>
+    app.inject({ method: "POST", url: `/notes/${id}/sync-ticket`, headers: cookie ? { cookie } : {} });
+
+  it("hides everything under a private Treasure from everyone but the owner", async () => {
+    const { alice, treasure, folder, note } = await aliceWorkspace();
+    const bob = await signUp("Bob");
+    await setMode(treasure.id, "private");
+
+    expect((await read(note.id)).statusCode).toBe(404);
+    expect((await read(note.id, bob.cookie)).statusCode).toBe(404);
+    expect((await read(note.id, alice.cookie)).statusCode).toBe(200);
+    expect((await createNode({ parentId: folder.id, name: "Bob's" }, bob.cookie)).statusCode).toBe(404);
+  });
+
+  it("lets a note with its own public settings be read inside a private folder", async () => {
+    const { folder, note } = await aliceWorkspace();
+    const bob = await signUp("Bob");
+    await setMode(folder.id, "private");
+    await setMode(note.id, "public_read");
+
+    expect((await read(note.id)).statusCode).toBe(200);
+    expect((await createNode({ parentId: folder.id, name: "Bob's" }, bob.cookie)).statusCode).toBe(404);
+    expect((await createNode({ parentId: note.id, name: "Bob's" }, bob.cookie)).statusCode).toBe(403);
+  });
+
+  it("lets anyone write under a public read-write node, owned by the Treasure's owner", async () => {
+    const { alice, folder, note } = await aliceWorkspace();
+    await setMode(folder.id, "public_write");
+
+    const response = await createNode({ parentId: folder.id, name: "Visitor" });
+
+    expect(response.statusCode).toBe(200);
+    expect(await ownerOf(response.json<VaultNode>().id)).toBe(alice.id);
+    expect((await ticket(note.id)).statusCode).toBe(200);
+  });
+
+  it("refuses anonymous creation under a node that is only readable", async () => {
+    const { folder } = await aliceWorkspace();
+
+    expect((await createNode({ parentId: folder.id, name: "Visitor" })).statusCode).toBe(403);
   });
 });

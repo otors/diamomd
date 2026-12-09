@@ -3,6 +3,7 @@ import type { NoteResponse, OpenNoteResponse } from "@diamomd/shared/notes";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { DrizzleDatabase } from "../../db/client.js";
 import { nodeContent, nodes } from "../../db/schema.js";
+import { getNodeAccess } from "../access/service.js";
 import { openSegmentPath, type Transaction } from "../nodes/segments.js";
 
 type Executor = DrizzleDatabase | Transaction;
@@ -37,8 +38,16 @@ export async function readNoteText(db: Executor, id: string): Promise<NoteRespon
   return row;
 }
 
-export async function getNoteText(db: DrizzleDatabase, id: string): Promise<NoteResponse | undefined> {
-  return readNoteText(db, id);
+export async function getNoteText(
+  db: DrizzleDatabase,
+  id: string,
+  viewerId: string | null,
+): Promise<NoteResponse | undefined> {
+  const note = await readNoteText(db, id);
+  if (!note) return undefined;
+  const access = await getNodeAccess(db, id, viewerId);
+  if (access?.level === "none") return undefined;
+  return note;
 }
 
 /** TEMPORARY(R3): replaced by Yjs persistence. Last write wins. Returns false if the note does not exist. */

@@ -10,6 +10,7 @@ import {
 } from "@diamomd/shared/notes";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
+import { getViewerId } from "../../util/auth/viewer.js";
 import { fastifyErrorSchema } from "../../util/fastify-error-schema.js";
 import { getNoteText, openAnonymousNote, saveNoteText } from "./service.js";
 
@@ -57,7 +58,7 @@ export const notesRoutes: FastifyPluginAsyncZod = async (fastify) => {
       },
     },
     async (request, reply) => {
-      const note = await getNoteText(fastify.db, request.params.id);
+      const note = await getNoteText(fastify.db, request.params.id, await getViewerId(request));
       if (!note) return reply.code(404).send(notFound);
       return note;
     },

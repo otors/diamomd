@@ -1,0 +1,95 @@
+import { eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { buildApp } from "../../app.js";
+import { nodeAccessSettings, nodes, users } from "../../db/schema.js";
+import type { AccessMode } from "./types.js";
+import { getNodeAccess, loadAccessChain } from "./service.js";
+
+let app: Awaited<ReturnType<typeof buildApp>>;
+
+beforeAll(async () => {
+  app = await buildApp();
+  await app.ready();
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+beforeEach(async () => {
+  await app.db.execute(sql`TRUNCATE users, nodes CASCADE`);
+});
+
+async function createUser(username: string) {
+  const [user] = await app.db
+    .insert(users)
+    .values({ name: username, email: `${username}@example.com`, username })
+    .returning({ id: users.id });
+  return user!.id;
+}
+
+async function createNode(name: string, ownerId: string | null, parentId: string | null = null) {
+  const [node] = await app.db
+    .insert(nodes)
+    .values({ name, displayName: name, ownerId, parentId, isFolder: true })
+    .returning({ id: nodes.id });
+  return node!.id;
+}
+
+const setMode = (nodeId: string, mode: AccessMode) => app.db.insert(nodeAccessSettings).values({ nodeId, mode });
+
+describe("loadAccessChain", () => {
+  it("returns the node and its ancestors in order, with the settings each one has", async () => {
+    const alice = await createUser("alice");
+    const treasure = await createNode("t", alice);
+    const folder = await createNode("f", alice, treasure);
+    const note = await createNode("n", alice, folder);
+    await setMode(folder, "private");
+
+    expect(await loadAccessChain(app.db, note)).toEqual({
+      ownerId: alice,
+      nodes: [
+        { nodeId: note, settings: null },
+        {
+          nodeId: folder,
+          settings: { mode: "private", readWriteUsers: [], readOnlyUsers: [], secretLevels: [], blacklist: null },
+        },
+        { nodeId: treasure, settings: null },
+      ],
+    });
+  });
+
+  it("returns null for a missing or anonymous node", async () => {
+    const anonymous = await createNode("a", null);
+
+    expect(await loadAccessChain(app.db, anonymous)).toBeNull();
+    expect(await loadAccessChain(app.db, "00000000-0000-4000-8000-000000000000")).toBeNull();
+  });
+
+  it("stops when the parents loop back on themselves", async () => {
+    const alice = await createUser("alice");
+    const x = await createNode("x", alice);
+    const y = await createNode("y", alice, x);
+    await app.db.update(nodes).set({ parentId: y }).where(eq(nodes.id, x));
+
+    const chain = await loadAccessChain(app.db, x);
+
+    expect(chain?.nodes.map((node) => node.nodeId)).toEqual([x, y]);
+  });
+});
+
+describe("getNodeAccess", () => {
+  it("resolves against the stored settings", async () => {
+    const alice = await createUser("alice");
+    const bob = await createUser("bob");
+    const treasure = await createNode("t", alice);
+    const note = await createNode("n", alice, treasure);
+
+    expect(await getNodeAccess(app.db, note, bob)).toMatchObject({ level: "read", governingNodeId: null });
+
+    await setMode(treasure, "private");
+
+    expect(await getNodeAccess(app.db, note, bob)).toMatchObject({ level: "none", governingNodeId: treasure });
+    expect(await getNodeAccess(app.db, note, alice)).toMatchObject({ level: "write", isOwner: true });
+  });
+});

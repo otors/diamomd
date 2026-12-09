@@ -3,7 +3,9 @@ import type { CreateNodeBody, RenameNodeResponse, VaultNode } from "@diamomd/sha
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { DrizzleDatabase } from "../../db/client.js";
 import { nodes } from "../../db/schema.js";
-import { canCreateTreasure } from "../users/access.js";
+import { resolveAccess } from "../access/resolve.js";
+import { loadAccessChain } from "../access/service.js";
+import { isHidden } from "../access/types.js";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -41,43 +43,27 @@ export type CreateOwnedNodeResult =
   | { status: "too_deep" }
   | { status: "conflict" };
 
-async function depthOf(db: DrizzleDatabase, nodeId: string): Promise<number> {
-  const result = await db.execute<{ depth: number }>(sql`
-    WITH RECURSIVE ancestors AS (
-      SELECT id, parent_id, 1 AS depth
-      FROM ${nodes}
-      WHERE id = ${nodeId}
-      UNION ALL
-      SELECT n.id, n.parent_id, a.depth + 1
-      FROM ${nodes} n
-      INNER JOIN ancestors a ON n.id = a.parent_id
-      WHERE a.depth <= ${MAX_SEGMENTS}
-    )
-    SELECT max(depth)::int AS depth FROM ancestors
-  `);
-  return result.rows[0]?.depth ?? 0;
-}
-
 export async function createOwnedNode(
   db: DrizzleDatabase,
-  viewerId: string,
+  viewerId: string | null,
   { parentId, name: rawName, isFolder }: CreateNodeBody,
 ): Promise<CreateOwnedNodeResult> {
   const parsed = validateName(rawName);
   if (!parsed.ok) throw new Error(`Invalid node name passed to createOwnedNode: ${parsed.error.message}`);
 
-  let ownerId = viewerId;
-  if (parentId !== null) {
-    const [parent] = await db
-      .select({ ownerId: nodes.ownerId })
-      .from(nodes)
-      .where(and(eq(nodes.id, parentId), isNotNull(nodes.ownerId)));
-    if (!parent?.ownerId) return { status: "parent_not_found" };
-    ownerId = parent.ownerId;
+  let ownerId: string;
+  if (parentId === null) {
+    if (viewerId === null) return { status: "forbidden" };
+    ownerId = viewerId;
+  } else {
+    const chain = await loadAccessChain(db, parentId);
+    if (!chain) return { status: "parent_not_found" };
+    const access = resolveAccess({ userId: viewerId, grants: [] }, chain);
+    if (isHidden(access)) return { status: "parent_not_found" };
+    if (access.level !== "write") return { status: "forbidden" };
+    if (chain.nodes.length >= MAX_SEGMENTS) return { status: "too_deep" };
+    ownerId = chain.ownerId;
   }
-
-  if (!canCreateTreasure(viewerId, ownerId)) return { status: "forbidden" };
-  if (parentId !== null && (await depthOf(db, parentId)) >= MAX_SEGMENTS) return { status: "too_deep" };
 
   try {
     const [node] = await db
