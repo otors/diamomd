@@ -30,7 +30,7 @@ export function OnlineAvatarListView({ users }: { users: OnlineUser[] }) {
       <AvatarGroup role="list" aria-label="Online users" className="shrink-0">
         {visibleUsers.map((user) => {
           const label = formatUserLabel(user);
-          const { id: gemId, Icon: GemIcon } = getGemIcon(user.name, user.clientId);
+          const { id: gemId, Icon: GemIcon } = getGemIcon(user.name);
           return (
             <div key={user.clientId} role="listitem" className="inline-flex">
               <Tooltip>

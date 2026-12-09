@@ -1,4 +1,10 @@
-const LOCAL_USER_ID_STORAGE_KEY = "diamond:collab:user-id";
+import { GEM_ADJECTIVES } from "./gem-adjectives.js";
+import { GEM_NAMES } from "./gem-names.js";
+
+export { GEM_ADJECTIVES, GEM_NAMES };
+
+const SESSION_USER_STORAGE_KEY = "diamond:collab:session-user";
+const LEGACY_LOCAL_USER_ID_KEY = "diamond:collab:user-id";
 
 // Ordenada por máxima separação de matiz; todas passam WCAG AA (>= 4.83:1) com texto #ffffff.
 export const USER_COLOR_PALETTE = [
@@ -12,44 +18,6 @@ export const USER_COLOR_PALETTE = [
   "#4d7c0f", // olive
 ] as const;
 
-export const GEM_NAMES = [
-  "Diamond",
-  "Amethyst",
-  "Sapphire",
-  "Emerald",
-  "Ruby",
-  "Opal",
-  "Topaz",
-  "Quartz",
-  "Tourmaline",
-  "Jade",
-  "Onyx",
-  "Agate",
-  "Citrine",
-  "Beryl",
-  "Pearl",
-  "Zircon",
-] as const;
-
-export const GEM_ADJECTIVES = [
-  "Bold",
-  "Bright",
-  "Clever",
-  "Cosmic",
-  "Dazzling",
-  "Fearless",
-  "Gentle",
-  "Jovial",
-  "Keen",
-  "Loyal",
-  "Noble",
-  "Radiant",
-  "Serene",
-  "Subtle",
-  "Swift",
-  "Vivid",
-] as const;
-
 export type UserColor = {
   color: (typeof USER_COLOR_PALETTE)[number];
   colorLight: string;
@@ -59,13 +27,68 @@ export type LocalUser = UserColor & {
   name: string;
 };
 
-let memoryFallbackId: string | null = null;
+let memorySessionUser: LocalUser | null = null;
 
-function generateId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
+function clearLegacyLocalUserId(): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(LEGACY_LOCAL_USER_ID_KEY);
+    }
+  } catch {
+    // Ignore storage access errors in restricted environments.
   }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function isPaletteColor(value: unknown): value is (typeof USER_COLOR_PALETTE)[number] {
+  return typeof value === "string" && (USER_COLOR_PALETTE as readonly string[]).includes(value);
+}
+
+function isValidLocalUser(value: unknown): value is LocalUser {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.name === "string" &&
+    candidate.name.trim().length > 0 &&
+    isPaletteColor(candidate.color) &&
+    typeof candidate.colorLight === "string" &&
+    candidate.colorLight.length > 0
+  );
+}
+
+function readSessionUserIdentity(): LocalUser | null {
+  clearLegacyLocalUserId();
+
+  try {
+    const raw = sessionStorage.getItem(SESSION_USER_STORAGE_KEY);
+    if (!raw) {
+      memorySessionUser = null;
+      return null;
+    }
+
+    const parsed: unknown = JSON.parse(raw);
+    if (isValidLocalUser(parsed)) {
+      memorySessionUser = parsed;
+      return parsed;
+    }
+
+    sessionStorage.removeItem(SESSION_USER_STORAGE_KEY);
+    memorySessionUser = null;
+    return null;
+  } catch {
+    return memorySessionUser;
+  }
+}
+
+/** Persists the current tab's collaborator identity in `sessionStorage`, with an in-memory fallback. */
+export function saveSessionUserIdentity(user: LocalUser): void {
+  clearLegacyLocalUserId();
+  memorySessionUser = user;
+
+  try {
+    sessionStorage.setItem(SESSION_USER_STORAGE_KEY, JSON.stringify(user));
+  } catch {
+    // Keep the in-memory fallback when sessionStorage is unavailable or throws.
+  }
 }
 
 function hashString(input: string): number {
@@ -77,25 +100,6 @@ function hashString(input: string): number {
   return hash >>> 0;
 }
 
-/** Returns a stable local collaborator ID persisted in localStorage when available. */
-export function getLocalUserId(): string {
-  try {
-    const existing = localStorage.getItem(LOCAL_USER_ID_STORAGE_KEY);
-    if (existing) {
-      memoryFallbackId = existing;
-      return existing;
-    }
-
-    const created = memoryFallbackId ?? generateId();
-    memoryFallbackId = created;
-    localStorage.setItem(LOCAL_USER_ID_STORAGE_KEY, created);
-    return created;
-  } catch {
-    memoryFallbackId ??= generateId();
-    return memoryFallbackId;
-  }
-}
-
 /** Deterministically maps a user ID to a high-contrast palette color and translucent selection color. */
 export function colorFromId(id: string): UserColor {
   const index = hashString(id) % USER_COLOR_PALETTE.length;
@@ -105,7 +109,16 @@ export function colorFromId(id: string): UserColor {
   return { color, colorLight };
 }
 
-function randomIndex(max: number): number {
+/** Clears the in-memory session fallback (primarily for isolated unit tests). */
+export function resetMemorySessionIdentity(): void {
+  memorySessionUser = null;
+}
+
+function randomIndex(max: number, rng?: () => number): number {
+  if (rng) {
+    const sample = Math.min(Math.max(rng(), 0), 0.9999999999999999);
+    return Math.floor(sample * max);
+  }
   if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
     const buf = new Uint32Array(1);
     crypto.getRandomValues(buf);
@@ -115,10 +128,10 @@ function randomIndex(max: number): number {
 }
 
 /** Generates a random playful gemstone display name, avoiding any names in `takenNames`. */
-export function pickUniqueGemName(takenNames?: Iterable<string>): string {
+export function pickUniqueGemName(takenNames?: Iterable<string>, rng?: () => number): string {
   const taken = new Set(takenNames);
   const total = GEM_ADJECTIVES.length * GEM_NAMES.length;
-  const start = randomIndex(total);
+  const start = randomIndex(total, rng);
 
   for (let offset = 0; offset < total; offset += 1) {
     const idx = (start + offset) % total;
@@ -130,7 +143,7 @@ export function pickUniqueGemName(takenNames?: Iterable<string>): string {
     }
   }
 
-  const base = `${GEM_ADJECTIVES[randomIndex(GEM_ADJECTIVES.length)]} ${GEM_NAMES[randomIndex(GEM_NAMES.length)]}`;
+  const base = `${GEM_ADJECTIVES[randomIndex(GEM_ADJECTIVES.length, rng)]} ${GEM_NAMES[randomIndex(GEM_NAMES.length, rng)]}`;
   let suffix = 2;
   while (taken.has(`${base} #${suffix}`)) {
     suffix += 1;
@@ -142,6 +155,7 @@ export function pickUniqueGemName(takenNames?: Iterable<string>): string {
 export function pickUniqueColor(
   takenColors?: Iterable<string>,
   preferredColor?: (typeof USER_COLOR_PALETTE)[number],
+  rng?: () => number,
 ): UserColor {
   const taken = new Set(takenColors);
   const candidate =
@@ -149,7 +163,7 @@ export function pickUniqueColor(
       ? preferredColor
       : (USER_COLOR_PALETTE.find((color) => !taken.has(color)) ??
         preferredColor ??
-        USER_COLOR_PALETTE[randomIndex(USER_COLOR_PALETTE.length)]);
+        USER_COLOR_PALETTE[randomIndex(USER_COLOR_PALETTE.length, rng)]);
 
   return {
     color: candidate,
@@ -158,20 +172,31 @@ export function pickUniqueColor(
 }
 
 /** Generates a random playful gemstone display name. */
-export function randomGemName(): string {
-  return pickUniqueGemName();
+export function randomGemName(rng?: () => number): string {
+  return pickUniqueGemName(undefined, rng);
 }
 
-/** Returns the local collaborator identity published via Yjs awareness. */
+/** Returns the current tab's collaborator identity, generating and persisting one if missing or colliding. */
 export function getLocalUser(takenNames?: Iterable<string>, takenColors?: Iterable<string>): LocalUser {
-  const id = getLocalUserId();
-  const preferred = colorFromId(id);
-  const { color, colorLight } = takenColors ? pickUniqueColor(takenColors, preferred.color) : preferred;
+  const takenNameSet = takenNames ? new Set(takenNames) : null;
+  const takenColorSet = takenColors ? new Set(takenColors) : null;
+  const existing = readSessionUserIdentity();
 
-  // TODO(R10): substituir por nome gerado
-  return {
-    name: pickUniqueGemName(takenNames),
+  if (existing && !takenNameSet?.has(existing.name) && !takenColorSet?.has(existing.color)) {
+    return existing;
+  }
+
+  const preferredColor = existing?.color ?? USER_COLOR_PALETTE[randomIndex(USER_COLOR_PALETTE.length)];
+  const { color, colorLight } = takenColors
+    ? pickUniqueColor(takenColors, preferredColor)
+    : { color: preferredColor, colorLight: `${preferredColor}38` };
+
+  const created: LocalUser = {
+    name: existing && !takenNameSet?.has(existing.name) ? existing.name : pickUniqueGemName(takenNames),
     color,
     colorLight,
   };
+
+  saveSessionUserIdentity(created);
+  return created;
 }

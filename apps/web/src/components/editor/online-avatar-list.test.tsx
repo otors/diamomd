@@ -136,11 +136,15 @@ describe("OnlineAvatarListView", () => {
     expect(html).toContain('aria-label="21 more online users"');
   });
 
-  it("matches every gem name 1-to-1 regardless of adjective and falls back deterministically", () => {
+  it("matches every gem name 1-to-1 regardless of adjective and falls back deterministically by name", () => {
     for (const gemName of GEM_NAMES) {
-      expect(getGemIcon(`Fearless ${gemName}`, 1).id).toBe(gemName.toLowerCase());
+      expect(getGemIcon(`Fearless ${gemName}`).id).toBe(gemName.toLowerCase());
+      expect(getGemIcon(`Fearless ${gemName} #2`).id).toBe(gemName.toLowerCase());
     }
-    expect(getGemIcon("Anonymous", 5).id).toBe(getGemIcon("Anonymous", 5).id);
+
+    // Unknown names still resolve consistently across calls.
+    expect(getGemIcon("Happy Bear").id).toBe(getGemIcon("Happy Bear").id);
+    expect(getGemIcon("Anonymous").id).toBe(getGemIcon("Anonymous").id);
   });
 
   it("renders the matching gem icon for the user's gem name even when multiple users share the same name", () => {

@@ -1,4 +1,4 @@
-import { pickUniqueColor, pickUniqueGemName } from "./user-identity.js";
+import { pickUniqueColor, pickUniqueGemName, saveSessionUserIdentity, type UserColor } from "./user-identity.js";
 
 export type AwarenessLifecycleTarget = {
   addEventListener: (type: string, listener: (event: Event) => void) => void;
@@ -77,12 +77,18 @@ export function resolveDuplicateUserIdentity(awareness: AwarenessLike): void {
 
   const nextColor = hasColorCollision
     ? pickUniqueColor(takenColors)
-    : { color: localUser.color, colorLight: localUser.colorLight };
+    : {
+        color: localUser.color as UserColor["color"],
+        colorLight: localUser.colorLight ?? `${localUser.color}38`,
+      };
 
-  awareness.setLocalStateField("user", {
+  const nextUser = {
     ...localUser,
     name: hasNameCollision ? pickUniqueGemName(takenNames) : localUser.name,
     color: nextColor.color,
     colorLight: nextColor.colorLight,
-  });
+  };
+
+  saveSessionUserIdentity(nextUser);
+  awareness.setLocalStateField("user", nextUser);
 }
