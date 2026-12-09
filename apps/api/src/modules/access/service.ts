@@ -9,6 +9,7 @@ import {
   type AccessChain,
   type AccessMode,
   type AccessResult,
+  type SecretGrant,
   type SecretLevel,
   type StoredSecret,
 } from "./types.js";
@@ -147,7 +148,8 @@ export async function getNodeAccess(
   db: DrizzleDatabase,
   nodeId: string,
   userId: string | null,
+  grants: SecretGrant[] = [],
 ): Promise<AccessResult | null> {
   const chain = await loadAccessChain(db, nodeId);
-  return chain && resolveAccess({ userId, grants: [] }, chain);
+  return chain && resolveAccess({ userId, grants }, chain);
 }
