@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
 import { nodeAllowlistEntries } from "../../db/schema.js";
+import { getNodeAccess } from "../access/service.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 
@@ -170,6 +171,43 @@ describe("DELETE /nodes/:nodeId/access/allowlists/:level/:username", () => {
     await app.inject({ method: "DELETE", url: `/nodes/${treasure}/access`, headers: { cookie: alice.cookie } });
 
     expect(await entries()).toEqual([]);
+  });
+});
+
+describe("access from the lists", () => {
+  it("gives the higher level while the user is on both lists, and the other one after a removal", async () => {
+    const alice = await signUp("Alice");
+    const bob = await signUp("Bob");
+    const treasure = await privateTreasure(alice.cookie);
+
+    expect(await getNodeAccess(app.db, treasure, bob.id)).toMatchObject({ level: "none" });
+
+    await allow(treasure, "read", "bob", alice.cookie);
+    await allow(treasure, "write", "bob", alice.cookie);
+
+    expect(await getNodeAccess(app.db, treasure, bob.id)).toMatchObject({ level: "write" });
+
+    await disallow(treasure, "write", "bob", alice.cookie);
+
+    expect(await getNodeAccess(app.db, treasure, bob.id)).toMatchObject({ level: "read" });
+  });
+
+  it("applies only the read-write list on a public read-only node", async () => {
+    const alice = await signUp("Alice");
+    const bob = await signUp("Bob");
+    const carl = await signUp("Carl");
+    const treasure = await privateTreasure(alice.cookie);
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${treasure}/access`,
+      payload: { mode: "public_read" },
+      headers: { cookie: alice.cookie },
+    });
+    await allow(treasure, "write", "bob", alice.cookie);
+    await allow(treasure, "read", "carl", alice.cookie);
+
+    expect(await getNodeAccess(app.db, treasure, bob.id)).toMatchObject({ level: "write" });
+    expect(await getNodeAccess(app.db, treasure, carl.id)).toMatchObject({ level: "read" });
   });
 });
 
