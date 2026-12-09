@@ -7,6 +7,8 @@ import {
   type NodeAccessSettings,
   type Requester,
   type SecretGrant,
+  type SecretLevel,
+  type StoredSecret,
 } from "./types.js";
 
 const ALICE = "alice";
@@ -15,7 +17,17 @@ const BOB = "bob";
 const CARL = "carl";
 
 function settings(mode: AccessMode, extra: Partial<NodeAccessSettings> = {}): NodeAccessSettings {
-  return { mode, readWriteUsers: [], readOnlyUsers: [], secretLevels: [], blacklist: null, ...extra };
+  return { mode, readWriteUsers: [], readOnlyUsers: [], secrets: [], blacklist: null, ...extra };
+}
+
+const secretId = (level: SecretLevel) => `${level}-secret-id`;
+
+function secrets(...levels: SecretLevel[]): StoredSecret[] {
+  return levels.map((level) => ({ level, secretId: secretId(level) }));
+}
+
+function grant(nodeId: string, level: SecretLevel): SecretGrant {
+  return { nodeId, level, secretId: secretId(level) };
 }
 
 /** Nodes from the requested one up to its Treasure, all owned by Alice. */
@@ -31,26 +43,26 @@ const ANONYMOUS = as(null);
 
 describe("resolveAccess: level table", () => {
   const onlyNode = (s: NodeAccessSettings) => chain(["n", s]);
-  const lists = { readWriteUsers: [ANA], readOnlyUsers: [BOB] };
+  const lists = { readWriteUsers: [ANA], readOnlyUsers: [BOB], secrets: secrets("read", "write") };
 
   it.each([
     ["public_read", "everyone", ANONYMOUS, "read"],
     ["public_read", "owner", as(ALICE), "write"],
     ["public_read", "read-write allowlist", as(ANA), "write"],
     ["public_read", "read-only allowlist", as(BOB), "read"],
-    ["public_read", "read-write secret", as(null, [{ nodeId: "n", level: "write" }]), "write"],
-    ["public_read", "read-only secret", as(null, [{ nodeId: "n", level: "read" }]), "read"],
+    ["public_read", "read-write secret", as(null, [grant("n", "write")]), "write"],
+    ["public_read", "read-only secret", as(null, [grant("n", "read")]), "read"],
     ["public_write", "everyone", ANONYMOUS, "write"],
     ["public_write", "owner", as(ALICE), "write"],
     ["public_write", "read-only allowlist", as(BOB), "write"],
-    ["public_write", "read-only secret", as(null, [{ nodeId: "n", level: "read" }]), "write"],
+    ["public_write", "read-only secret", as(null, [grant("n", "read")]), "write"],
     ["private", "everyone", ANONYMOUS, "none"],
     ["private", "a signed-in stranger", as(CARL), "none"],
     ["private", "owner", as(ALICE), "write"],
     ["private", "read-write allowlist", as(ANA), "write"],
     ["private", "read-only allowlist", as(BOB), "read"],
-    ["private", "read-write secret", as(null, [{ nodeId: "n", level: "write" }]), "write"],
-    ["private", "read-only secret", as(null, [{ nodeId: "n", level: "read" }]), "read"],
+    ["private", "read-write secret", as(null, [grant("n", "write")]), "write"],
+    ["private", "read-only secret", as(null, [grant("n", "read")]), "read"],
   ] as const)("%s, %s → %s", (mode, _who, requester, level) => {
     expect(resolveAccess(requester, onlyNode(settings(mode, lists))).level).toBe(level);
   });
@@ -131,8 +143,8 @@ describe("resolveAccess: owner and lists", () => {
 
 describe("resolveAccess: secrets", () => {
   it("lets a read-write secret on a public node raise to write, for everything inheriting from it", () => {
-    const note = settings("public_read", { secretLevels: ["write"] });
-    const visitor = as(null, [{ nodeId: "note", level: "write" }]);
+    const note = settings("public_read", { secrets: secrets("write") });
+    const visitor = as(null, [grant("note", "write")]);
 
     expect(resolveAccess(ANONYMOUS, chain(["note", note], ["T", null]))).toMatchObject({
       level: "read",
@@ -143,21 +155,36 @@ describe("resolveAccess: secrets", () => {
   });
 
   it("doesn't apply a grant to another branch", () => {
-    const visitor = as(null, [{ nodeId: "note", level: "write" }]);
+    const visitor = as(null, [grant("note", "write")]);
 
     expect(resolveAccess(visitor, chain(["other", settings("public_read")], ["T2", null])).level).toBe("read");
     expect(resolveAccess(visitor, chain(["other", null], ["T2", null])).level).toBe("read");
   });
 
   it("doesn't apply an ancestor's grant below a node with its own settings", () => {
-    const visitor = as(null, [{ nodeId: "T", level: "write" }]);
-    const t = settings("private", { secretLevels: ["write"] });
+    const visitor = as(null, [grant("T", "write")]);
+    const t = settings("private", { secrets: secrets("write") });
 
     expect(isHidden(resolveAccess(visitor, chain(["C", settings("private")], ["T", t])))).toBe(true);
   });
 
+  it("ignores a grant made with a secret that has since been replaced", () => {
+    const replaced = settings("private", { secrets: [{ level: "write", secretId: "new-secret-id" }] });
+
+    expect(resolveAccess(as(null, [grant("n", "write")]), chain(["n", replaced]))).toMatchObject({
+      level: "none",
+      canRaiseWithSecret: true,
+    });
+  });
+
+  it("ignores a grant for a level whose secret was removed", () => {
+    const onlyRead = settings("private", { secrets: secrets("read") });
+
+    expect(resolveAccess(as(null, [grant("n", "write")]), chain(["n", onlyRead])).level).toBe("none");
+  });
+
   it("shows the secret prompt on a private node with a secret", () => {
-    const result = resolveAccess(ANONYMOUS, chain(["n", settings("private", { secretLevels: ["read"] })]));
+    const result = resolveAccess(ANONYMOUS, chain(["n", settings("private", { secrets: secrets("read") })]));
 
     expect(result).toMatchObject({ level: "none", canRaiseWithSecret: true });
     expect(isHidden(result)).toBe(false);
@@ -168,15 +195,15 @@ describe("resolveAccess: secrets", () => {
   });
 
   it("offers a raise only when a secret gives more than the current level", () => {
-    const readSecret = settings("public_read", { secretLevels: ["read"] });
-    const both = settings("private", { secretLevels: ["read", "write"] });
-    const readGrant = as(null, [{ nodeId: "n", level: "read" }]);
-    const writeGrant = as(null, [{ nodeId: "n", level: "write" }]);
+    const readSecret = settings("public_read", { secrets: secrets("read") });
+    const both = settings("private", { secrets: secrets("read", "write") });
+    const readGrant = as(null, [grant("n", "read")]);
+    const writeGrant = as(null, [grant("n", "write")]);
 
     expect(resolveAccess(ANONYMOUS, chain(["n", readSecret])).canRaiseWithSecret).toBe(false);
     expect(resolveAccess(readGrant, chain(["n", both])).canRaiseWithSecret).toBe(true);
     expect(resolveAccess(writeGrant, chain(["n", both])).canRaiseWithSecret).toBe(false);
-    const publicWrite = settings("public_write", { secretLevels: ["write"] });
+    const publicWrite = settings("public_write", { secrets: secrets("write") });
     expect(resolveAccess(ANONYMOUS, chain(["n", publicWrite])).canRaiseWithSecret).toBe(false);
     expect(resolveAccess(as(ALICE), chain(["n", both])).canRaiseWithSecret).toBe(false);
   });
@@ -184,14 +211,14 @@ describe("resolveAccess: secrets", () => {
 
 describe("resolveAccess: blacklist", () => {
   const blacklisted = settings("private", {
-    secretLevels: ["read"],
+    secrets: secrets("read"),
     readOnlyUsers: [ANA],
     blacklist: { blockEveryone: false, userIds: [BOB, ANA] },
   });
 
   it("hides the node from an anonymous visitor until they log in", () => {
     expect(isHidden(resolveAccess(ANONYMOUS, chain(["n", blacklisted])))).toBe(true);
-    expect(resolveAccess(as(null, [{ nodeId: "n", level: "read" }]), chain(["n", blacklisted])).level).toBe("none");
+    expect(resolveAccess(as(null, [grant("n", "read")]), chain(["n", blacklisted])).level).toBe("none");
   });
 
   it("offers the prompt to a signed-in user who isn't blocked", () => {
@@ -199,11 +226,11 @@ describe("resolveAccess: blacklist", () => {
       level: "none",
       canRaiseWithSecret: true,
     });
-    expect(resolveAccess(as(CARL, [{ nodeId: "n", level: "read" }]), chain(["n", blacklisted])).level).toBe("read");
+    expect(resolveAccess(as(CARL, [grant("n", "read")]), chain(["n", blacklisted])).level).toBe("read");
   });
 
   it("gives a blocked user Not Found, even with a correct secret", () => {
-    const bob = as(BOB, [{ nodeId: "n", level: "read" }]);
+    const bob = as(BOB, [grant("n", "read")]);
 
     expect(isHidden(resolveAccess(bob, chain(["n", blacklisted])))).toBe(true);
   });
@@ -214,26 +241,29 @@ describe("resolveAccess: blacklist", () => {
 
   it("lets only the allowlist and the owner in when blocking everyone", () => {
     const s = settings("private", {
-      secretLevels: ["read", "write"],
+      secrets: secrets("read", "write"),
       readOnlyUsers: [ANA],
       blacklist: { blockEveryone: true, userIds: [] },
     });
 
     expect(resolveAccess(as(ANA), chain(["n", s]))).toMatchObject({ level: "read", canRaiseWithSecret: true });
     expect(resolveAccess(as(ALICE), chain(["n", s])).level).toBe("write");
-    expect(isHidden(resolveAccess(as(CARL, [{ nodeId: "n", level: "write" }]), chain(["n", s])))).toBe(true);
+    expect(isHidden(resolveAccess(as(CARL, [grant("n", "write")]), chain(["n", s])))).toBe(true);
     expect(isHidden(resolveAccess(ANONYMOUS, chain(["n", s])))).toBe(true);
   });
 
   it("ignores a blacklist unless the node is private", () => {
-    const s = settings("public_read", { secretLevels: ["write"], blacklist: { blockEveryone: true, userIds: [BOB] } });
+    const s = settings("public_read", {
+      secrets: secrets("write"),
+      blacklist: { blockEveryone: true, userIds: [BOB] },
+    });
 
     expect(resolveAccess(as(BOB), chain(["n", s]))).toMatchObject({ level: "read", canRaiseWithSecret: true });
     expect(resolveAccess(ANONYMOUS, chain(["n", s])).canRaiseWithSecret).toBe(true);
   });
 
   it("treats an empty blacklist as none", () => {
-    const s = settings("private", { secretLevels: ["read"], blacklist: { blockEveryone: false, userIds: [] } });
+    const s = settings("private", { secrets: secrets("read"), blacklist: { blockEveryone: false, userIds: [] } });
 
     expect(resolveAccess(ANONYMOUS, chain(["n", s])).canRaiseWithSecret).toBe(true);
   });

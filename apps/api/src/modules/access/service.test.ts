@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
-import { nodeAccessSettings, nodes, users } from "../../db/schema.js";
+import { nodeAccessSettings, nodeSecrets, nodes, users } from "../../db/schema.js";
 import type { AccessMode } from "./types.js";
 import { getNodeAccess, loadAccessChain } from "./service.js";
 
@@ -52,11 +52,32 @@ describe("loadAccessChain", () => {
         { nodeId: note, settings: null },
         {
           nodeId: folder,
-          settings: { mode: "private", readWriteUsers: [], readOnlyUsers: [], secretLevels: [], blacklist: null },
+          settings: { mode: "private", readWriteUsers: [], readOnlyUsers: [], secrets: [], blacklist: null },
         },
         { nodeId: treasure, settings: null },
       ],
     });
+  });
+
+  it("lists each stored secret's level and id, without its hash", async () => {
+    const alice = await createUser("alice");
+    const treasure = await createNode("t", alice);
+    await setMode(treasure, "private");
+    const [write] = await app.db
+      .insert(nodeSecrets)
+      .values({ nodeId: treasure, level: "write", hash: "write-hash" })
+      .returning({ secretId: nodeSecrets.secretId });
+    const [read] = await app.db
+      .insert(nodeSecrets)
+      .values({ nodeId: treasure, level: "read", hash: "read-hash" })
+      .returning({ secretId: nodeSecrets.secretId });
+
+    const chain = await loadAccessChain(app.db, treasure);
+
+    expect(chain?.nodes[0]?.settings?.secrets).toEqual([
+      { level: "read", secretId: read!.secretId },
+      { level: "write", secretId: write!.secretId },
+    ]);
   });
 
   it("returns null for a missing or anonymous node", async () => {
@@ -99,6 +120,22 @@ describe("node_access_settings", () => {
     await expect(
       app.db.update(nodeAccessSettings).set({ nodeId: anonymous }).where(eq(nodeAccessSettings.nodeId, owned)),
     ).rejects.toThrow();
+  });
+});
+
+describe("node_secrets", () => {
+  it("needs the node's own settings and goes away with them", async () => {
+    const alice = await createUser("alice");
+    const treasure = await createNode("t", alice);
+    const addSecret = () => app.db.insert(nodeSecrets).values({ nodeId: treasure, level: "read", hash: "h" });
+
+    await expect(addSecret()).rejects.toThrow();
+
+    await setMode(treasure, "private");
+    await addSecret();
+    await app.db.delete(nodeAccessSettings).where(eq(nodeAccessSettings.nodeId, treasure));
+
+    expect(await app.db.select().from(nodeSecrets)).toEqual([]);
   });
 });
 

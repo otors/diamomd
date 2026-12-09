@@ -1,12 +1,17 @@
 import { eq, sql } from "drizzle-orm";
 import type { DrizzleDatabase } from "../../db/client.js";
-import { nodeAccessSettings, nodes } from "../../db/schema.js";
+import { nodeAccessSettings, nodeSecrets, nodes } from "../../db/schema.js";
 import { resolveAccess } from "./resolve.js";
-import { isHidden, type AccessChain, type AccessMode, type AccessResult } from "./types.js";
+import { isHidden, type AccessChain, type AccessMode, type AccessResult, type StoredSecret } from "./types.js";
 
 /** Null for a missing node or an anonymous one: anonymous notes never go through the resolver. */
 export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Promise<AccessChain | null> {
-  const result = await db.execute<{ id: string; owner_id: string | null; mode: AccessMode | null }>(sql`
+  const result = await db.execute<{
+    id: string;
+    owner_id: string | null;
+    mode: AccessMode | null;
+    secrets: StoredSecret[];
+  }>(sql`
     WITH RECURSIVE chain(id, parent_id, owner_id, depth) AS (
       SELECT id, parent_id, owner_id, 0
       FROM ${nodes}
@@ -16,7 +21,12 @@ export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Prom
       FROM ${nodes} n
       INNER JOIN chain c ON n.id = c.parent_id
     ) CYCLE id SET is_cycle USING path
-    SELECT c.id, c.owner_id, s.mode
+    SELECT c.id, c.owner_id, s.mode, COALESCE(
+      (SELECT json_agg(json_build_object('level', ns.level, 'secretId', ns.secret_id) ORDER BY ns.level)
+       FROM ${nodeSecrets} ns
+       WHERE ns.node_id = c.id),
+      '[]'::json
+    ) AS secrets
     FROM chain c
     LEFT JOIN ${nodeAccessSettings} s ON s.node_id = c.id
     WHERE NOT c.is_cycle
@@ -31,7 +41,7 @@ export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Prom
     nodes: result.rows.map((row) => ({
       nodeId: row.id,
       settings: row.mode
-        ? { mode: row.mode, readWriteUsers: [], readOnlyUsers: [], secretLevels: [], blacklist: null }
+        ? { mode: row.mode, readWriteUsers: [], readOnlyUsers: [], secrets: row.secrets, blacklist: null }
         : null,
     })),
   };

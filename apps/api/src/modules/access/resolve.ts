@@ -12,7 +12,7 @@ const DEFAULT_SETTINGS: NodeAccessSettings = {
   mode: "public_read",
   readWriteUsers: [],
   readOnlyUsers: [],
-  secretLevels: [],
+  secrets: [],
   blacklist: null,
 };
 
@@ -56,7 +56,13 @@ export function resolveAccess(requester: Requester, chain: AccessChain): AccessR
     (blacklist.blockEveryone || blacklist.userIds.includes(userId));
   const mayUseSecrets = governingNodeId !== null && !blocked && !(hasBlacklist && userId === null);
 
-  const grants = mayUseSecrets ? requester.grants.filter((grant) => grant.nodeId === governingNodeId) : [];
+  const grants = mayUseSecrets
+    ? requester.grants.filter(
+        (grant) =>
+          grant.nodeId === governingNodeId &&
+          settings.secrets.some((secret) => secret.level === grant.level && secret.secretId === grant.secretId),
+      )
+    : [];
 
   const level = highest([
     EVERYONE[settings.mode],
@@ -66,7 +72,7 @@ export function resolveAccess(requester: Requester, chain: AccessChain): AccessR
   ]);
 
   const canRaiseWithSecret =
-    mayUseSecrets && settings.secretLevels.some((secret) => RANK[granted[secret]] > RANK[level]);
+    mayUseSecrets && settings.secrets.some((secret) => RANK[granted[secret.level]] > RANK[level]);
 
   return { level, isOwner: false, governingNodeId, canRaiseWithSecret };
 }
