@@ -1,8 +1,17 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import type { DrizzleDatabase } from "../../db/client.js";
 import { nodeAccessSettings, nodeSecrets, nodes } from "../../db/schema.js";
+import type { PasswordHasher } from "../../util/password.js";
 import { resolveAccess } from "./resolve.js";
-import { isHidden, type AccessChain, type AccessMode, type AccessResult, type StoredSecret } from "./types.js";
+import {
+  isHidden,
+  type AccessChain,
+  type AccessMode,
+  type AccessResult,
+  type SecretLevel,
+  type StoredSecret,
+} from "./types.js";
 
 /** Null for a missing node or an anonymous one: anonymous notes never go through the resolver. */
 export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Promise<AccessChain | null> {
@@ -81,6 +90,56 @@ export async function clearNodeMode(
   if (check.status !== "ok") return check;
 
   await db.delete(nodeAccessSettings).where(eq(nodeAccessSettings.nodeId, nodeId));
+  return check;
+}
+
+export type SetNodeSecretResult = ChangeNodeAccessResult | { status: "no_settings" } | { status: "same_as_other" };
+
+export async function setNodeSecret(
+  db: DrizzleDatabase,
+  hasher: PasswordHasher,
+  viewerId: string,
+  nodeId: string,
+  level: SecretLevel,
+  secret: string,
+): Promise<SetNodeSecretResult> {
+  const check = await checkOwner(db, viewerId, nodeId);
+  if (check.status !== "ok") return check;
+
+  const [settings] = await db
+    .select({ nodeId: nodeAccessSettings.nodeId })
+    .from(nodeAccessSettings)
+    .where(eq(nodeAccessSettings.nodeId, nodeId));
+  if (!settings) return { status: "no_settings" };
+
+  const [other] = await db
+    .select({ hash: nodeSecrets.hash })
+    .from(nodeSecrets)
+    .where(and(eq(nodeSecrets.nodeId, nodeId), ne(nodeSecrets.level, level)));
+  if (other && (await hasher.verify(secret, other.hash))) return { status: "same_as_other" };
+
+  const hash = await hasher.hash(secret);
+  const secretId = randomUUID();
+  await db
+    .insert(nodeSecrets)
+    .values({ nodeId, level, hash, secretId })
+    .onConflictDoUpdate({
+      target: [nodeSecrets.nodeId, nodeSecrets.level],
+      set: { hash, secretId, updatedAt: sql`now()` },
+    });
+  return check;
+}
+
+export async function removeNodeSecret(
+  db: DrizzleDatabase,
+  viewerId: string,
+  nodeId: string,
+  level: SecretLevel,
+): Promise<ChangeNodeAccessResult> {
+  const check = await checkOwner(db, viewerId, nodeId);
+  if (check.status !== "ok") return check;
+
+  await db.delete(nodeSecrets).where(and(eq(nodeSecrets.nodeId, nodeId), eq(nodeSecrets.level, level)));
   return check;
 }
 

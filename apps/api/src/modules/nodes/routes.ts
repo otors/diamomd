@@ -7,16 +7,19 @@ import {
   nodeAccessResponseSchema,
   nodeNotFoundErrorSchema,
   nodeParamsSchema,
+  nodeSecretParamsSchema,
   renameNodeBodySchema,
   renameNodeResponseSchema,
+  secretConflictErrorSchema,
   setNodeAccessBodySchema,
+  setNodeSecretBodySchema,
   unauthenticatedErrorSchema,
   vaultNodeSchema,
 } from "@diamomd/shared/vaults";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { getViewerId } from "../../util/auth/viewer.js";
-import { clearNodeMode, setNodeMode } from "../access/service.js";
+import { clearNodeMode, removeNodeSecret, setNodeMode, setNodeSecret } from "../access/service.js";
 import { createOwnedNode, deleteNode, renameNode } from "./service.js";
 
 const fastifyErrorSchema = z.object({
@@ -137,6 +140,85 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
       if (!viewerId) return reply.code(401).send(signInToChangeAccess);
 
       const result = await clearNodeMode(fastify.db, viewerId, request.params.nodeId);
+      if (result.status === "not_found") return reply.code(404).send(ownedNodeNotFound);
+      if (result.status === "forbidden") return reply.code(403).send(notOwner);
+      return reply.code(204).send(null);
+    },
+  );
+
+  fastify.put(
+    "/nodes/:nodeId/access/secrets/:level",
+    {
+      schema: {
+        tags: ["Nodes"],
+        summary: "Set or replace a node's read-only or read-write secret",
+        description:
+          "Stores the secret hashed; it is never returned. Replacing it ends every unlock made with the old one. " +
+          "Owner only. The node needs its own access mode first (409), and the read-only and read-write secrets " +
+          "must differ (409). Anonymous nodes answer 404.",
+        params: nodeSecretParamsSchema,
+        body: setNodeSecretBodySchema,
+        response: {
+          204: z.null().describe("Stored"),
+          400: fastifyErrorSchema,
+          401: unauthenticatedErrorSchema,
+          403: forbiddenErrorSchema,
+          404: nodeNotFoundErrorSchema,
+          409: secretConflictErrorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const viewerId = await getViewerId(request);
+      if (!viewerId) return reply.code(401).send(signInToChangeAccess);
+
+      const { nodeId, level } = request.params;
+      const result = await setNodeSecret(fastify.db, fastify.password, viewerId, nodeId, level, request.body.secret);
+      switch (result.status) {
+        case "ok":
+          return reply.code(204).send(null);
+        case "not_found":
+          return reply.code(404).send(ownedNodeNotFound);
+        case "forbidden":
+          return reply.code(403).send(notOwner);
+        case "no_settings":
+          return reply.code(409).send({
+            error: "SECRET_CONFLICT" as const,
+            message: "Give this node its own access mode before adding a secret.",
+          });
+        case "same_as_other":
+          return reply.code(409).send({
+            error: "SECRET_CONFLICT" as const,
+            message: "The read-only and read-write secrets must be different.",
+          });
+      }
+    },
+  );
+
+  fastify.delete(
+    "/nodes/:nodeId/access/secrets/:level",
+    {
+      schema: {
+        tags: ["Nodes"],
+        summary: "Remove a node's read-only or read-write secret",
+        description:
+          "Ends every unlock made with it. Owner only. Succeeds when there was no such secret. " +
+          "Anonymous nodes answer 404.",
+        params: nodeSecretParamsSchema,
+        response: {
+          204: z.null().describe("Removed"),
+          401: unauthenticatedErrorSchema,
+          403: forbiddenErrorSchema,
+          404: nodeNotFoundErrorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const viewerId = await getViewerId(request);
+      if (!viewerId) return reply.code(401).send(signInToChangeAccess);
+
+      const { nodeId, level } = request.params;
+      const result = await removeNodeSecret(fastify.db, viewerId, nodeId, level);
       if (result.status === "not_found") return reply.code(404).send(ownedNodeNotFound);
       if (result.status === "forbidden") return reply.code(403).send(notOwner);
       return reply.code(204).send(null);
