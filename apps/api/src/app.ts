@@ -1,6 +1,6 @@
 import { APP_NAME } from "@diamomd/shared";
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from "@fastify/type-provider-zod";
-import Fastify, { type FastifyReply } from "fastify";
+import Fastify, { type FastifyBaseLogger, type FastifyReply } from "fastify";
 import { BODY_LIMIT_BYTES } from "./config/constants.js";
 import appRoutes from "./modules/routes.js";
 import dbPlugin from "./plugins/db.js";
@@ -9,8 +9,11 @@ import passwordPlugin from "./plugins/password.js";
 import syncPlugin from "./plugins/sync.js";
 import { logger as loggerInstance } from "./util/logger.js";
 
-export async function buildApp() {
-  const app = Fastify({ loggerInstance, bodyLimit: BODY_LIMIT_BYTES }).withTypeProvider<ZodTypeProvider>();
+export async function buildApp(options: { loggerInstance?: FastifyBaseLogger } = {}) {
+  const app = Fastify({
+    loggerInstance: options.loggerInstance ?? loggerInstance,
+    bodyLimit: BODY_LIMIT_BYTES,
+  }).withTypeProvider<ZodTypeProvider>();
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
