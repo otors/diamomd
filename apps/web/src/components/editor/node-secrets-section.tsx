@@ -9,9 +9,10 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getNodeAccessSettings, removeNodeAccessSecret, setNodeAccessSecret } from "@/lib/nodes-api";
+import { setNodeAccessSecret, removeNodeAccessSecret } from "@/lib/nodes-api";
 import { ApiError } from "@/lib/notes-api";
 import { cn } from "@/lib/utils";
+import { getModeRuleEffects } from "./effective-access-panel";
 
 export type SecretAction =
   { kind: "set"; level: SecretLevel } | { kind: "replace"; level: SecretLevel } | { kind: "clear"; level: SecretLevel };
@@ -19,12 +20,7 @@ export type SecretAction =
 export type SecretValidationResult =
   { ok: true; secret: string } | { ok: false; field: "secret" | "confirm"; message: string };
 
-export function getSecretEffects(mode: AccessMode): { readActive: boolean; writeActive: boolean } {
-  return {
-    readActive: mode === "private",
-    writeActive: mode !== "public_write",
-  };
-}
+export { getModeRuleEffects as getSecretEffects };
 
 export function validateSecretPair(secret: string, confirmSecret: string): SecretValidationResult {
   if (secret.length === 0) {
@@ -92,7 +88,7 @@ export function NodeSecretsView({
 }: NodeSecretsViewProps) {
   const isOwnSettings = settings.own !== null;
   const displayedSecrets = (settings.own ?? settings.effective).secrets;
-  const effects = getSecretEffects(activeMode);
+  const effects = getModeRuleEffects(activeMode);
   const busy = disabled || submitting;
 
   const subtitle = isOwnSettings
@@ -300,14 +296,14 @@ export function NodeSecretsSection({
   settings,
   activeMode,
   disabled,
-  onUpdated,
+  onRefresh,
   onSavedFeedback,
 }: {
   nodeId: string;
   settings: NodeAccessSettingsResponse;
   activeMode: AccessMode;
   disabled: boolean;
-  onUpdated: (next: NodeAccessSettingsResponse) => void;
+  onRefresh: () => Promise<boolean>;
   onSavedFeedback: () => void;
 }) {
   const [activeAction, setActiveAction] = useState<SecretAction | null>(null);
@@ -336,10 +332,9 @@ export function NodeSecretsSection({
     setSubmitting(true);
     try {
       await setNodeAccessSecret(nodeId, activeAction.level, validation.secret);
-      const refreshed = await getNodeAccessSettings(nodeId);
-      onUpdated(refreshed);
       clearInputsAndAction();
-      onSavedFeedback();
+      const refreshed = await onRefresh();
+      if (refreshed) onSavedFeedback();
     } catch (error) {
       setFieldError({
         field: "form",
@@ -357,10 +352,9 @@ export function NodeSecretsSection({
     setSubmitting(true);
     try {
       await removeNodeAccessSecret(nodeId, activeAction.level);
-      const refreshed = await getNodeAccessSettings(nodeId);
-      onUpdated(refreshed);
       clearInputsAndAction();
-      onSavedFeedback();
+      const refreshed = await onRefresh();
+      if (refreshed) onSavedFeedback();
     } catch (error) {
       setFieldError({
         field: "form",

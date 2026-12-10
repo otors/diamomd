@@ -16,6 +16,7 @@ import {
   validateAllowlistUsername,
   type AccessSettingsViewProps,
 } from "./access-settings-dialog";
+import { EffectiveAccessPanel } from "./effective-access-panel";
 
 const noop = () => {};
 
@@ -106,9 +107,12 @@ describe("AccessSettingsView", () => {
     expect(html).not.toContain('role="radiogroup"');
   });
 
-  it("renders default settings without Use inherited settings button", () => {
+  it("renders default settings without Use inherited settings button and with Customize this node", () => {
     const html = renderView({ loadState: { status: "ready", data: defaultSettings } });
     expect(html).toContain("Using default settings");
+    expect(html).toContain("Customize this node");
+    expect(html).toContain("Effective access");
+    expect(html).toContain("DEFAULT RULESET");
     expect(html).toContain("Public read-only");
     expect(html).toContain("Public read-write");
     expect(html).toContain("Private");
@@ -116,9 +120,11 @@ describe("AccessSettingsView", () => {
     expect(html).toContain('aria-checked="true"');
   });
 
-  it("renders inherited settings with the governing node name and read-only allowlists", () => {
+  it("renders inherited settings with the governing node name, read-only allowlists, and Customize this node", () => {
     const html = renderView({ loadState: { status: "ready", data: inheritedSettings } });
     expect(html).toContain("Inheriting settings from Research");
+    expect(html).toContain("Customize this node");
+    expect(html).toContain("INHERITED RULESET");
     expect(html).toContain("Inherited from Research · read-only");
     expect(html).toContain("@alex");
     expect(html).not.toContain("Use inherited settings");
@@ -126,17 +132,29 @@ describe("AccessSettingsView", () => {
     expect(html).not.toContain("Allowlist username");
   });
 
-  it("renders own settings with allowlist editor and omits out-of-scope sections", () => {
+  it("renders own settings with allowlist editor and effective access panel, omitting blacklist", () => {
     const html = renderView({ loadState: { status: "ready", data: ownPrivateSettings } });
     expect(html).toContain("Using this node&#x27;s own settings");
     expect(html).toContain("Use inherited settings");
+    expect(html).not.toContain("Customize this node");
     expect(html).toContain("Allowlists");
+    expect(html).toContain("Effective access");
+    expect(html).toContain("LOCAL RULESET");
     expect(html).toContain("@alex");
     expect(html).toContain("@jules");
     expect(html).toContain("Add to read");
     expect(html).not.toContain("Blacklist");
+  });
+
+  it("renders refresh_error without showing stale effective access or editors", () => {
+    const html = renderView({
+      loadState: { status: "refresh_error", message: "Reload failed." },
+    });
+    expect(html).toContain("Changes were saved, but couldn&#x27;t reload settings");
+    expect(html).toContain("Reload failed.");
+    expect(html).toContain("Retry loading");
     expect(html).not.toContain("Effective access");
-    expect(html).not.toContain("Set secret");
+    expect(html).not.toContain('role="radiogroup"');
   });
 
   it("marks inactive allowlists in public_read and public_write modes", () => {
@@ -327,5 +345,60 @@ describe("access settings confirmation and source helpers", () => {
     expect(getAllowlistEffects("private")).toEqual({ readActive: true, writeActive: true });
     expect(getAllowlistEffects("public_read")).toEqual({ readActive: false, writeActive: true });
     expect(getAllowlistEffects("public_write")).toEqual({ readActive: false, writeActive: false });
+  });
+});
+
+describe("EffectiveAccessPanel", () => {
+  it("renders local ruleset, active lists and secrets in private mode", () => {
+    const html = renderToStaticMarkup(createElement(EffectiveAccessPanel, { settings: ownPrivateSettings }));
+    expect(html).toContain("LOCAL RULESET");
+    expect(html).toContain("This node (Interview notes)");
+    expect(html).toContain("No public access");
+    expect(html).toContain("Read allowlist");
+    expect(html).toContain("@alex");
+    expect(html).toContain("Write allowlist");
+    expect(html).toContain("@jules");
+    expect(html).toContain("Set / Set");
+  });
+
+  it("omits inactive read rules in public_read mode and shows write rules", () => {
+    const html = renderToStaticMarkup(
+      createElement(EffectiveAccessPanel, {
+        settings: {
+          ...ownPrivateSettings,
+          own: { ...ownPrivateSettings.own!, mode: "public_read" },
+          effective: { ...ownPrivateSettings.effective, mode: "public_read" },
+        },
+      }),
+    );
+    expect(html).toContain("Can read");
+    expect(html).toContain("Write allowlist");
+    expect(html).toContain("Edit secret");
+    expect(html).not.toContain("Read allowlist");
+  });
+
+  it("shows no restrictions in public_write mode", () => {
+    const html = renderToStaticMarkup(
+      createElement(EffectiveAccessPanel, {
+        settings: {
+          ...ownPrivateSettings,
+          own: { ...ownPrivateSettings.own!, mode: "public_write" },
+          effective: { ...ownPrivateSettings.effective, mode: "public_write" },
+        },
+      }),
+    );
+    expect(html).toContain("Can read and edit");
+    expect(html).toContain("Stored · no restriction");
+    expect(html).toContain("Stored · not required");
+  });
+
+  it("shows inherited and default origins", () => {
+    const inheritedHtml = renderToStaticMarkup(createElement(EffectiveAccessPanel, { settings: inheritedSettings }));
+    expect(inheritedHtml).toContain("INHERITED RULESET");
+    expect(inheritedHtml).toContain("Inherited from Research");
+
+    const defaultHtml = renderToStaticMarkup(createElement(EffectiveAccessPanel, { settings: defaultSettings }));
+    expect(defaultHtml).toContain("DEFAULT RULESET");
+    expect(defaultHtml).toContain("Default (public read-only)");
   });
 });
