@@ -2,13 +2,13 @@ import { defaultKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { yCollab } from "y-codemirror.next";
-import { useYjsRoom, type UseYjsRoomResult } from "@/app/hooks/use-yjs-room";
+import { useYjsRoom, type PermanentSyncError, type UseYjsRoomResult, type YjsRoom } from "@/app/hooks/use-yjs-room";
 import type { NodeSource } from "@/app/node-source";
 import { cn } from "@/lib/utils";
 import { remoteCursorThemeRules } from "./remote-cursor-theme";
@@ -60,6 +60,49 @@ const theme = EditorView.theme({
   ...remoteCursorThemeRules,
 });
 
+export type EditorOverlayState = "error" | "loading" | null;
+
+/** Determines whether the editor should be covered by an initial loading/error overlay. */
+export function getEditorOverlayState({
+  noteId,
+  initialized,
+  permanentError,
+  error,
+}: {
+  noteId: string | null;
+  initialized: boolean;
+  permanentError: PermanentSyncError | null;
+  error: Error | null;
+}): EditorOverlayState {
+  if (!noteId || initialized) return null;
+  if (permanentError || error) return "error";
+  return "loading";
+}
+
+/** Creates the CodeMirror state bound to a Yjs room with a dynamic read-only compartment. */
+export function createMarkdownEditorState(
+  room: YjsRoom,
+  readOnlyCompartment: Compartment,
+  readOnly: boolean,
+): EditorState {
+  return EditorState.create({
+    doc: room.ytext.toString(),
+    extensions: [
+      drawSelection(),
+      keymap.of([...defaultKeymap, indentWithTab]),
+      // `markdownLanguage` = Markdown com GFM (tabelas, tarefas, riscado); `codeLanguages` colore os blocos ```lang.
+      markdown({ base: markdownLanguage, codeLanguages: languages }),
+      syntaxHighlighting(highlightStyle),
+      placeholder("Start writing in Markdown..."),
+      EditorView.lineWrapping,
+      EditorView.contentAttributes.of({ "aria-label": "Markdown content", spellcheck: "false" }),
+      readOnlyCompartment.of(EditorState.readOnly.of(readOnly)),
+      theme,
+      yCollab(room.ytext, room.provider.awareness, { undoManager: room.undoManager }),
+    ],
+  });
+}
+
 export function MarkdownEditor({
   noteId,
   yjsRoom,
@@ -74,45 +117,43 @@ export function MarkdownEditor({
   className?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const readOnlyCompartmentRef = useRef(new Compartment());
   const onTextChangeRef = useRef(onTextChange);
   const internalRoom = useYjsRoom(yjsRoom ? null : noteId, requestSyncTicket);
-  const { room, synced, error } = yjsRoom ?? internalRoom;
+  const { room, initialized, permanentError, error } = yjsRoom ?? internalRoom;
+  const permanentErrorRef = useRef(permanentError);
 
   useEffect(() => {
     onTextChangeRef.current = onTextChange;
   }, [onTextChange]);
 
-  // Cria a view apenas quando a sala Yjs estiver conectada e sincronizada; recria se `room` mudar.
+  useEffect(() => {
+    permanentErrorRef.current = permanentError;
+    viewRef.current?.dispatch({
+      effects: readOnlyCompartmentRef.current.reconfigure(EditorState.readOnly.of(Boolean(permanentError))),
+    });
+  }, [permanentError]);
+
+  // Cria a view uma única vez após o primeiro sync (`initialized`); quedas posteriores não a destroem.
   useEffect(() => {
     const host = hostRef.current;
-    if (!host || !room || !synced) return;
+    if (!host || !room || !initialized) return;
 
     const view = new EditorView({
       parent: host,
-      state: EditorState.create({
-        doc: room.ytext.toString(),
-        extensions: [
-          drawSelection(),
-          keymap.of([...defaultKeymap, indentWithTab]),
-          // `markdownLanguage` = Markdown com GFM (tabelas, tarefas, riscado); `codeLanguages` colore os blocos ```lang.
-          markdown({ base: markdownLanguage, codeLanguages: languages }),
-          syntaxHighlighting(highlightStyle),
-          placeholder("Start writing in Markdown..."),
-          EditorView.lineWrapping,
-          EditorView.contentAttributes.of({ "aria-label": "Markdown content", spellcheck: "false" }),
-          theme,
-          yCollab(room.ytext, room.provider.awareness, { undoManager: room.undoManager }),
-        ],
-      }),
+      state: createMarkdownEditorState(room, readOnlyCompartmentRef.current, Boolean(permanentErrorRef.current)),
     });
+    viewRef.current = view;
 
     return () => {
+      if (viewRef.current === view) viewRef.current = null;
       view.destroy();
     };
-  }, [room, synced]);
+  }, [room, initialized]);
 
   useEffect(() => {
-    if (!room || !synced) return;
+    if (!room || !initialized) return;
 
     const handleChange = () => {
       onTextChangeRef.current?.(room.ytext.toString());
@@ -123,19 +164,21 @@ export function MarkdownEditor({
     return () => {
       room.ytext.unobserve(handleChange);
     };
-  }, [room, synced]);
+  }, [room, initialized]);
+
+  const overlay = getEditorOverlayState({ noteId, initialized, permanentError, error });
 
   return (
     <div className={cn("relative", className)}>
       <div ref={hostRef} className="absolute inset-0" />
-      {noteId && error ? (
+      {overlay === "error" ? (
         <div
           role="alert"
           className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-destructive"
         >
           Couldn't connect to the live editor.
         </div>
-      ) : noteId && !synced ? (
+      ) : overlay === "loading" ? (
         <div
           role="status"
           aria-live="polite"

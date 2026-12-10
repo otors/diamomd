@@ -1,21 +1,21 @@
 import {
-  invalidSyncTicketErrorSchema,
   noteNotFoundErrorSchema,
   noteParamsSchema,
   syncQuerySchema,
   syncTicketResponseSchema,
 } from "@diamomd/shared/notes";
+import { Forbidden, NotFound, Unauthorized } from "@diamomd/sync";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
+import type { WebSocket } from "ws";
 import { fastifyErrorSchema } from "../../util/fastify-error-schema.js";
 import { notFound } from "../notes/routes.js";
 import { getViewerId } from "../../util/auth/viewer.js";
-import { canOpenSyncDocument } from "./access.js";
+import { canOpenSyncDocument, checkSyncDocumentAccess } from "./access.js";
 import { buildSyncAsyncApi } from "./asyncapi.js";
 
-const invalidTicket = {
-  error: "INVALID_SYNC_TICKET",
-  message: "The sync ticket is missing, already used, expired or for another note.",
-} as const;
+function rejectSocket(socket: WebSocket, code: number, reason: string): void {
+  socket.close(code, reason);
+}
 
 export const syncRoutes: FastifyPluginAsyncZod = async (fastify) => {
   fastify.get("/docs/asyncapi.json", { schema: { hide: true } }, async (request) =>
@@ -58,22 +58,42 @@ export const syncRoutes: FastifyPluginAsyncZod = async (fastify) => {
         querystring: syncQuerySchema,
         response: {
           400: fastifyErrorSchema,
-          401: invalidSyncTicketErrorSchema,
-          404: noteNotFoundErrorSchema,
         },
       },
-      // preHandler, not preValidation: it needs the validated id, and still runs before the upgrade.
-      preHandler: async (request, reply) => {
-        const { id } = request.params;
-        const { ticket } = request.query;
-        if (ticket === undefined || !fastify.syncTickets.consume(ticket, id)) {
-          return reply.code(401).send(invalidTicket);
-        }
-        if (!(await canOpenSyncDocument(fastify.db, id, await getViewerId(request))))
-          return reply.code(404).send(notFound);
-      },
     },
-    (socket, request) => {
+    async (socket, request) => {
+      const { id } = request.params;
+      const { ticket } = request.query;
+      if (ticket === undefined || !fastify.syncTickets.consume(ticket, id)) {
+        rejectSocket(socket, Unauthorized.code, Unauthorized.reason);
+        return;
+      }
+
+      const pendingMessages: Buffer[] = [];
+      let closedEarly = false;
+      const onEarlyMessage = (data: unknown) => {
+        if (Buffer.isBuffer(data)) pendingMessages.push(data);
+      };
+      const onEarlyClose = () => {
+        closedEarly = true;
+      };
+      socket.on("message", onEarlyMessage);
+      socket.on("close", onEarlyClose);
+
+      const access = await checkSyncDocumentAccess(fastify.db, id, await getViewerId(request));
+      socket.off("message", onEarlyMessage);
+      socket.off("close", onEarlyClose);
+
+      if (closedEarly || socket.readyState !== socket.OPEN) return;
+      if (access === "not_found") {
+        rejectSocket(socket, NotFound.code, NotFound.reason);
+        return;
+      }
+      if (access === "forbidden") {
+        rejectSocket(socket, Forbidden.code, Forbidden.reason);
+        return;
+      }
+
       const connection = fastify.sync.handleConnection(
         {
           send: (data) => {
@@ -81,13 +101,14 @@ export const syncRoutes: FastifyPluginAsyncZod = async (fastify) => {
           },
           close: (code, reason) => socket.close(code, reason),
         },
-        request.params.id,
+        id,
       );
       socket.on("message", (data) => {
         if (Buffer.isBuffer(data)) connection.handleMessage(data);
       });
       socket.on("close", () => connection.handleClose());
       socket.on("error", (error) => request.log.warn({ err: error }, "Sync socket error"));
+      for (const data of pendingMessages) connection.handleMessage(data);
     },
   );
 };

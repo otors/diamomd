@@ -17,13 +17,14 @@ the server sends.
 3. Fetch a new ticket before every reconnect and put it in \`provider.params.ticket\`.
 
 ## Refused connections
-Every refusal happens before the upgrade, as a plain HTTP response:
+Invalid path parameters fail before the upgrade with HTTP 400. Ticket and access checks happen right after the
+upgrade and close the socket without loading the note:
 
-| Status | Body \`error\` | Cause |
+| Code | Reason | Cause |
 |---|---|---|
-| 400 | | The id is not a UUID. |
-| 401 | \`INVALID_SYNC_TICKET\` | The ticket is missing, already used, expired or for another note. Same answer for every id. |
-| 404 | \`NOTE_NOT_FOUND\` | The ticket is valid but the note no longer exists. |
+| 4401 | \`unauthorized\` | The ticket is missing, already used, expired or for another note. Same answer for every id. |
+| 4403 | \`forbidden\` | The ticket is valid, but the viewer does not have write access to the note. |
+| 4404 | \`note_not_found\` | The ticket is valid, but the note no longer exists. |
 
 ## Close codes
 | Code | Meaning |
@@ -32,10 +33,10 @@ Every refusal happens before the upgrade, as a plain HTTP response:
 | 1009 | A frame was larger than 1 MiB. |
 | 1011 | The note could not be loaded. Reconnect with a new ticket. |
 | 4205 | A frame could not be decoded. |
-| 4408 | Nothing was received for 30 s. \`y-websocket\` sends awareness every ~15 s, so this means the client stalled. |
+| 4208 | Nothing was received for 30 s. \`y-websocket\` sends awareness every ~15 s, so this means the client stalled. |
 
-\`y-websocket\` treats codes 4400–4499 as permanent and stops reconnecting, so the client should decide reconnects
-itself (always with a new ticket).
+\`y-websocket\` treats codes 4400–4499 as permanent and stops reconnecting; every other close code is transient (fetch a
+new ticket before reconnecting).
 `.trim();
 
 function binaryMessage(name: string, title: string, summary: string, prefix: string) {
