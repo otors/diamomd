@@ -8,6 +8,7 @@ import {
   invalidPathErrorSchema,
   nameConflictErrorSchema,
   nodeAccessResponseSchema,
+  nodeAccessSettingsResponseSchema,
   nodeAllowlistParamsSchema,
   nodeNotFoundErrorSchema,
   nodeParamsSchema,
@@ -26,6 +27,7 @@ import { getViewerId } from "../../util/auth/viewer.js";
 import {
   addAllowlistUser,
   clearNodeMode,
+  getNodeAccessSettings,
   removeAllowlistUser,
   removeNodeSecret,
   setNodeMode,
@@ -43,7 +45,9 @@ const fastifyErrorSchema = z.object({
 const nodeNotFound = { error: "NODE_NOT_FOUND", message: "No anonymous node has this id." } as const;
 const ownedNodeNotFound = { error: "NODE_NOT_FOUND", message: "No owned node has this id." } as const;
 const notOwner = { error: "FORBIDDEN", message: "Only the owner can change who has access." } as const;
+const notOwnerView = { error: "FORBIDDEN", message: "Only the owner can view access settings." } as const;
 const signInToChangeAccess = { error: "UNAUTHENTICATED", message: "Sign in to change who has access." } as const;
+const signInToViewAccess = { error: "UNAUTHENTICATED", message: "Sign in to view access settings." } as const;
 const userNotFound = { error: "USER_NOT_FOUND", message: "No user has this username." } as const;
 
 function notForMode(mode: AccessMode, readWriteOnly: string) {
@@ -98,6 +102,36 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
             message: "Something with this name already exists here.",
           });
       }
+    },
+  );
+
+  fastify.get(
+    "/nodes/:nodeId/access",
+    {
+      schema: {
+        tags: ["Nodes"],
+        summary: "Get an owned node's access settings",
+        description:
+          "Returns the node's own settings (or null if it inherits), the effective settings from its governing " +
+          "node (or public_read default), and the governing node itself. Owner only. Secrets are never returned; " +
+          "only whether each level is set. Anonymous and hidden nodes answer 404.",
+        params: nodeParamsSchema,
+        response: {
+          200: nodeAccessSettingsResponseSchema,
+          401: unauthenticatedErrorSchema,
+          403: forbiddenErrorSchema,
+          404: nodeNotFoundErrorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const viewerId = await getViewerId(request);
+      if (!viewerId) return reply.code(401).send(signInToViewAccess);
+
+      const result = await getNodeAccessSettings(fastify.db, viewerId, request.params.nodeId);
+      if (result.status === "not_found") return reply.code(404).send(ownedNodeNotFound);
+      if (result.status === "forbidden") return reply.code(403).send(notOwnerView);
+      return result.settings;
     },
   );
 

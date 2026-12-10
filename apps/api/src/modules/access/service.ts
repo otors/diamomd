@@ -1,16 +1,18 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import type { GoverningNode, NodeAccessRules, NodeAccessSettingsResponse } from "@diamomd/shared/vaults";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { DrizzleDatabase } from "../../db/client.js";
-import { nodeAccessSettings, nodeAllowlistEntries, nodeSecrets, nodes } from "../../db/schema.js";
+import { nodeAccessSettings, nodeAllowlistEntries, nodeSecrets, nodes, users } from "../../db/schema.js";
 import type { PasswordHasher } from "../../util/password.js";
 import { findUserByUsername } from "../users/service.js";
-import { fitsMode, resolveAccess } from "./resolve.js";
+import { DEFAULT_SETTINGS, fitsMode, resolveAccess } from "./resolve.js";
 import {
   isHidden,
   type AccessChain,
   type AllowlistLevel,
   type AccessMode,
   type AccessResult,
+  type NodeAccessSettings,
   type SecretGrant,
   type SecretLevel,
   type StoredSecret,
@@ -230,4 +232,100 @@ export async function getNodeAccess(
 ): Promise<AccessResult | null> {
   const chain = await loadAccessChain(db, nodeId);
   return chain && resolveAccess({ userId, grants }, chain);
+}
+
+const DEFAULT_ACCESS_RULES: NodeAccessRules = {
+  mode: DEFAULT_SETTINGS.mode,
+  allowlists: { read: [], write: [] },
+  secrets: { read: false, write: false },
+};
+
+function mapUsernames(userIds: string[], usernamesById: Map<string, string>): string[] {
+  return userIds
+    .map((id) => usernamesById.get(id))
+    .filter((name): name is string => name !== undefined)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+function toAccessRules(settings: NodeAccessSettings, usernamesById: Map<string, string>): NodeAccessRules {
+  return {
+    mode: settings.mode,
+    allowlists: {
+      read: mapUsernames(settings.readOnlyUsers, usernamesById),
+      write: mapUsernames(settings.readWriteUsers, usernamesById),
+    },
+    secrets: {
+      read: settings.secrets.some((secret) => secret.level === "read"),
+      write: settings.secrets.some((secret) => secret.level === "write"),
+    },
+  };
+}
+
+export type GetNodeAccessSettingsResult =
+  { status: "ok"; settings: NodeAccessSettingsResponse } | { status: "not_found" } | { status: "forbidden" };
+
+export async function getNodeAccessSettings(
+  db: DrizzleDatabase,
+  viewerId: string,
+  nodeId: string,
+): Promise<GetNodeAccessSettingsResult> {
+  const chain = await loadAccessChain(db, nodeId);
+  if (!chain) return { status: "not_found" };
+
+  const access = resolveAccess({ userId: viewerId, grants: [] }, chain);
+  if (isHidden(access)) return { status: "not_found" };
+  if (!access.isOwner) return { status: "forbidden" };
+
+  const ownSettings = chain.nodes[0]?.settings ?? null;
+  const governingSettings =
+    access.governingNodeId !== null
+      ? (chain.nodes.find((node) => node.nodeId === access.governingNodeId)?.settings ?? null)
+      : null;
+
+  const userIds = Array.from(
+    new Set([
+      ...(ownSettings?.readOnlyUsers ?? []),
+      ...(ownSettings?.readWriteUsers ?? []),
+      ...(governingSettings?.readOnlyUsers ?? []),
+      ...(governingSettings?.readWriteUsers ?? []),
+    ]),
+  );
+
+  const usernamesById = new Map<string, string>();
+  if (userIds.length > 0) {
+    const rows = await db
+      .select({ id: users.id, username: users.username, displayUsername: users.displayUsername })
+      .from(users)
+      .where(inArray(users.id, userIds));
+    for (const row of rows) {
+      const name = row.displayUsername ?? row.username;
+      if (name) usernamesById.set(row.id, name);
+    }
+  }
+
+  let governingNode: GoverningNode | null = null;
+  if (access.governingNodeId !== null) {
+    const [row] = await db
+      .select({
+        id: nodes.id,
+        name: nodes.name,
+        displayName: nodes.displayName,
+        isFolder: nodes.isFolder,
+      })
+      .from(nodes)
+      .where(eq(nodes.id, access.governingNodeId));
+    governingNode = row ?? null;
+  }
+
+  const own = ownSettings ? toAccessRules(ownSettings, usernamesById) : null;
+  const effective = governingSettings
+    ? governingSettings === ownSettings && own
+      ? own
+      : toAccessRules(governingSettings, usernamesById)
+    : DEFAULT_ACCESS_RULES;
+
+  return {
+    status: "ok",
+    settings: { own, effective, governingNode },
+  };
 }
