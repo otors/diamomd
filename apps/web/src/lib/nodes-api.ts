@@ -1,8 +1,13 @@
 import { API_PREFIX } from "@diamomd/shared";
 import {
+  nodeAccessResponseSchema,
+  nodeAccessSettingsResponseSchema,
   renameNodeResponseSchema,
   vaultNodeSchema,
+  type AccessMode,
   type CreateNodeBody,
+  type NodeAccessResponse,
+  type NodeAccessSettingsResponse,
   type RenameNodeResponse,
   type VaultNode,
 } from "@diamomd/shared/vaults";
@@ -18,6 +23,38 @@ export async function createNode(body: CreateNodeBody, signal?: AbortSignal): Pr
   });
   if (!response.ok) throw await readError(response);
   return vaultNodeSchema.parse(await response.json());
+}
+
+/** Fetches an owned node's own and effective access settings (owner only). */
+export async function getNodeAccessSettings(nodeId: string, signal?: AbortSignal): Promise<NodeAccessSettingsResponse> {
+  const response = await fetch(`/nodes/${encodeURIComponent(nodeId)}/access`, { signal });
+  if (!response.ok) throw await readError(response);
+  return nodeAccessSettingsResponseSchema.parse(await response.json());
+}
+
+/** Sets an owned node's own access mode (owner only). */
+export async function setNodeAccessMode(
+  nodeId: string,
+  mode: AccessMode,
+  signal?: AbortSignal,
+): Promise<NodeAccessResponse> {
+  const response = await fetch(`/nodes/${encodeURIComponent(nodeId)}/access`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ mode }),
+    signal,
+  });
+  if (!response.ok) throw await readError(response);
+  return nodeAccessResponseSchema.parse(await response.json());
+}
+
+/** Clears an owned node's own access settings so it inherits again (owner only). */
+export async function clearNodeAccessMode(nodeId: string, signal?: AbortSignal): Promise<void> {
+  const response = await fetch(`/nodes/${encodeURIComponent(nodeId)}/access`, {
+    method: "DELETE",
+    signal,
+  });
+  if (!response.ok) throw await readError(response);
 }
 
 /** Renames an anonymous note or folder. `name` is plain text (not percent-encoded). */
