@@ -1,3 +1,4 @@
+import { API_PREFIX } from "@diamomd/shared";
 import {
   noteResponseSchema,
   syncTicketResponseSchema,
@@ -39,14 +40,14 @@ export async function readError(response: Response): Promise<ApiError> {
 
 /** Reads a note's metadata by id. */
 export async function getNote(id: string, signal?: AbortSignal): Promise<NoteResponse> {
-  const response = await fetch(`/notes/${encodeURIComponent(id)}`, { signal });
+  const response = await fetch(`${API_PREFIX}/notes/${encodeURIComponent(id)}`, { signal });
   if (!response.ok) throw await readError(response);
   return noteResponseSchema.parse(await response.json());
 }
 
 /** Requests a short-lived, single-use ticket to open a note's sync WebSocket. */
 export async function createSyncTicket(id: string, signal?: AbortSignal): Promise<SyncTicketResponse> {
-  const response = await fetch(`/notes/${encodeURIComponent(id)}/sync-ticket`, {
+  const response = await fetch(`${API_PREFIX}/notes/${encodeURIComponent(id)}/sync-ticket`, {
     method: "POST",
     signal,
   });

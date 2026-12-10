@@ -35,7 +35,7 @@ What happens on every `up`:
 1. `postgres` starts and waits until it is healthy.
 2. `migrate` applies the migrations that are not applied yet, then exits. If one fails, the API does not start; read why with `docker compose logs migrate`.
 3. `api` starts. It is not published on any port: only Caddy reaches it.
-4. `web` (Caddy) serves the built web app and forwards the API paths (`/auth`, `/notes`, `/sync`, ...) to the API.
+4. `web` (Caddy) serves the built web app and forwards everything under `/api` to the API. The API reference docs are at <https://localhost/api/docs>.
 
 After pulling new code, run `docker compose up --build` again. To also pick up security updates of the base images, run `docker compose build --pull` from time to time.
 
@@ -195,7 +195,7 @@ pnpm --filter @diamomd/api db:migrate
 pnpm dev
 ```
 
-This starts both in watch mode. The API listens on <http://localhost:3333> (its reference docs are at <http://localhost:3333/docs>) and the frontend on <http://localhost:5173>.
+This starts both in watch mode. The API listens on <http://localhost:3333>, with every route under `/api` (its reference docs are at <http://localhost:3333/api/docs>), and the frontend on <http://localhost:5173>, which forwards `/api` to the API.
 
 ## Everyday commands
 

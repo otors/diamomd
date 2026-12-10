@@ -36,20 +36,20 @@ beforeEach(async () => {
 it("never puts a secret in a response or a log line", async () => {
   const signUp = await app.inject({
     method: "POST",
-    url: "/auth/sign-up/email",
+    url: "/api/auth/sign-up/email",
     payload: { email: "alice@example.com", username: "Alice", name: "Alice", password: "abcdefg1" },
   });
   const headers = { cookie: String(signUp.headers["set-cookie"]).split(";")[0]! };
   const created = await app.inject({
     method: "POST",
-    url: "/nodes",
+    url: "/api/nodes",
     payload: { parentId: null, name: "Work", isFolder: true },
     headers,
   });
   const nodeId = created.json<VaultNode>().id;
-  await app.inject({ method: "PUT", url: `/nodes/${nodeId}/access`, payload: { mode: "private" }, headers });
+  await app.inject({ method: "PUT", url: `/api/nodes/${nodeId}/access`, payload: { mode: "private" }, headers });
   const put = (level: string, secret: string) =>
-    app.inject({ method: "PUT", url: `/nodes/${nodeId}/access/secrets/${level}`, payload: { secret }, headers });
+    app.inject({ method: "PUT", url: `/api/nodes/${nodeId}/access/secrets/${level}`, payload: { secret }, headers });
 
   const responses = [
     await put("read", SECRET),
@@ -58,7 +58,7 @@ it("never puts a secret in a response or a log line", async () => {
     await put("write", OTHER_SECRET),
     await put("read", SECRET.slice(0, 7)),
     await put("read", SECRET.repeat(10)),
-    await app.inject({ method: "DELETE", url: `/nodes/${nodeId}/access/secrets/read`, headers }),
+    await app.inject({ method: "DELETE", url: `/api/nodes/${nodeId}/access/secrets/read`, headers }),
   ];
 
   expect(responses.map((response) => response.statusCode)).toEqual([204, 204, 204, 409, 400, 400, 204]);

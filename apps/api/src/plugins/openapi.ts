@@ -1,3 +1,4 @@
+import { API_PREFIX } from "@diamomd/shared";
 import fastifySwagger from "@fastify/swagger";
 import { createJsonSchemaTransform } from "@fastify/type-provider-zod";
 import ScalarApiReference from "@scalar/fastify-api-reference";
@@ -23,12 +24,12 @@ async function openApiPlugin(fastify: FastifyInstance) {
   });
 
   await fastify.register(ScalarApiReference, {
-    routePrefix: "/docs",
+    routePrefix: `${API_PREFIX}/docs`,
     configuration: {
       agent: { disabled: true, hideAddApi: true },
       sources: [
-        { title: "REST API", slug: "rest", url: "/docs/openapi.json", default: true },
-        { title: "Note sync (WebSocket)", slug: "sync", url: "/docs/asyncapi.json" },
+        { title: "REST API", slug: "rest", url: `${API_PREFIX}/docs/openapi.json`, default: true },
+        { title: "Note sync (WebSocket)", slug: "sync", url: `${API_PREFIX}/docs/asyncapi.json` },
       ],
     },
   });

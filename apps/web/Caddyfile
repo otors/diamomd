@@ -2,8 +2,7 @@
 	encode zstd gzip
 	header X-Robots-Tag noindex
 
-	@api path /auth /auth/* /notes /notes/* /vaults /vaults/* /nodes /nodes/* /users /users/* /sync /sync/* /docs /docs/* /health
-	handle @api {
+	handle /api/* {
 		reverse_proxy api:3333
 	}
 

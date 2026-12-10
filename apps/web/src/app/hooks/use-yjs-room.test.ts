@@ -112,7 +112,7 @@ describe("createYjsRoomConnection", () => {
 
     const cleanup = createYjsRoomConnection({
       noteId: "note-1",
-      serverUrl: "ws://localhost:3333/sync",
+      serverUrl: "ws://localhost:3333/api/sync",
       requestSyncTicket,
       createProvider,
       lifecycleTarget: new EventTarget(),

@@ -20,7 +20,7 @@ beforeAll(async () => {
   await app.listen({ port: 0, host: "127.0.0.1" });
   const address = app.server.address();
   if (address === null || typeof address === "string") throw new Error("Expected a TCP address");
-  syncUrl = `ws://127.0.0.1:${address.port}/sync`;
+  syncUrl = `ws://127.0.0.1:${address.port}/api/sync`;
 });
 
 afterAll(async () => {
@@ -40,12 +40,12 @@ afterEach(() => {
 });
 
 async function openNote(path: string) {
-  const response = await app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path } });
+  const response = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path } });
   return response.json<OpenNoteResponse>();
 }
 
 async function ticketFor(noteId: string) {
-  const response = await app.inject({ method: "POST", url: `/notes/${noteId}/sync-ticket` });
+  const response = await app.inject({ method: "POST", url: `/api/notes/${noteId}/sync-ticket` });
   return response.json<SyncTicketResponse>().ticket;
 }
 
@@ -80,7 +80,7 @@ function closeDetails(url: string, headers?: Record<string, string>) {
 async function signUp(username: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/auth/sign-up/email",
+    url: "/api/auth/sign-up/email",
     payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
   });
   expect(response.statusCode).toBe(200);
@@ -280,14 +280,14 @@ describe("sync WebSocket connection checks", () => {
     const aliceCookie = await signUp("Alice");
     const treasureRes = await app.inject({
       method: "POST",
-      url: "/nodes",
+      url: "/api/nodes",
       payload: { parentId: null, name: "Work", isFolder: true },
       headers: { cookie: aliceCookie },
     });
     const treasureId = treasureRes.json<VaultNode>().id;
     const noteRes = await app.inject({
       method: "POST",
-      url: "/nodes",
+      url: "/api/nodes",
       payload: { parentId: treasureId, name: "Plan", isFolder: false },
       headers: { cookie: aliceCookie },
     });
@@ -296,14 +296,14 @@ describe("sync WebSocket connection checks", () => {
     // Make the note public_write so an anonymous viewer can obtain a ticket, then revoke access.
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasureId}/access`,
+      url: `/api/nodes/${treasureId}/access`,
       payload: { mode: "public_write" },
       headers: { cookie: aliceCookie },
     });
     const ticket = await ticketFor(noteId);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasureId}/access`,
+      url: `/api/nodes/${treasureId}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });

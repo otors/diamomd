@@ -1,3 +1,4 @@
+import { API_PREFIX } from "@diamomd/shared";
 import type { OpenNoteResponse, SyncTicketResponse } from "@diamomd/shared/notes";
 import { SyncServer } from "@diamomd/sync";
 import websocket from "@fastify/websocket";
@@ -39,8 +40,8 @@ describe("sync reconnect & resync", () => {
     const address = app.server.address();
     if (address === null || typeof address === "string") throw new Error("Expected a TCP address");
     baseUrls = {
-      httpUrl: `http://127.0.0.1:${address.port}`,
-      wsUrl: `ws://127.0.0.1:${address.port}`,
+      httpUrl: `http://127.0.0.1:${address.port}${API_PREFIX}`,
+      wsUrl: `ws://127.0.0.1:${address.port}${API_PREFIX}`,
     };
   });
 
@@ -89,14 +90,14 @@ describe("sync reconnect & resync", () => {
     server.addHook("onClose", async () => {
       await pool.end();
     });
-    await server.register(syncRoutes);
+    await server.register(syncRoutes, { prefix: API_PREFIX });
     await server.listen({ port: 0, host: "127.0.0.1" });
 
     const addr = server.server.address();
     if (addr === null || typeof addr === "string") throw new Error("Expected a TCP address");
     const urls: BaseUrls = {
-      httpUrl: `http://127.0.0.1:${addr.port}`,
-      wsUrl: `ws://127.0.0.1:${addr.port}`,
+      httpUrl: `http://127.0.0.1:${addr.port}${API_PREFIX}`,
+      wsUrl: `ws://127.0.0.1:${addr.port}${API_PREFIX}`,
     };
 
     const close = async () => {

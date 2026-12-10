@@ -24,7 +24,7 @@ beforeEach(async () => {
 async function signUp(username: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/auth/sign-up/email",
+    url: "/api/auth/sign-up/email",
     payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
   });
   expect(response.statusCode).toBe(200);
@@ -35,22 +35,27 @@ async function signUp(username: string) {
 async function privateTreasure(cookie: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/nodes",
+    url: "/api/nodes",
     payload: { parentId: null, name: "Work", isFolder: true },
     headers: { cookie },
   });
   const id = response.json<VaultNode>().id;
-  await app.inject({ method: "PUT", url: `/nodes/${id}/access`, payload: { mode: "private" }, headers: { cookie } });
+  await app.inject({
+    method: "PUT",
+    url: `/api/nodes/${id}/access`,
+    payload: { mode: "private" },
+    headers: { cookie },
+  });
   return id;
 }
 
 const setMode = (nodeId: string, mode: AccessMode, cookie: string) =>
-  app.inject({ method: "PUT", url: `/nodes/${nodeId}/access`, payload: { mode }, headers: { cookie } });
+  app.inject({ method: "PUT", url: `/api/nodes/${nodeId}/access`, payload: { mode }, headers: { cookie } });
 
 const setSecret = (nodeId: string, level: SecretLevel, secret: string, cookie?: string) =>
   app.inject({
     method: "PUT",
-    url: `/nodes/${nodeId}/access/secrets/${level}`,
+    url: `/api/nodes/${nodeId}/access/secrets/${level}`,
     payload: { secret },
     headers: cookie ? { cookie } : {},
   });
@@ -58,7 +63,7 @@ const setSecret = (nodeId: string, level: SecretLevel, secret: string, cookie?: 
 const removeSecret = (nodeId: string, level: SecretLevel, cookie?: string) =>
   app.inject({
     method: "DELETE",
-    url: `/nodes/${nodeId}/access/secrets/${level}`,
+    url: `/api/nodes/${nodeId}/access/secrets/${level}`,
     headers: cookie ? { cookie } : {},
   });
 
@@ -129,7 +134,7 @@ describe("PUT /nodes/:nodeId/access/secrets/:level", () => {
   it("needs the node's own access mode", async () => {
     const alice = await signUp("Alice");
     const treasure = await privateTreasure(alice.cookie);
-    await app.inject({ method: "DELETE", url: `/nodes/${treasure}/access`, headers: { cookie: alice.cookie } });
+    await app.inject({ method: "DELETE", url: `/api/nodes/${treasure}/access`, headers: { cookie: alice.cookie } });
 
     const response = await setSecret(treasure, "read", "open sesame", alice.cookie);
 
@@ -212,7 +217,7 @@ describe("DELETE /nodes/:nodeId/access/secrets/:level", () => {
     const treasure = await privateTreasure(alice.cookie);
     await setSecret(treasure, "read", "open sesame", alice.cookie);
 
-    await app.inject({ method: "DELETE", url: `/nodes/${treasure}/access`, headers: { cookie: alice.cookie } });
+    await app.inject({ method: "DELETE", url: `/api/nodes/${treasure}/access`, headers: { cookie: alice.cookie } });
 
     expect(await stored(treasure, "read")).toBeUndefined();
   });
@@ -237,7 +242,7 @@ describe("who may change secrets", () => {
 
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasure}/access`,
+      url: `/api/nodes/${treasure}/access`,
       payload: { mode: "public_read" },
       headers: { cookie: alice.cookie },
     });
@@ -249,7 +254,7 @@ describe("who may change secrets", () => {
 
   it("answers Not Found for anonymous notes", async () => {
     const alice = await signUp("Alice");
-    const opened = await app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path: "x/y" } });
+    const opened = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path: "x/y" } });
     const anonymousNote = opened.json<{ id: string }>().id;
 
     expect((await setSecret(anonymousNote, "read", "open sesame", alice.cookie)).statusCode).toBe(404);

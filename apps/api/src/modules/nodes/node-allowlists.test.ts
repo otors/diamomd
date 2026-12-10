@@ -23,7 +23,7 @@ beforeEach(async () => {
 async function signUp(username: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/auth/sign-up/email",
+    url: "/api/auth/sign-up/email",
     payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
   });
   expect(response.statusCode).toBe(200);
@@ -34,29 +34,34 @@ async function signUp(username: string) {
 async function privateTreasure(cookie: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/nodes",
+    url: "/api/nodes",
     payload: { parentId: null, name: "Work", isFolder: true },
     headers: { cookie },
   });
   const id = response.json<VaultNode>().id;
-  await app.inject({ method: "PUT", url: `/nodes/${id}/access`, payload: { mode: "private" }, headers: { cookie } });
+  await app.inject({
+    method: "PUT",
+    url: `/api/nodes/${id}/access`,
+    payload: { mode: "private" },
+    headers: { cookie },
+  });
   return id;
 }
 
 const setMode = (nodeId: string, mode: AccessMode, cookie: string) =>
-  app.inject({ method: "PUT", url: `/nodes/${nodeId}/access`, payload: { mode }, headers: { cookie } });
+  app.inject({ method: "PUT", url: `/api/nodes/${nodeId}/access`, payload: { mode }, headers: { cookie } });
 
 const allow = (nodeId: string, level: AllowlistLevel, username: string, cookie?: string) =>
   app.inject({
     method: "PUT",
-    url: `/nodes/${nodeId}/access/allowlists/${level}/${username}`,
+    url: `/api/nodes/${nodeId}/access/allowlists/${level}/${username}`,
     headers: cookie ? { cookie } : {},
   });
 
 const disallow = (nodeId: string, level: AllowlistLevel, username: string, cookie?: string) =>
   app.inject({
     method: "DELETE",
-    url: `/nodes/${nodeId}/access/allowlists/${level}/${username}`,
+    url: `/api/nodes/${nodeId}/access/allowlists/${level}/${username}`,
     headers: cookie ? { cookie } : {},
   });
 
@@ -125,7 +130,7 @@ describe("PUT /nodes/:nodeId/access/allowlists/:level/:username", () => {
     const alice = await signUp("Alice");
     await signUp("Bob");
     const treasure = await privateTreasure(alice.cookie);
-    await app.inject({ method: "DELETE", url: `/nodes/${treasure}/access`, headers: { cookie: alice.cookie } });
+    await app.inject({ method: "DELETE", url: `/api/nodes/${treasure}/access`, headers: { cookie: alice.cookie } });
 
     const response = await allow(treasure, "read", "bob", alice.cookie);
 
@@ -196,7 +201,7 @@ describe("DELETE /nodes/:nodeId/access/allowlists/:level/:username", () => {
     const treasure = await privateTreasure(alice.cookie);
     await allow(treasure, "read", "bob", alice.cookie);
 
-    await app.inject({ method: "DELETE", url: `/nodes/${treasure}/access`, headers: { cookie: alice.cookie } });
+    await app.inject({ method: "DELETE", url: `/api/nodes/${treasure}/access`, headers: { cookie: alice.cookie } });
 
     expect(await entries()).toEqual([]);
   });
@@ -270,7 +275,7 @@ describe("who may change allowlists", () => {
 
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasure}/access`,
+      url: `/api/nodes/${treasure}/access`,
       payload: { mode: "public_read" },
       headers: { cookie: alice.cookie },
     });
@@ -294,7 +299,7 @@ describe("who may change allowlists", () => {
 
   it("answers Not Found for anonymous notes and missing nodes", async () => {
     const alice = await signUp("Alice");
-    const opened = await app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path: "x/y" } });
+    const opened = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path: "x/y" } });
     const anonymousNote = opened.json<{ id: string }>().id;
     const missing = "00000000-0000-4000-8000-000000000000";
 

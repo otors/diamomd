@@ -1,3 +1,4 @@
+import { API_PREFIX } from "@diamomd/shared";
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
@@ -10,12 +11,7 @@ const noIndexHeaders = {
 };
 
 const apiProxy = {
-  "/auth": "http://localhost:3333",
-  "/notes": "http://localhost:3333",
-  "/vaults": "http://localhost:3333",
-  "/nodes": "http://localhost:3333",
-  "/users": "http://localhost:3333",
-  "/sync": { target: "http://localhost:3333", ws: true },
+  [`${API_PREFIX}/`]: { target: "http://localhost:3333", ws: true },
 };
 
 // https://vite.dev/config/

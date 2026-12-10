@@ -18,10 +18,10 @@ beforeEach(async () => {
   await app.db.execute(sql`TRUNCATE nodes CASCADE`);
 });
 
-const requestTicket = (id: string) => app.inject({ method: "POST", url: `/notes/${id}/sync-ticket` });
+const requestTicket = (id: string) => app.inject({ method: "POST", url: `/api/notes/${id}/sync-ticket` });
 
 async function openNote(path: string) {
-  const response = await app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path } });
+  const response = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path } });
   return response.json<OpenNoteResponse>();
 }
 

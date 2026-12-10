@@ -1,4 +1,4 @@
-import { APP_NAME } from "@diamomd/shared";
+import { API_PREFIX, APP_NAME } from "@diamomd/shared";
 import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from "@fastify/type-provider-zod";
 import Fastify, { type FastifyBaseLogger, type FastifyReply } from "fastify";
 import { BODY_LIMIT_BYTES } from "./config/constants.js";
@@ -25,11 +25,11 @@ export async function buildApp(options: { loggerInstance?: FastifyBaseLogger } =
 
   await app.register(appRoutes);
 
-  app.get("/", async (_, res: FastifyReply) => {
+  app.get(API_PREFIX, async (_, res: FastifyReply) => {
     await res.code(200).send({ app: APP_NAME });
   });
 
-  app.get("/health", { schema: { description: "Health check" } }, async (_, res: FastifyReply) => {
+  app.get(`${API_PREFIX}/health`, { schema: { description: "Health check" } }, async (_, res: FastifyReply) => {
     await res.code(200).send("Healthy");
   });
 

@@ -15,9 +15,9 @@ afterAll(async () => {
   await app.close();
 });
 
-describe("GET /auth/social-providers", () => {
+describe("GET /api/auth/social-providers", () => {
   it("lists no providers when OAuth is disabled, without needing a session", async () => {
-    const response = await app.inject({ method: "GET", url: "/auth/social-providers" });
+    const response = await app.inject({ method: "GET", url: "/api/auth/social-providers" });
 
     expect(response.statusCode).toBe(200);
     expect(response.json<AuthProvidersResponse>()).toEqual({ providers: [] });
