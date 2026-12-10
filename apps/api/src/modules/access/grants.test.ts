@@ -1,4 +1,4 @@
-import type { VaultNode } from "@diamomd/shared/vaults";
+import type { AccessMode, SecretLevel, VaultNode } from "@diamomd/shared/vaults";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
@@ -44,7 +44,7 @@ describe("signGrant / verifyGrant", () => {
   });
 });
 
-describe("a signed grant after its secret changes", () => {
+describe("signed grants against stored secrets", () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
 
   beforeAll(async () => {
@@ -60,7 +60,7 @@ describe("a signed grant after its secret changes", () => {
     await app.db.execute(sql`TRUNCATE users, nodes CASCADE`);
   });
 
-  it("stops giving access once the secret is replaced", async () => {
+  async function aliceTreasure(mode: AccessMode) {
     const signUp = await app.inject({
       method: "POST",
       url: "/auth/sign-up/email",
@@ -74,21 +74,45 @@ describe("a signed grant after its secret changes", () => {
       headers,
     });
     const nodeId = created.json<VaultNode>().id;
-    await app.inject({ method: "PUT", url: `/nodes/${nodeId}/access`, payload: { mode: "private" }, headers });
-    const setSecret = (secret: string) =>
-      app.inject({ method: "PUT", url: `/nodes/${nodeId}/access/secrets/read`, payload: { secret }, headers });
+    await app.inject({ method: "PUT", url: `/nodes/${nodeId}/access`, payload: { mode }, headers });
 
-    await setSecret("first secret");
-    const [row] = await app.db
-      .select({ secretId: nodeSecrets.secretId })
-      .from(nodeSecrets)
-      .where(and(eq(nodeSecrets.nodeId, nodeId), eq(nodeSecrets.level, "read")));
-    const token = signGrant({ nodeId, level: "read", secretId: row!.secretId });
+    const setSecret = async (level: SecretLevel, secret: string) => {
+      const response = await app.inject({
+        method: "PUT",
+        url: `/nodes/${nodeId}/access/secrets/${level}`,
+        payload: { secret },
+        headers,
+      });
+      expect(response.statusCode).toBe(204);
+    };
+    const tokenFor = async (level: SecretLevel) => {
+      const [row] = await app.db
+        .select({ secretId: nodeSecrets.secretId })
+        .from(nodeSecrets)
+        .where(and(eq(nodeSecrets.nodeId, nodeId), eq(nodeSecrets.level, level)));
+      return signGrant({ nodeId, level, secretId: row!.secretId });
+    };
+    return { nodeId, setSecret, tokenFor };
+  }
+
+  it("stops giving access once the secret is replaced", async () => {
+    const { nodeId, setSecret, tokenFor } = await aliceTreasure("private");
+    await setSecret("read", "first secret");
+    const token = await tokenFor("read");
 
     expect((await getNodeAccess(app.db, nodeId, null, [verifyGrant(token)!]))?.level).toBe("read");
 
-    await setSecret("second secret");
+    await setSecret("read", "second secret");
 
     expect((await getNodeAccess(app.db, nodeId, null, [verifyGrant(token)!]))?.level).toBe("none");
+  });
+
+  it("lets an anonymous holder of the read-write secret write on a public read-only node", async () => {
+    const { nodeId, setSecret, tokenFor } = await aliceTreasure("public_read");
+    await setSecret("write", "write secret");
+    const token = await tokenFor("write");
+
+    expect((await getNodeAccess(app.db, nodeId, null))?.level).toBe("read");
+    expect((await getNodeAccess(app.db, nodeId, null, [verifyGrant(token)!]))?.level).toBe("write");
   });
 });

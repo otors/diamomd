@@ -250,4 +250,28 @@ describe("access settings on owned nodes", () => {
 
     expect((await createNode({ parentId: folder.id, name: "Visitor" })).statusCode).toBe(403);
   });
+
+  it("lets a signed-in stranger write under a public read-write node", async () => {
+    const { folder } = await aliceWorkspace();
+    const bob = await signUp("Bob");
+    await setMode(folder.id, "public_write");
+
+    expect((await createNode({ parentId: folder.id, name: "Bob's" }, bob.cookie)).statusCode).toBe(200);
+  });
+
+  it("lets only the read-write list write under a public read-only node", async () => {
+    const { alice, folder } = await aliceWorkspace();
+    const bob = await signUp("Bob");
+    const carl = await signUp("Carl");
+    await setMode(folder.id, "public_read");
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${folder.id}/access/allowlists/write/bob`,
+      headers: { cookie: alice.cookie },
+    });
+
+    expect((await createNode({ parentId: folder.id, name: "Bob's" }, bob.cookie)).statusCode).toBe(200);
+    expect((await createNode({ parentId: folder.id, name: "Carl's" }, carl.cookie)).statusCode).toBe(403);
+    expect((await createNode({ parentId: folder.id, name: "Visitor" })).statusCode).toBe(403);
+  });
 });
