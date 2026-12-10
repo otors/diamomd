@@ -101,7 +101,7 @@ describe("AccessTreePanel", () => {
     expect(html).toContain("Field notes");
     expect(html).toContain("Research");
     expect(html).toContain("Interview notes");
-    expect(html).toContain("Public read-only");
+    expect(html).toContain("Read-only");
     expect(html).toContain("Default");
     expect(html).toContain("Private");
     expect(html).toContain("Own");

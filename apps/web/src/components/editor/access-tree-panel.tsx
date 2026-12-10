@@ -1,8 +1,18 @@
 import type { AccessMode, AccessSource, AccessTreeNode, NodeAccessTreeResponse } from "@diamomd/shared/vaults";
-import { ChevronRight, FileText, Folder as FolderIcon, FolderOpen, Gem, Loader2, TriangleAlert } from "lucide-react";
+import {
+  ChevronRight,
+  Eye,
+  FileText,
+  Folder as FolderIcon,
+  FolderOpen,
+  Gem,
+  Loader2,
+  Lock,
+  Pencil,
+  TriangleAlert,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { buildTree, type VaultTreeNode } from "@/lib/build-tree";
@@ -18,6 +28,12 @@ export type AccessTreeLoadState =
   | { status: "ready"; data: NodeAccessTreeResponse };
 
 const MODE_LABELS: Record<AccessMode, string> = {
+  public_read: "Read-only",
+  public_write: "Read-write",
+  private: "Private",
+};
+
+const FULL_MODE_LABELS: Record<AccessMode, string> = {
   public_read: "Public read-only",
   public_write: "Public read-write",
   private: "Private",
@@ -28,6 +44,12 @@ const SOURCE_LABELS: Record<AccessSource, string> = {
   inherited: "Inherited",
   default: "Default",
 };
+
+function ModeIcon({ mode }: { mode: AccessMode }) {
+  if (mode === "private") return <Lock className="size-3 shrink-0" aria-hidden />;
+  if (mode === "public_write") return <Pencil className="size-3 shrink-0" aria-hidden />;
+  return <Eye className="size-3 shrink-0" aria-hidden />;
+}
 
 export function deriveTreeContext(
   tree: NodeAccessTreeResponse | null,
@@ -200,17 +222,23 @@ function TreeItemRow({
   isOpen?: boolean;
   onSelect: (nodeId: string) => void;
 }) {
+  const fullLabel = meta
+    ? `${node.displayName} — ${FULL_MODE_LABELS[meta.effectiveMode]} (${SOURCE_LABELS[meta.source]})`
+    : node.displayName;
+
   return (
     <button
       type="button"
+      title={fullLabel}
+      aria-label={fullLabel}
       aria-current={selected ? "page" : undefined}
       onClick={() => onSelect(node.id)}
       className={cn(
-        "flex min-w-0 flex-1 flex-col gap-1 rounded-lg px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-        selected ? "bg-sidebar-primary/10 text-sidebar-primary ring-1 ring-sidebar-primary/50" : "hover:bg-muted/60",
+        "flex h-8 min-w-0 flex-1 items-center justify-between gap-2 rounded-md px-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+        selected ? "bg-sidebar-primary/12 font-medium text-sidebar-primary" : "text-foreground hover:bg-muted/60",
       )}
     >
-      <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+      <span className="flex min-w-0 items-center gap-1.5">
         {isRoot ? (
           <Gem className="size-3.5 shrink-0 text-sidebar-primary" aria-hidden />
         ) : node.isFolder ? (
@@ -225,18 +253,23 @@ function TreeItemRow({
         <span className="truncate">{node.displayName}</span>
       </span>
       {meta && (
-        <span className="flex flex-wrap items-center gap-1 pl-5">
-          <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-normal">
-            {MODE_LABELS[meta.effectiveMode]}
-          </Badge>
+        <span className="flex shrink-0 items-center gap-1 text-[11px]">
           <span
             className={cn(
-              "text-[10px]",
-              meta.source === "own" ? "font-medium text-sidebar-primary" : "text-muted-foreground",
+              "inline-flex items-center gap-1",
+              meta.effectiveMode === "private" ? "text-foreground/80" : "text-muted-foreground",
             )}
           >
-            {SOURCE_LABELS[meta.source]}
+            <ModeIcon mode={meta.effectiveMode} />
+            <span>{MODE_LABELS[meta.effectiveMode]}</span>
           </span>
+          {meta.source === "own" ? (
+            <span className="rounded bg-sidebar-primary/15 px-1 py-px text-[10px] font-medium text-sidebar-primary">
+              Own
+            </span>
+          ) : (
+            <span className="text-[10px] text-muted-foreground/80">{SOURCE_LABELS[meta.source]}</span>
+          )}
         </span>
       )}
     </button>
@@ -263,7 +296,8 @@ function AccessTreeBranch({
 
   if (!node.isFolder) {
     return (
-      <div className="flex min-w-0 items-center pl-5">
+      <div className="flex min-w-0 items-center gap-0.5">
+        <span aria-hidden className="size-5 shrink-0" />
         <TreeItemRow node={node} meta={meta} selected={selected} onSelect={onSelectNode} />
       </div>
     );
@@ -272,13 +306,13 @@ function AccessTreeBranch({
   const isOpen = openFolders.includes(node.id);
   return (
     <Collapsible open={isOpen} onOpenChange={(open) => onToggleFolder(node.id, open)}>
-      <div className="flex min-w-0 items-start gap-0.5">
+      <div className="flex min-w-0 items-center gap-0.5">
         <CollapsibleTrigger
           render={
             <button
               type="button"
               aria-label={`${isOpen ? "Collapse" : "Expand"} ${node.displayName}`}
-              className="mt-2 inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+              className="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
             />
           }
         >
@@ -286,7 +320,7 @@ function AccessTreeBranch({
         </CollapsibleTrigger>
         <TreeItemRow node={node} meta={meta} selected={selected} isOpen={isOpen} onSelect={onSelectNode} />
       </div>
-      <CollapsibleContent className="ml-3 flex flex-col gap-0.5 border-l border-border pl-2">
+      <CollapsibleContent className="ml-2.5 flex flex-col gap-0.5 border-l border-border/70 pl-2">
         {node.children.map((child) => (
           <AccessTreeBranch
             key={child.id}
