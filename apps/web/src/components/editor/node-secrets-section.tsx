@@ -105,181 +105,154 @@ export function NodeSecretsView({
   ];
 
   return (
-    <section aria-label="Secrets" className="flex min-w-0 flex-col gap-3.5 rounded-xl border border-border bg-card p-5">
-      <div>
-        <h3 className="text-base font-semibold">Secrets</h3>
-        <p className="text-xs text-muted-foreground">{subtitle}</p>
-      </div>
-
-      {activeAction?.kind === "clear" ? (
-        <div
-          role="alertdialog"
-          aria-label={`Clear ${SECRET_LABELS[activeAction.level].noun} secret?`}
-          className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3"
-        >
-          <div className="flex items-start gap-2.5">
-            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
-            <div className="flex flex-col gap-1">
-              <p className="text-sm font-semibold">Clear {SECRET_LABELS[activeAction.level].noun} secret?</p>
-              <p className="text-xs text-muted-foreground">
-                Anyone relying on this secret will lose access. Other access rules stay unchanged.
-              </p>
-            </div>
-          </div>
-          {fieldError?.field === "form" && (
-            <p role="alert" className="text-xs text-destructive">
-              {fieldError.message}
-            </p>
-          )}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onCancelAction}>
-              Keep secret
-            </Button>
-            <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={onConfirmClear}>
-              {submitting ? "Clearing…" : "Clear secret"}
-            </Button>
-          </div>
+    <section
+      aria-label="Secrets"
+      className="flex h-full min-w-0 flex-col justify-between gap-3.5 rounded-xl border border-border bg-card p-5"
+    >
+      <div className="flex flex-col gap-3.5">
+        <div>
+          <h3 className="text-base font-semibold">Secrets</h3>
+          <p className="text-xs text-muted-foreground">{subtitle}</p>
         </div>
-      ) : activeAction ? (
-        <form
-          className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onSubmitSetOrReplace();
-          }}
-        >
-          <div className="flex flex-col gap-1">
-            <p className="text-sm font-semibold">
-              {activeAction.kind === "replace" ? "Replace" : "Set"} {SECRET_LABELS[activeAction.level].noun} secret
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {activeAction.kind === "replace"
-                ? "Anyone relying on the current secret will lose access once it is replaced."
-                : "Create a secret to grant access without an account."}
-            </p>
-          </div>
 
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor={`new-secret-${activeAction.level}`}>
-                New {SECRET_LABELS[activeAction.level].noun} secret
-              </Label>
-              <span className="text-xs text-muted-foreground">Required</span>
+        {activeAction?.kind === "clear" ? (
+          <div
+            role="alertdialog"
+            aria-label={`Clear ${SECRET_LABELS[activeAction.level].noun} secret?`}
+            className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3"
+          >
+            <div className="flex items-start gap-2.5">
+              <ShieldAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-semibold">Clear {SECRET_LABELS[activeAction.level].noun} secret?</p>
+                <p className="text-xs text-muted-foreground">
+                  Anyone relying on this secret will lose access. Other access rules stay unchanged.
+                </p>
+              </div>
             </div>
-            <Input
-              id={`new-secret-${activeAction.level}`}
-              type="password"
-              autoComplete="new-password"
-              value={secretInput}
-              onChange={(event) => onSecretInputChange(event.target.value)}
-              aria-invalid={fieldError?.field === "secret"}
-              disabled={busy}
-            />
-            {fieldError?.field === "secret" && (
+            {fieldError?.field === "form" && (
               <p role="alert" className="text-xs text-destructive">
                 {fieldError.message}
               </p>
             )}
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor={`confirm-secret-${activeAction.level}`}>Confirm new secret</Label>
-              <span className="text-xs text-muted-foreground">Required</span>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onCancelAction}>
+                Keep secret
+              </Button>
+              <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={onConfirmClear}>
+                {submitting ? "Clearing…" : "Clear secret"}
+              </Button>
             </div>
-            <Input
-              id={`confirm-secret-${activeAction.level}`}
-              type="password"
-              autoComplete="new-password"
-              value={confirmInput}
-              onChange={(event) => onConfirmInputChange(event.target.value)}
-              aria-invalid={fieldError?.field === "confirm"}
-              disabled={busy}
-            />
-            {fieldError?.field === "confirm" && (
+          </div>
+        ) : activeAction ? (
+          <form
+            className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onSubmitSetOrReplace();
+            }}
+          >
+            <div className="flex flex-col gap-1">
+              <p className="text-sm font-semibold">
+                {activeAction.kind === "replace" ? "Replace" : "Set"} {SECRET_LABELS[activeAction.level].noun} secret
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {activeAction.kind === "replace"
+                  ? "Anyone relying on the current secret will lose access once it is replaced."
+                  : "Create a secret to grant access without an account."}
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor={`new-secret-${activeAction.level}`}>
+                  New {SECRET_LABELS[activeAction.level].noun} secret
+                </Label>
+                <span className="text-xs text-muted-foreground">Required</span>
+              </div>
+              <Input
+                id={`new-secret-${activeAction.level}`}
+                type="password"
+                autoComplete="new-password"
+                value={secretInput}
+                onChange={(event) => onSecretInputChange(event.target.value)}
+                aria-invalid={fieldError?.field === "secret"}
+                disabled={busy}
+              />
+              {fieldError?.field === "secret" && (
+                <p role="alert" className="text-xs text-destructive">
+                  {fieldError.message}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor={`confirm-secret-${activeAction.level}`}>Confirm new secret</Label>
+                <span className="text-xs text-muted-foreground">Required</span>
+              </div>
+              <Input
+                id={`confirm-secret-${activeAction.level}`}
+                type="password"
+                autoComplete="new-password"
+                value={confirmInput}
+                onChange={(event) => onConfirmInputChange(event.target.value)}
+                aria-invalid={fieldError?.field === "confirm"}
+                disabled={busy}
+              />
+              {fieldError?.field === "confirm" && (
+                <p role="alert" className="text-xs text-destructive">
+                  {fieldError.message}
+                </p>
+              )}
+            </div>
+
+            {fieldError?.field === "form" && (
               <p role="alert" className="text-xs text-destructive">
                 {fieldError.message}
               </p>
             )}
-          </div>
 
-          {fieldError?.field === "form" && (
-            <p role="alert" className="text-xs text-destructive">
-              {fieldError.message}
-            </p>
-          )}
+            <p className="text-xs text-muted-foreground">New input is masked. No existing value is loaded.</p>
 
-          <p className="text-xs text-muted-foreground">New input is masked. No existing value is loaded.</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onCancelAction}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={busy}>
+                {submitting ? "Saving…" : activeAction.kind === "replace" ? "Replace secret" : "Set secret"}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            {rows.map((row) => {
+              const label = SECRET_LABELS[row.level];
+              return (
+                <div
+                  key={row.level}
+                  className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-1 text-sm"
+                >
+                  <span className={cn("font-medium", !row.active && "text-muted-foreground")}>{label.title}</span>
+                  <span className={cn("text-xs", row.isSet ? "font-medium text-success" : "text-muted-foreground")}>
+                    {row.isSet ? "Set" : "Not set"}
+                  </span>
 
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onCancelAction}>
-              Cancel
-            </Button>
-            <Button type="submit" size="sm" disabled={busy}>
-              {submitting ? "Saving…" : activeAction.kind === "replace" ? "Replace secret" : "Set secret"}
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <div className="flex flex-col gap-2.5">
-          {rows.map((row) => {
-            const label = SECRET_LABELS[row.level];
-            return (
-              <div
-                key={row.level}
-                className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-1 text-sm"
-              >
-                <span className={cn("font-medium", !row.active && "text-muted-foreground")}>{label.title}</span>
-                <span className={cn("text-xs", row.isSet ? "font-medium text-success" : "text-muted-foreground")}>
-                  {row.isSet ? "Set" : "Not set"}
-                </span>
-
-                {isOwnSettings ? (
-                  <div className="flex items-center justify-end gap-1.5">
-                    {row.active ? (
-                      row.isSet ? (
-                        <>
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="ghost"
-                            className="h-auto px-1 py-0.5 text-sidebar-primary hover:bg-transparent hover:underline"
-                            disabled={busy}
-                            onClick={() => onStartAction({ kind: "replace", level: row.level })}
-                          >
-                            Replace
-                          </Button>
-                          <span aria-hidden className="text-xs text-muted-foreground">
-                            ·
-                          </span>
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="ghost"
-                            className="h-auto px-1 py-0.5 text-sidebar-primary hover:bg-transparent hover:underline"
-                            disabled={busy}
-                            onClick={() => onStartAction({ kind: "clear", level: row.level })}
-                          >
-                            Clear
-                          </Button>
-                        </>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="xs"
-                          variant="ghost"
-                          className="h-auto px-1 py-0.5 text-sidebar-primary hover:bg-transparent hover:underline"
-                          disabled={busy}
-                          onClick={() => onStartAction({ kind: "set", level: row.level })}
-                        >
-                          Set secret
-                        </Button>
-                      )
-                    ) : (
-                      <>
-                        <span className="text-xs text-sidebar-primary">Not required</span>
-                        {row.isSet && (
+                  {isOwnSettings ? (
+                    <div className="flex items-center justify-end gap-1.5">
+                      {row.active ? (
+                        row.isSet ? (
                           <>
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="ghost"
+                              className="h-auto px-1 py-0.5 text-sidebar-primary hover:bg-transparent hover:underline"
+                              disabled={busy}
+                              onClick={() => onStartAction({ kind: "replace", level: row.level })}
+                            >
+                              Replace
+                            </Button>
                             <span aria-hidden className="text-xs text-muted-foreground">
                               ·
                             </span>
@@ -294,18 +267,50 @@ export function NodeSecretsView({
                               Clear
                             </Button>
                           </>
-                        )}
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <span />
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+                        ) : (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            className="h-auto px-1 py-0.5 text-sidebar-primary hover:bg-transparent hover:underline"
+                            disabled={busy}
+                            onClick={() => onStartAction({ kind: "set", level: row.level })}
+                          >
+                            Set secret
+                          </Button>
+                        )
+                      ) : (
+                        <>
+                          <span className="text-xs text-sidebar-primary">Not required</span>
+                          {row.isSet && (
+                            <>
+                              <span aria-hidden className="text-xs text-muted-foreground">
+                                ·
+                              </span>
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="ghost"
+                                className="h-auto px-1 py-0.5 text-sidebar-primary hover:bg-transparent hover:underline"
+                                disabled={busy}
+                                onClick={() => onStartAction({ kind: "clear", level: row.level })}
+                              >
+                                Clear
+                              </Button>
+                            </>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       <p className="text-xs text-muted-foreground">
         {activeMode === "public_read"

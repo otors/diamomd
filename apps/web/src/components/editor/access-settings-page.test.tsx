@@ -2,7 +2,6 @@ import type { NodeAccessSettingsResponse } from "@diamomd/shared/vaults";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Dialog } from "@/components/ui/dialog";
 import { ApiError } from "@/lib/notes-api";
 import { getEntryContextMenuFlags } from "@/types/editor";
 import {
@@ -15,7 +14,7 @@ import {
   shouldFetchAccessSettings,
   validateAllowlistUsername,
   type AccessSettingsViewProps,
-} from "./access-settings-dialog";
+} from "./access-settings-page";
 import { EffectiveAccessPanel } from "./effective-access-panel";
 
 const noop = () => {};
@@ -23,21 +22,24 @@ const noop = () => {};
 function renderView(overrides: Partial<AccessSettingsViewProps> = {}): string {
   const props: AccessSettingsViewProps = {
     nodeName: "Interview notes",
+    breadcrumbParts: ["field-notes", "research", "interview-notes"],
+    governingPath: "/field-notes/research/interview-notes",
     loadState: { status: "loading" },
     optimisticMode: null,
     saving: false,
     saveFeedback: null,
     confirmation: null,
-    onRetry: noop,
-    onSelectMode: noop,
-    onRequestRestoreInheritance: noop,
-    onConfirmPending: noop,
-    onCancelPending: noop,
     allowlistInput: "",
     allowlistLevel: "read",
     allowlistAdding: false,
     allowlistRemovingKey: null,
     allowlistError: null,
+    onRetry: noop,
+    onBackToNote: noop,
+    onSelectMode: noop,
+    onRequestRestoreInheritance: noop,
+    onConfirmPending: noop,
+    onCancelPending: noop,
     onAllowlistInputChange: noop,
     onAllowlistLevelChange: noop,
     onAddAllowlistUser: noop,
@@ -45,7 +47,7 @@ function renderView(overrides: Partial<AccessSettingsViewProps> = {}): string {
     ...overrides,
   };
 
-  return renderToStaticMarkup(createElement(Dialog, { open: true }, createElement(AccessSettingsView, props)));
+  return renderToStaticMarkup(createElement(AccessSettingsView, props));
 }
 
 const defaultSettings: NodeAccessSettingsResponse = {
@@ -93,6 +95,18 @@ const ownPrivateSettings: NodeAccessSettingsResponse = {
 };
 
 describe("AccessSettingsView", () => {
+  it("renders full-screen header, breadcrumb, and footer without Close or Save changes buttons", () => {
+    const html = renderView({ loadState: { status: "ready", data: ownPrivateSettings } });
+    expect(html).toContain("Owner settings");
+    expect(html).toContain("field-notes");
+    expect(html).toContain("research");
+    expect(html).toContain("interview-notes");
+    expect(html).toContain("Changes apply immediately.");
+    expect(html).toContain("Back to note");
+    expect(html).not.toContain("Save changes");
+    expect(html).not.toContain(">Close<");
+  });
+
   it("renders loading state without mode selector or Saved badge", () => {
     const html = renderView({ loadState: { status: "loading" } });
     expect(html).toContain("Loading access settings");
@@ -122,12 +136,13 @@ describe("AccessSettingsView", () => {
     expect(html).toContain('aria-checked="true"');
   });
 
-  it("renders inherited settings with the governing node name, read-only allowlists, and Customize this node", () => {
+  it("renders inherited settings with the governing node path, read-only allowlists, and Customize this node", () => {
     const html = renderView({ loadState: { status: "ready", data: inheritedSettings } });
     expect(html).toContain("Saved · inherited");
     expect(html).toContain("Inheriting settings from Research");
     expect(html).toContain("Customize this node");
     expect(html).toContain("INHERITED RULESET");
+    expect(html).toContain("/field-notes/research");
     expect(html).toContain("Inherited from Research · read-only");
     expect(html).toContain("@alex");
     expect(html).not.toContain("Use inherited settings");
@@ -144,6 +159,8 @@ describe("AccessSettingsView", () => {
     expect(html).toContain("Allowlists");
     expect(html).toContain("Effective access");
     expect(html).toContain("LOCAL RULESET");
+    expect(html).toContain("/field-notes/research/interview-notes");
+    expect(html).toContain("All entries above use this node&#x27;s ruleset.");
     expect(html).toContain("@alex");
     expect(html).toContain("@jules");
     expect(html).toContain("Add to read");
@@ -378,15 +395,21 @@ describe("access settings confirmation and source helpers", () => {
 
 describe("EffectiveAccessPanel", () => {
   it("renders local ruleset, active lists and secrets in private mode", () => {
-    const html = renderToStaticMarkup(createElement(EffectiveAccessPanel, { settings: ownPrivateSettings }));
+    const html = renderToStaticMarkup(
+      createElement(EffectiveAccessPanel, {
+        settings: ownPrivateSettings,
+        governingPath: "/field-notes/research/interview-notes",
+      }),
+    );
     expect(html).toContain("LOCAL RULESET");
-    expect(html).toContain("This node (Interview notes)");
+    expect(html).toContain("/field-notes/research/interview-notes");
     expect(html).toContain("No public access");
     expect(html).toContain("Read allowlist");
     expect(html).toContain("@alex");
     expect(html).toContain("Write allowlist");
     expect(html).toContain("@jules");
     expect(html).toContain("Set / Set");
+    expect(html).toContain("All entries above use this node&#x27;s ruleset.");
   });
 
   it("omits inactive read rules in public_read mode and shows write rules", () => {
@@ -423,9 +446,14 @@ describe("EffectiveAccessPanel", () => {
   });
 
   it("shows inherited and default origins", () => {
-    const inheritedHtml = renderToStaticMarkup(createElement(EffectiveAccessPanel, { settings: inheritedSettings }));
+    const inheritedHtml = renderToStaticMarkup(
+      createElement(EffectiveAccessPanel, {
+        settings: inheritedSettings,
+        governingPath: "/field-notes/research/interview-notes",
+      }),
+    );
     expect(inheritedHtml).toContain("INHERITED RULESET");
-    expect(inheritedHtml).toContain("Inherited from Research");
+    expect(inheritedHtml).toContain("/field-notes/research");
 
     const defaultHtml = renderToStaticMarkup(createElement(EffectiveAccessPanel, { settings: defaultSettings }));
     expect(defaultHtml).toContain("DEFAULT RULESET");

@@ -13,11 +13,10 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { canonicalize, validateName } from "@diamomd/shared/names";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useYjsRoom } from "@/app/hooks/use-yjs-room";
 import type { NodeSource } from "@/app/node-source";
 import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
-import { AccessSettingsDialog } from "@/components/editor/access-settings-dialog";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
 import {
@@ -394,6 +393,8 @@ function EditorPage({
   source: NodeSource;
 }) {
   const { theme, setTheme } = useTheme();
+  const navigate = useNavigate();
+  const location = useLocation();
   const { vault, note } = source;
   const canEdit = vault.canEdit;
   const isOwner = Boolean(source.isOwner);
@@ -407,7 +408,7 @@ function EditorPage({
   const [previewing, setPreviewing] = useState(false);
   const [activePanel, setActivePanel] = useState<"explorer" | "search">("explorer");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsCategory, setSettingsCategory] = useState<"appearance" | "editor" | "about">("appearance");
+  const [settingsCategory, setSettingsCategory] = useState<"appearance" | "editor" | "access" | "about">("appearance");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFile, setSelectedFile] = useState(() => initialTabKey);
   const [openFolders, setOpenFolders] = useState<string[]>(() => ancestorPaths(activeFilePath ?? ""));
@@ -420,8 +421,6 @@ function EditorPage({
   const [pendingDelete, setPendingDelete] = useState<ContextTarget | null>(null);
   const [editingTarget, setEditingTarget] = useState<ContextTarget | null>(null);
   const [editingValue, setEditingValue] = useState("");
-  const [accessOpen, setAccessOpen] = useState(false);
-  const [accessTarget, setAccessTarget] = useState<{ nodeId: string; nodeName: string } | null>(null);
 
   useEffect(() => {
     if (!sidebarError) return;
@@ -701,12 +700,17 @@ function EditorPage({
     rename: renameTarget,
     remove: requestDelete,
     accessSettings: (target) => {
-      if (!isOwner) return;
+      if (!isOwner || !username) return;
       const nodeId = target.kind === "root" ? vault.vault?.id : target.nodeId;
       if (!nodeId) return;
-      const nodeName = target.kind === "root" ? (vault.vault?.displayName ?? "Treasure") : target.name;
-      setAccessTarget({ nodeId, nodeName });
-      setAccessOpen(true);
+      const treasureName = vault.vault?.displayName ?? notePath.split("/")[0] ?? "Treasure";
+      const fullPath =
+        target.kind === "root" ? treasureName : target.nodePath ? `${treasureName}/${target.nodePath}` : target.name;
+      void navigate({
+        to: "/access/$username/$nodeId",
+        params: { username, nodeId },
+        search: { path: fullPath, from: location.pathname },
+      });
     },
   };
 
@@ -984,6 +988,11 @@ function EditorPage({
               <TabsTrigger value="editor" className="w-full justify-start px-3 py-2">
                 Editor
               </TabsTrigger>
+              {isOwner && username && (
+                <TabsTrigger value="access" className="w-full justify-start px-3 py-2">
+                  Sharing &amp; access
+                </TabsTrigger>
+              )}
               <TabsTrigger value="about" className="w-full justify-start px-3 py-2">
                 About
               </TabsTrigger>
@@ -1009,6 +1018,34 @@ function EditorPage({
               <h3 className="text-lg font-semibold">Editor</h3>
               <p className="text-sm text-muted-foreground">Writing preferences will be available here.</p>
             </TabsContent>
+            {isOwner && username && (
+              <TabsContent value="access" className="flex flex-col gap-4 p-8">
+                <div className="flex flex-col gap-1.5">
+                  <h3 className="text-lg font-semibold">Sharing &amp; access</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Manage visibility, allowlists, and secrets for {readyNote ? "this note" : "this Treasure"}.
+                  </p>
+                </div>
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      const targetId = readyNote?.id ?? vault.vault?.id;
+                      if (!targetId) return;
+                      setSettingsOpen(false);
+                      void navigate({
+                        to: "/access/$username/$nodeId",
+                        params: { username, nodeId: targetId },
+                        search: { path: notePath, from: location.pathname },
+                      });
+                    }}
+                  >
+                    Open sharing &amp; access
+                  </Button>
+                </div>
+              </TabsContent>
+            )}
             <TabsContent value="about" className="flex flex-col gap-1.5 p-8">
               <h3 className="text-lg font-semibold">About DiamoMD</h3>
               <p className="text-sm text-muted-foreground">An inline Markdown editor for simple, shareable notes.</p>
@@ -1030,13 +1067,6 @@ function EditorPage({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <AccessSettingsDialog
-        open={accessOpen}
-        onOpenChange={setAccessOpen}
-        nodeId={accessTarget?.nodeId ?? null}
-        nodeName={accessTarget?.nodeName ?? ""}
-        isOwner={isOwner}
-      />
     </main>
   );
 }
