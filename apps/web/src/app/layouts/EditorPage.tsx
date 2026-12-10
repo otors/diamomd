@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import type { FocusEvent, FormEvent, ReactNode } from "react";
-import type { ContextTarget } from "../../types/editor";
+import { getEntryContextMenuFlags, type ContextTarget } from "../../types/editor";
 import {
   ChevronRight,
   FileText,
@@ -17,6 +17,7 @@ import { Link } from "@tanstack/react-router";
 import { useYjsRoom } from "@/app/hooks/use-yjs-room";
 import type { NodeSource } from "@/app/node-source";
 import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
+import { AccessSettingsDialog } from "@/components/editor/access-settings-dialog";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
 import {
@@ -128,11 +129,13 @@ function RenameInput({
 
 type EntryActions = {
   canEdit: boolean;
+  isOwner: boolean;
   openInTab: (target: ContextTarget) => void;
   newFile: (folderName?: string) => void;
   newFolder: (folderName?: string) => void;
   rename: (target: ContextTarget) => void;
   remove: (target: ContextTarget) => void;
+  accessSettings: (target: ContextTarget) => void;
 };
 
 function EntryContextMenu({
@@ -147,24 +150,33 @@ function EntryContextMenu({
   children: ReactNode;
 }) {
   const parentFolder = target.kind === "folder" ? (target.folderName ?? target.name) : target.folderName;
+  const flags = getEntryContextMenuFlags(actions, target.kind);
 
-  if (!actions.canEdit && target.kind !== "file") return <div className={className}>{children}</div>;
+  if (!flags.showCreate && !flags.showAccessSettings && !flags.showOpenInTab) {
+    return <div className={className}>{children}</div>;
+  }
 
   return (
     <ContextMenu>
       <ContextMenuTrigger className={className}>{children}</ContextMenuTrigger>
       {/* finalFocus={false}: não devolve o foco ao item, senão o input de renomear/criar perde o foco e é cancelado */}
       <ContextMenuContent className="w-48" finalFocus={false}>
-        {target.kind === "file" && (
+        {flags.showOpenInTab && (
           <ContextMenuItem onClick={() => actions.openInTab(target)}>Open in tab</ContextMenuItem>
         )}
-        {actions.canEdit && (
+        {flags.showCreate && (
           <>
             <ContextMenuItem onClick={() => actions.newFile(parentFolder)}>New file</ContextMenuItem>
             <ContextMenuItem onClick={() => actions.newFolder(parentFolder)}>New folder</ContextMenuItem>
           </>
         )}
-        {actions.canEdit && target.kind !== "root" && (
+        {flags.showAccessSettings && (
+          <>
+            {(flags.showCreate || flags.showOpenInTab) && <ContextMenuSeparator />}
+            <ContextMenuItem onClick={() => actions.accessSettings(target)}>Sharing &amp; access</ContextMenuItem>
+          </>
+        )}
+        {flags.showModify && (
           <>
             <ContextMenuSeparator />
             <ContextMenuItem onClick={() => actions.rename(target)}>Rename</ContextMenuItem>
@@ -384,6 +396,7 @@ function EditorPage({
   const { theme, setTheme } = useTheme();
   const { vault, note } = source;
   const canEdit = vault.canEdit;
+  const isOwner = Boolean(source.isOwner);
   const readyNote = note.load.status === "ready" ? note.load.note : undefined;
   const yjsRoom = useYjsRoom(readyNote?.id ?? null, source.requestSyncTicket);
   const initialTabKey = activeFilePath ? toTabKey(activeFilePath) : "";
@@ -407,6 +420,8 @@ function EditorPage({
   const [pendingDelete, setPendingDelete] = useState<ContextTarget | null>(null);
   const [editingTarget, setEditingTarget] = useState<ContextTarget | null>(null);
   const [editingValue, setEditingValue] = useState("");
+  const [accessOpen, setAccessOpen] = useState(false);
+  const [accessTarget, setAccessTarget] = useState<{ nodeId: string; nodeName: string } | null>(null);
 
   useEffect(() => {
     if (!sidebarError) return;
@@ -676,6 +691,7 @@ function EditorPage({
 
   const entryActions: EntryActions = {
     canEdit,
+    isOwner,
     openInTab: (target) => {
       const subPath = target.folderName ? `${target.folderName}/${target.name}` : target.name;
       openVaultFile(subPath, true);
@@ -684,6 +700,14 @@ function EditorPage({
     newFolder: createFolderFromMenu,
     rename: renameTarget,
     remove: requestDelete,
+    accessSettings: (target) => {
+      if (!isOwner) return;
+      const nodeId = target.kind === "root" ? vault.vault?.id : target.nodeId;
+      if (!nodeId) return;
+      const nodeName = target.kind === "root" ? (vault.vault?.displayName ?? "Treasure") : target.name;
+      setAccessTarget({ nodeId, nodeName });
+      setAccessOpen(true);
+    },
   };
 
   const inlineFileForm = (
@@ -1006,6 +1030,13 @@ function EditorPage({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <AccessSettingsDialog
+        open={accessOpen}
+        onOpenChange={setAccessOpen}
+        nodeId={accessTarget?.nodeId ?? null}
+        nodeName={accessTarget?.nodeName ?? ""}
+        isOwner={isOwner}
+      />
     </main>
   );
 }
