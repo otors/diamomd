@@ -1,8 +1,10 @@
-import type { AccessMode, NodeAccessRules, NodeAccessSettingsResponse } from "@diamomd/shared/vaults";
+import { normalizeUsername, usernameSchema } from "@diamomd/shared/auth";
+import type { AccessMode, AllowlistLevel, NodeAccessRules, NodeAccessSettingsResponse } from "@diamomd/shared/vaults";
 import { Check, Loader2, RotateCcw, ShieldAlert, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import {
   Dialog,
   DialogContent,
@@ -11,7 +13,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { clearNodeAccessMode, getNodeAccessSettings, setNodeAccessMode } from "@/lib/nodes-api";
+import { Input } from "@/components/ui/input";
+import {
+  addNodeAllowlistUser,
+  clearNodeAccessMode,
+  getNodeAccessSettings,
+  removeNodeAllowlistUser,
+  setNodeAccessMode,
+} from "@/lib/nodes-api";
 import { ApiError } from "@/lib/notes-api";
 import { cn } from "@/lib/utils";
 
@@ -149,6 +158,43 @@ export function describeAccessError(error: unknown, fallback: string): string {
   return fallback;
 }
 
+export function getAllowlistEffects(mode: AccessMode): { readActive: boolean; writeActive: boolean } {
+  return {
+    readActive: mode === "private",
+    writeActive: mode !== "public_write",
+  };
+}
+
+export function validateAllowlistUsername(
+  raw: string,
+  existingUsers: readonly string[],
+): { ok: true; username: string } | { ok: false; message: string } {
+  const cleaned = raw.trim().replace(/^@/, "");
+  if (cleaned.length === 0) return { ok: false, message: "Enter a username." };
+
+  const parsed = usernameSchema.safeParse(cleaned);
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Enter a valid username." };
+  }
+
+  const normalized = normalizeUsername(cleaned);
+  if (existingUsers.some((user) => normalizeUsername(user) === normalized)) {
+    return { ok: false, message: `@${cleaned} is already on this list.` };
+  }
+
+  return { ok: true, username: cleaned };
+}
+
+export function describeAllowlistAddError(error: unknown, username: string): string {
+  if (error instanceof ApiError) {
+    if (error.code === "USER_NOT_FOUND") {
+      return `Username "@${username}" wasn't found. Check the spelling and try again.`;
+    }
+    if (error.status < 500 && error.message) return error.message;
+  }
+  return "Couldn't check this username. Try again.";
+}
+
 export function shouldFetchAccessSettings({
   open,
   nodeId,
@@ -222,11 +268,20 @@ export type AccessSettingsViewProps = {
   saving: boolean;
   saveFeedback: { kind: "saved" } | { kind: "error"; message: string } | null;
   confirmation: PendingConfirmation | null;
+  allowlistInput: string;
+  allowlistLevel: AllowlistLevel;
+  allowlistAdding: boolean;
+  allowlistRemovingKey: string | null;
+  allowlistError: string | null;
   onRetry: () => void;
   onSelectMode: (mode: AccessMode) => void;
   onRequestRestoreInheritance: () => void;
   onConfirmPending: () => void;
   onCancelPending: () => void;
+  onAllowlistInputChange: (value: string) => void;
+  onAllowlistLevelChange: (level: AllowlistLevel) => void;
+  onAddAllowlistUser: () => void;
+  onRemoveAllowlistUser: (level: AllowlistLevel, username: string) => void;
 };
 
 export function AccessSettingsView({
@@ -236,14 +291,30 @@ export function AccessSettingsView({
   saving,
   saveFeedback,
   confirmation,
+  allowlistInput,
+  allowlistLevel,
+  allowlistAdding,
+  allowlistRemovingKey,
+  allowlistError,
   onRetry,
   onSelectMode,
   onRequestRestoreInheritance,
   onConfirmPending,
   onCancelPending,
+  onAllowlistInputChange,
+  onAllowlistLevelChange,
+  onAddAllowlistUser,
+  onRemoveAllowlistUser,
 }: AccessSettingsViewProps) {
   const activeMode = loadState.status === "ready" ? (optimisticMode ?? loadState.data.effective.mode) : null;
   const source = loadState.status === "ready" ? describeSettingsSource(loadState.data) : null;
+  const isOwnSettings = loadState.status === "ready" && loadState.data.own !== null;
+  const allowlistBusy = saving || allowlistAdding || allowlistRemovingKey !== null;
+  const displayedAllowlists =
+    loadState.status === "ready" ? (loadState.data.own ?? loadState.data.effective).allowlists : null;
+  const effects = activeMode ? getAllowlistEffects(activeMode) : null;
+  const effectiveAddLevel: AllowlistLevel = effects?.readActive ? allowlistLevel : "write";
+  const canAddAllowlist = isOwnSettings && Boolean(effects?.readActive || effects?.writeActive);
 
   return (
     <div className="flex flex-col gap-5">
@@ -390,6 +461,143 @@ export function AccessSettingsView({
               </div>
             </div>
           )}
+
+          {!confirmation && displayedAllowlists && effects && (
+            <section
+              aria-label="Allowlists"
+              className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-medium">Allowlists</h3>
+                  <p className="text-xs text-muted-foreground">
+                    {isOwnSettings
+                      ? activeMode === "public_write"
+                        ? "Stored · inactive while public read-write"
+                        : "Usernames · read and write permissions"
+                      : loadState.data.governingNode
+                        ? `Inherited from ${loadState.data.governingNode.displayName} · read-only`
+                        : "Default settings · choose a mode above to add allowlists"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                {(
+                  [
+                    {
+                      level: "read" as const,
+                      title: "READ",
+                      active: effects.readActive,
+                      users: displayedAllowlists.read,
+                    },
+                    {
+                      level: "write" as const,
+                      title: "WRITE",
+                      active: effects.writeActive,
+                      users: displayedAllowlists.write,
+                    },
+                  ] as const
+                ).map((group) => (
+                  <div key={group.level} className="flex flex-col gap-1.5">
+                    <span className="text-xs font-medium tracking-wide text-muted-foreground">
+                      {group.title}
+                      {!group.active && " · NOT REQUIRED"}
+                    </span>
+                    {group.users.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">No usernames</p>
+                    ) : (
+                      <ul className="flex flex-col gap-1">
+                        {group.users.map((username) => {
+                          const key = `${group.level}:${username}`;
+                          const removing = allowlistRemovingKey === key;
+                          return (
+                            <li key={key} className="flex items-center justify-between gap-2 text-sm">
+                              <span className={cn("truncate", !group.active && "text-muted-foreground")}>
+                                @{username}
+                              </span>
+                              {isOwnSettings && (
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant="ghost"
+                                  disabled={allowlistBusy}
+                                  aria-label={`Remove @${username} from ${group.level} allowlist`}
+                                  onClick={() => onRemoveAllowlistUser(group.level, username)}
+                                >
+                                  {removing ? "Removing…" : "Remove"}
+                                </Button>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {canAddAllowlist && (
+                <form
+                  className="flex flex-col gap-2 pt-1"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    onAddAllowlistUser();
+                  }}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      value={allowlistInput}
+                      onChange={(event) => onAllowlistInputChange(event.target.value)}
+                      placeholder="@username"
+                      aria-label="Allowlist username"
+                      aria-invalid={Boolean(allowlistError)}
+                      disabled={allowlistBusy}
+                      className="min-w-40 flex-1"
+                    />
+                    {effects.readActive && (
+                      <ButtonGroup aria-label="Allowlist permission">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={effectiveAddLevel === "read" ? "secondary" : "outline"}
+                          aria-pressed={effectiveAddLevel === "read"}
+                          disabled={allowlistBusy}
+                          onClick={() => onAllowlistLevelChange("read")}
+                        >
+                          Read
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={effectiveAddLevel === "write" ? "secondary" : "outline"}
+                          aria-pressed={effectiveAddLevel === "write"}
+                          disabled={allowlistBusy}
+                          onClick={() => onAllowlistLevelChange("write")}
+                        >
+                          Write
+                        </Button>
+                      </ButtonGroup>
+                    )}
+                    <Button type="submit" size="sm" disabled={allowlistBusy}>
+                      {allowlistAdding ? "Adding…" : `Add to ${effectiveAddLevel}`}
+                    </Button>
+                  </div>
+                  {allowlistError && (
+                    <p role="alert" className="text-xs text-destructive">
+                      {allowlistError}
+                    </p>
+                  )}
+                </form>
+              )}
+
+              {!canAddAllowlist && allowlistError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {allowlistError}
+                </p>
+              )}
+            </section>
+          )}
         </>
       )}
 
@@ -416,12 +624,21 @@ export function AccessSettingsDialog({
   const [saving, setSaving] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState<{ kind: "saved" } | { kind: "error"; message: string } | null>(null);
   const [confirmation, setConfirmation] = useState<PendingConfirmation | null>(null);
+  const [allowlistInput, setAllowlistInput] = useState("");
+  const [allowlistLevel, setAllowlistLevel] = useState<AllowlistLevel>("read");
+  const [allowlistAdding, setAllowlistAdding] = useState(false);
+  const [allowlistRemovingKey, setAllowlistRemovingKey] = useState<string | null>(null);
+  const [allowlistError, setAllowlistError] = useState<string | null>(null);
 
   const resetTransientState = useCallback(() => {
     setOptimisticMode(null);
     setSaving(false);
     setSaveFeedback(null);
     setConfirmation(null);
+    setAllowlistInput("");
+    setAllowlistError(null);
+    setAllowlistAdding(false);
+    setAllowlistRemovingKey(null);
   }, []);
 
   const applyMode = useCallback(
@@ -502,6 +719,59 @@ export function AccessSettingsDialog({
     }
   }, [confirmation, saving, applyMode, applyRestoreInheritance]);
 
+  const handleAddAllowlistUser = useCallback(async () => {
+    if (!nodeId || loadState.status !== "ready" || loadState.data.own === null || saving || allowlistAdding) return;
+
+    const { readActive, writeActive } = getAllowlistEffects(loadState.data.own.mode);
+    if (!readActive && !writeActive) return;
+    const targetLevel: AllowlistLevel = readActive ? allowlistLevel : "write";
+    const existing = loadState.data.own.allowlists[targetLevel];
+
+    const validation = validateAllowlistUsername(allowlistInput, existing);
+    if (!validation.ok) {
+      setAllowlistError(validation.message);
+      return;
+    }
+
+    setAllowlistError(null);
+    setSaveFeedback(null);
+    setAllowlistAdding(true);
+    try {
+      await addNodeAllowlistUser(nodeId, targetLevel, validation.username);
+      const refreshed = await getNodeAccessSettings(nodeId);
+      replaceData(refreshed);
+      setAllowlistInput("");
+      setSaveFeedback({ kind: "saved" });
+    } catch (error) {
+      setAllowlistError(describeAllowlistAddError(error, validation.username));
+    } finally {
+      setAllowlistAdding(false);
+    }
+  }, [nodeId, loadState, saving, allowlistAdding, allowlistLevel, allowlistInput, replaceData]);
+
+  const handleRemoveAllowlistUser = useCallback(
+    async (level: AllowlistLevel, username: string) => {
+      if (!nodeId || loadState.status !== "ready" || loadState.data.own === null || saving || allowlistRemovingKey) {
+        return;
+      }
+      const key = `${level}:${username}`;
+      setAllowlistError(null);
+      setSaveFeedback(null);
+      setAllowlistRemovingKey(key);
+      try {
+        await removeNodeAllowlistUser(nodeId, level, username);
+        const refreshed = await getNodeAccessSettings(nodeId);
+        replaceData(refreshed);
+        setSaveFeedback({ kind: "saved" });
+      } catch (error) {
+        setAllowlistError(describeAccessError(error, `Couldn't remove @${username}. Try again.`));
+      } finally {
+        setAllowlistRemovingKey(null);
+      }
+    },
+    [nodeId, loadState, saving, allowlistRemovingKey, replaceData],
+  );
+
   return (
     <Dialog
       open={open}
@@ -518,6 +788,11 @@ export function AccessSettingsDialog({
           saving={saving}
           saveFeedback={saveFeedback}
           confirmation={confirmation}
+          allowlistInput={allowlistInput}
+          allowlistLevel={allowlistLevel}
+          allowlistAdding={allowlistAdding}
+          allowlistRemovingKey={allowlistRemovingKey}
+          allowlistError={allowlistError}
           onRetry={() => {
             resetTransientState();
             retry();
@@ -526,6 +801,16 @@ export function AccessSettingsDialog({
           onRequestRestoreInheritance={handleRequestRestoreInheritance}
           onConfirmPending={handleConfirmPending}
           onCancelPending={() => setConfirmation(null)}
+          onAllowlistInputChange={(value) => {
+            setAllowlistInput(value);
+            if (allowlistError) setAllowlistError(null);
+          }}
+          onAllowlistLevelChange={(level) => {
+            setAllowlistLevel(level);
+            if (allowlistError) setAllowlistError(null);
+          }}
+          onAddAllowlistUser={() => void handleAddAllowlistUser()}
+          onRemoveAllowlistUser={(level, username) => void handleRemoveAllowlistUser(level, username)}
         />
       </DialogContent>
     </Dialog>

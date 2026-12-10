@@ -3,13 +3,17 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Dialog } from "@/components/ui/dialog";
+import { ApiError } from "@/lib/notes-api";
 import { getEntryContextMenuFlags } from "@/types/editor";
 import {
   AccessSettingsView,
+  describeAllowlistAddError,
   describeSettingsSource,
+  getAllowlistEffects,
   getModeChangeConfirmation,
   getRestoreInheritanceConfirmation,
   shouldFetchAccessSettings,
+  validateAllowlistUsername,
   type AccessSettingsViewProps,
 } from "./access-settings-dialog";
 
@@ -28,6 +32,15 @@ function renderView(overrides: Partial<AccessSettingsViewProps> = {}): string {
     onRequestRestoreInheritance: noop,
     onConfirmPending: noop,
     onCancelPending: noop,
+    allowlistInput: "",
+    allowlistLevel: "read",
+    allowlistAdding: false,
+    allowlistRemovingKey: null,
+    allowlistError: null,
+    onAllowlistInputChange: noop,
+    onAllowlistLevelChange: noop,
+    onAddAllowlistUser: noop,
+    onRemoveAllowlistUser: noop,
     ...overrides,
   };
 
@@ -103,20 +116,81 @@ describe("AccessSettingsView", () => {
     expect(html).toContain('aria-checked="true"');
   });
 
-  it("renders inherited settings with the governing node name", () => {
+  it("renders inherited settings with the governing node name and read-only allowlists", () => {
     const html = renderView({ loadState: { status: "ready", data: inheritedSettings } });
     expect(html).toContain("Inheriting settings from Research");
+    expect(html).toContain("Inherited from Research · read-only");
+    expect(html).toContain("@alex");
     expect(html).not.toContain("Use inherited settings");
+    expect(html).not.toContain("Remove @alex");
+    expect(html).not.toContain("Allowlist username");
   });
 
-  it("renders own settings with Use inherited settings action and omits out-of-scope editors", () => {
+  it("renders own settings with allowlist editor and omits out-of-scope sections", () => {
     const html = renderView({ loadState: { status: "ready", data: ownPrivateSettings } });
     expect(html).toContain("Using this node&#x27;s own settings");
     expect(html).toContain("Use inherited settings");
+    expect(html).toContain("Allowlists");
+    expect(html).toContain("@alex");
+    expect(html).toContain("@jules");
+    expect(html).toContain("Add to read");
     expect(html).not.toContain("Blacklist");
     expect(html).not.toContain("Effective access");
-    expect(html).not.toContain("Add username");
     expect(html).not.toContain("Set secret");
+  });
+
+  it("marks inactive allowlists in public_read and public_write modes", () => {
+    const publicReadHtml = renderView({
+      loadState: {
+        status: "ready",
+        data: {
+          ...ownPrivateSettings,
+          own: { ...ownPrivateSettings.own!, mode: "public_read" },
+          effective: { ...ownPrivateSettings.effective, mode: "public_read" },
+        },
+      },
+    });
+    expect(publicReadHtml).toContain("READ · NOT REQUIRED");
+    expect(publicReadHtml).toContain("Add to write");
+    expect(publicReadHtml).not.toContain("Add to read");
+
+    const publicWriteHtml = renderView({
+      loadState: {
+        status: "ready",
+        data: {
+          ...ownPrivateSettings,
+          own: { ...ownPrivateSettings.own!, mode: "public_write" },
+          effective: { ...ownPrivateSettings.effective, mode: "public_write" },
+        },
+      },
+    });
+    expect(publicWriteHtml).toContain("READ · NOT REQUIRED");
+    expect(publicWriteHtml).toContain("WRITE · NOT REQUIRED");
+    expect(publicWriteHtml).toContain("Stored · inactive while public read-write");
+    expect(publicWriteHtml).not.toContain("Allowlist username");
+    expect(publicWriteHtml).toContain("Remove @alex from read allowlist");
+  });
+
+  it("renders per-action loading and error feedback for allowlists", () => {
+    const addingHtml = renderView({
+      loadState: { status: "ready", data: ownPrivateSettings },
+      allowlistAdding: true,
+    });
+    expect(addingHtml).toContain("Adding…");
+
+    const removingHtml = renderView({
+      loadState: { status: "ready", data: ownPrivateSettings },
+      allowlistRemovingKey: "read:alex",
+    });
+    expect(removingHtml).toContain("Removing…");
+
+    const errorHtml = renderView({
+      loadState: { status: "ready", data: ownPrivateSettings },
+      allowlistInput: "@alxe",
+      allowlistError: 'Username "@alxe" wasn\'t found.',
+    });
+    expect(errorHtml).toContain('role="alert"');
+    expect(errorHtml).toContain("@alxe");
   });
 
   it("renders saving, saved, and error feedback states", () => {
@@ -223,5 +297,35 @@ describe("access settings confirmation and source helpers", () => {
       const owner = getEntryContextMenuFlags({ canEdit: true, isOwner: true }, kind);
       expect(owner.showAccessSettings).toBe(true);
     }
+  });
+
+  it("validates allowlist usernames against shared schema and duplicates", () => {
+    expect(validateAllowlistUsername("   ", ["alex"])).toEqual({ ok: false, message: "Enter a username." });
+    expect(validateAllowlistUsername("-bob", [])).toEqual({
+      ok: false,
+      message: "The username cannot start with a hyphen.",
+    });
+    expect(validateAllowlistUsername("bob_1", [])).toEqual({
+      ok: false,
+      message: "The username may only contain letters, numbers and hyphens.",
+    });
+    expect(validateAllowlistUsername("@ALEX", ["alex"])).toEqual({
+      ok: false,
+      message: "@ALEX is already on this list.",
+    });
+    expect(validateAllowlistUsername(" @bob ", ["alex"])).toEqual({ ok: true, username: "bob" });
+  });
+
+  it("formats allowlist API errors for unknown user and network failures", () => {
+    expect(describeAllowlistAddError(new ApiError("No user has this username.", 404, "USER_NOT_FOUND"), "alxe")).toBe(
+      'Username "@alxe" wasn\'t found. Check the spelling and try again.',
+    );
+    expect(describeAllowlistAddError(new Error("boom"), "alxe")).toBe("Couldn't check this username. Try again.");
+  });
+
+  it("computes allowlist effects matching resolve.ts", () => {
+    expect(getAllowlistEffects("private")).toEqual({ readActive: true, writeActive: true });
+    expect(getAllowlistEffects("public_read")).toEqual({ readActive: false, writeActive: true });
+    expect(getAllowlistEffects("public_write")).toEqual({ readActive: false, writeActive: false });
   });
 });
