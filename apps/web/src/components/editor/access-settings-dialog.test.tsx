@@ -93,18 +93,20 @@ const ownPrivateSettings: NodeAccessSettingsResponse = {
 };
 
 describe("AccessSettingsView", () => {
-  it("renders loading state without mode selector", () => {
+  it("renders loading state without mode selector or Saved badge", () => {
     const html = renderView({ loadState: { status: "loading" } });
     expect(html).toContain("Loading access settings");
     expect(html).not.toContain('role="radiogroup"');
+    expect(html).not.toContain("Saved ·");
   });
 
-  it("renders load error state with Retry loading button", () => {
+  it("renders load error state with Retry loading button and no Saved badge", () => {
     const html = renderView({ loadState: { status: "error", message: "Network failed." } });
     expect(html).toContain("Couldn&#x27;t load access settings");
     expect(html).toContain("Network failed.");
     expect(html).toContain("Retry loading");
     expect(html).not.toContain('role="radiogroup"');
+    expect(html).not.toContain("Saved ·");
   });
 
   it("renders default settings without Use inherited settings button and with Customize this node", () => {
@@ -122,6 +124,7 @@ describe("AccessSettingsView", () => {
 
   it("renders inherited settings with the governing node name, read-only allowlists, and Customize this node", () => {
     const html = renderView({ loadState: { status: "ready", data: inheritedSettings } });
+    expect(html).toContain("Saved · inherited");
     expect(html).toContain("Inheriting settings from Research");
     expect(html).toContain("Customize this node");
     expect(html).toContain("INHERITED RULESET");
@@ -130,6 +133,7 @@ describe("AccessSettingsView", () => {
     expect(html).not.toContain("Use inherited settings");
     expect(html).not.toContain("Remove @alex");
     expect(html).not.toContain("Allowlist username");
+    expect(html).not.toContain("Add an existing username");
   });
 
   it("renders own settings with allowlist editor and effective access panel, omitting blacklist", () => {
@@ -155,6 +159,7 @@ describe("AccessSettingsView", () => {
     expect(html).toContain("Retry loading");
     expect(html).not.toContain("Effective access");
     expect(html).not.toContain('role="radiogroup"');
+    expect(html).not.toContain("Saved ·");
   });
 
   it("marks inactive allowlists in public_read and public_write modes", () => {
@@ -211,14 +216,37 @@ describe("AccessSettingsView", () => {
     expect(errorHtml).toContain("@alxe");
   });
 
-  it("renders saving, saved, and error feedback states", () => {
+  it("hides Saved · badge while saving", () => {
     const savingHtml = renderView({
       loadState: { status: "ready", data: ownPrivateSettings },
       optimisticMode: "public_read",
       saving: true,
     });
     expect(savingHtml).toContain("Saving…");
+    expect(savingHtml).not.toContain("Saved ·");
+  });
 
+  it("tailors empty allowlist helper text to public_read (write only)", () => {
+    const html = renderView({
+      loadState: {
+        status: "ready",
+        data: {
+          ...ownPrivateSettings,
+          own: { mode: "public_read", allowlists: { read: [], write: [] }, secrets: { read: false, write: false } },
+          effective: {
+            mode: "public_read",
+            allowlists: { read: [], write: [] },
+            secrets: { read: false, write: false },
+          },
+        },
+      },
+    });
+    expect(html).toContain("No usernames added");
+    expect(html).toContain("Add an existing username to the write allowlist.");
+    expect(html).not.toContain("read or write allowlist");
+  });
+
+  it("renders saved and error feedback states", () => {
     const savedHtml = renderView({
       loadState: { status: "ready", data: ownPrivateSettings },
       saveFeedback: { kind: "saved" },
@@ -248,9 +276,9 @@ describe("AccessSettingsView", () => {
 
 describe("access settings confirmation and source helpers", () => {
   it("describes own, inherited, and default sources", () => {
-    expect(describeSettingsSource(ownPrivateSettings).badge).toBe("Custom settings");
+    expect(describeSettingsSource(ownPrivateSettings).badge).toBe("Saved · custom settings");
     expect(describeSettingsSource(inheritedSettings).heading).toBe("Inheriting settings from Research");
-    expect(describeSettingsSource(defaultSettings).badge).toBe("Default");
+    expect(describeSettingsSource(defaultSettings).badge).toBe("Saved · default");
   });
 
   it("requires confirmation when choosing public_write", () => {
@@ -372,6 +400,8 @@ describe("EffectiveAccessPanel", () => {
       }),
     );
     expect(html).toContain("Can read");
+    expect(html).toContain("Editing");
+    expect(html).toContain("Allowlist or edit secret");
     expect(html).toContain("Write allowlist");
     expect(html).toContain("Edit secret");
     expect(html).not.toContain("Read allowlist");

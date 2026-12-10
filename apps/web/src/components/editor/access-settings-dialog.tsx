@@ -1,6 +1,6 @@
 import { normalizeUsername, usernameSchema } from "@diamomd/shared/auth";
 import type { AccessMode, AllowlistLevel, NodeAccessRules, NodeAccessSettingsResponse } from "@diamomd/shared/vaults";
-import { Check, Loader2, RotateCcw, ShieldAlert, TriangleAlert } from "lucide-react";
+import { Check, Loader2, ShieldAlert, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -137,20 +137,20 @@ export function describeSettingsSource(settings: NodeAccessSettingsResponse): {
 } {
   if (settings.own !== null) {
     return {
-      badge: "Custom settings",
+      badge: "Saved · custom settings",
       heading: "Using this node's own settings",
       description: "Ancestor settings are replaced, not added to these rules.",
     };
   }
   if (settings.governingNode !== null) {
     return {
-      badge: "Inherited",
+      badge: "Saved · inherited",
       heading: `Inheriting settings from ${settings.governingNode.displayName}`,
       description: "Choosing a mode below creates own settings for this node and stops inheriting.",
     };
   }
   return {
-    badge: "Default",
+    badge: "Saved · default",
     heading: "Using default settings",
     description: "No ancestor has custom settings, so public read-only applies by default.",
   };
@@ -358,7 +358,7 @@ export function AccessSettingsView({
     <div className="flex flex-col gap-5">
       <DialogHeader>
         <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
-          <DialogTitle className="text-lg font-semibold">Sharing &amp; access</DialogTitle>
+          <DialogTitle className="text-2xl font-semibold tracking-tight">Sharing &amp; access</DialogTitle>
           {saving && (
             <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
               <Loader2 className="size-3.5 animate-spin" aria-hidden />
@@ -371,7 +371,9 @@ export function AccessSettingsView({
               Saved
             </span>
           )}
-          {!saving && !saveFeedback && source && <span className="text-xs text-muted-foreground">{source.badge}</span>}
+          {!saving && !saveFeedback && loadState.status === "ready" && source && (
+            <span className="text-xs font-medium text-success">{source.badge}</span>
+          )}
         </div>
         <DialogDescription className="truncate">{nodeName}</DialogDescription>
       </DialogHeader>
@@ -419,29 +421,22 @@ export function AccessSettingsView({
       )}
 
       {loadState.status === "ready" && source && (
-        <div className="grid gap-5 lg:grid-cols-[1fr_240px] lg:items-start">
+        <div className="grid min-w-0 gap-5 lg:grid-cols-[1fr_300px] lg:items-start">
           <div className="flex min-w-0 flex-col gap-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-5">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{source.heading}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">{source.description}</p>
               </div>
               {loadState.data.own !== null ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={saving}
-                  onClick={onRequestRestoreInheritance}
-                >
-                  <RotateCcw data-icon="inline-start" aria-hidden />
+                <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={onRequestRestoreInheritance}>
                   Use inherited settings
                 </Button>
               ) : (
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   disabled={saving}
                   onClick={() => onSelectMode(loadState.data.effective.mode)}
                 >
@@ -491,12 +486,15 @@ export function AccessSettingsView({
                 </div>
               </div>
             ) : (
-              <div className="flex flex-col gap-2.5">
+              <section
+                aria-label="Access mode"
+                className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-5"
+              >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium">Access mode</span>
+                  <h3 className="text-base font-semibold">Access mode</h3>
                   <span className="text-xs text-muted-foreground">Choose one mode</span>
                 </div>
-                <div role="radiogroup" aria-label="Access mode" className="grid gap-2.5 sm:grid-cols-3">
+                <div role="radiogroup" aria-label="Access mode" className="grid gap-3 md:grid-cols-3">
                   {ACCESS_MODE_OPTIONS.map((option) => {
                     const selected = activeMode === option.mode;
                     return (
@@ -508,18 +506,23 @@ export function AccessSettingsView({
                         disabled={saving}
                         onClick={() => onSelectMode(option.mode)}
                         className={cn(
-                          "flex flex-col gap-1.5 rounded-lg border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-60",
+                          "flex min-w-0 flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-60",
                           selected
-                            ? "border-primary bg-primary/5 ring-1 ring-primary"
-                            : "border-border bg-card hover:border-ring",
+                            ? "border-sidebar-primary bg-sidebar-primary/10 ring-1 ring-sidebar-primary"
+                            : "border-border bg-background/40 hover:border-ring",
                         )}
                       >
-                        <span className="flex items-center gap-2 text-sm font-medium">
+                        <span
+                          className={cn(
+                            "flex items-center gap-2 text-sm font-medium whitespace-nowrap",
+                            selected && "text-sidebar-primary",
+                          )}
+                        >
                           <span
                             aria-hidden
                             className={cn(
                               "size-3.5 shrink-0 rounded-full border",
-                              selected ? "border-4 border-primary bg-background" : "border-muted-foreground/50",
+                              selected ? "border-4 border-sidebar-primary bg-background" : "border-muted-foreground/50",
                             )}
                           />
                           {option.label}
@@ -529,147 +532,172 @@ export function AccessSettingsView({
                     );
                   })}
                 </div>
-              </div>
+              </section>
             )}
 
-            {!confirmation && displayedAllowlists && effects && (
-              <section
-                aria-label="Allowlists"
-                className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-medium">Allowlists</h3>
-                    <p className="text-xs text-muted-foreground">
-                      {isOwnSettings
-                        ? activeMode === "public_write"
-                          ? "Stored · inactive while public read-write"
-                          : "Usernames · read and write permissions"
-                        : loadState.data.governingNode
-                          ? `Inherited from ${loadState.data.governingNode.displayName} · read-only`
-                          : "Default settings · choose a mode above to add allowlists"}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {(
-                    [
-                      {
-                        level: "read" as const,
-                        title: "READ",
-                        active: effects.readActive,
-                        users: displayedAllowlists.read,
-                      },
-                      {
-                        level: "write" as const,
-                        title: "WRITE",
-                        active: effects.writeActive,
-                        users: displayedAllowlists.write,
-                      },
-                    ] as const
-                  ).map((group) => (
-                    <div key={group.level} className="flex flex-col gap-1.5">
-                      <span className="text-xs font-medium tracking-wide text-muted-foreground">
-                        {group.title}
-                        {!group.active && " · NOT REQUIRED"}
-                      </span>
-                      {group.users.length === 0 ? (
-                        <p className="text-xs text-muted-foreground">No usernames</p>
-                      ) : (
-                        <ul className="flex flex-col gap-1">
-                          {group.users.map((username) => {
-                            const key = `${group.level}:${username}`;
-                            const removing = allowlistRemovingKey === key;
-                            return (
-                              <li key={key} className="flex items-center justify-between gap-2 text-sm">
-                                <span className={cn("truncate", !group.active && "text-muted-foreground")}>
-                                  @{username}
-                                </span>
-                                {isOwnSettings && (
-                                  <Button
-                                    type="button"
-                                    size="xs"
-                                    variant="ghost"
-                                    disabled={allowlistBusy}
-                                    aria-label={`Remove @${username} from ${group.level} allowlist`}
-                                    onClick={() => onRemoveAllowlistUser(group.level, username)}
-                                  >
-                                    {removing ? "Removing…" : "Remove"}
-                                  </Button>
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                {canAddAllowlist && (
-                  <form
-                    className="flex flex-col gap-2 pt-1"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      onAddAllowlistUser();
-                    }}
+            {!confirmation && (
+              <div className="grid min-w-0 gap-5 md:grid-cols-2 md:items-start">
+                {displayedAllowlists && effects && (
+                  <section
+                    aria-label="Allowlists"
+                    className="flex min-w-0 flex-col gap-3.5 rounded-xl border border-border bg-card p-5"
                   >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Input
-                        value={allowlistInput}
-                        onChange={(event) => onAllowlistInputChange(event.target.value)}
-                        placeholder="@username"
-                        aria-label="Allowlist username"
-                        aria-invalid={Boolean(allowlistError)}
-                        disabled={allowlistBusy}
-                        className="min-w-40 flex-1"
-                      />
-                      {effects.readActive && (
-                        <ButtonGroup aria-label="Allowlist permission">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={effectiveAddLevel === "read" ? "secondary" : "outline"}
-                            aria-pressed={effectiveAddLevel === "read"}
-                            disabled={allowlistBusy}
-                            onClick={() => onAllowlistLevelChange("read")}
-                          >
-                            Read
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={effectiveAddLevel === "write" ? "secondary" : "outline"}
-                            aria-pressed={effectiveAddLevel === "write"}
-                            disabled={allowlistBusy}
-                            onClick={() => onAllowlistLevelChange("write")}
-                          >
-                            Write
-                          </Button>
-                        </ButtonGroup>
-                      )}
-                      <Button type="submit" size="sm" disabled={allowlistBusy}>
-                        {allowlistAdding ? "Adding…" : `Add to ${effectiveAddLevel}`}
-                      </Button>
+                    <div>
+                      <h3 className="text-base font-semibold">Allowlists</h3>
+                      <p className="text-xs text-muted-foreground">
+                        {isOwnSettings
+                          ? activeMode === "public_write"
+                            ? "Stored · inactive while public read-write"
+                            : "Usernames · read and write permissions"
+                          : loadState.data.governingNode
+                            ? `Inherited from ${loadState.data.governingNode.displayName} · read-only`
+                            : "Default settings · choose a mode above to add allowlists"}
+                      </p>
                     </div>
-                    {allowlistError && (
+
+                    {displayedAllowlists.read.length === 0 && displayedAllowlists.write.length === 0 ? (
+                      <div className="flex flex-col gap-0.5">
+                        <p className="text-sm font-medium">No usernames added</p>
+                        {canAddAllowlist && (
+                          <p className="text-xs text-muted-foreground">
+                            {effects.readActive
+                              ? "Add an existing username to the read or write allowlist."
+                              : "Add an existing username to the write allowlist."}
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        {(
+                          [
+                            {
+                              level: "read" as const,
+                              title: "READ",
+                              active: effects.readActive,
+                              users: displayedAllowlists.read,
+                            },
+                            {
+                              level: "write" as const,
+                              title: "WRITE",
+                              active: effects.writeActive,
+                              users: displayedAllowlists.write,
+                            },
+                          ] as const
+                        ).map((group) => (
+                          <div key={group.level} className="flex min-w-0 flex-col gap-1.5">
+                            <span className="text-xs font-medium tracking-wide text-muted-foreground">
+                              {group.title}
+                              {!group.active && " · NOT REQUIRED"}
+                            </span>
+                            {group.users.length === 0 ? (
+                              <p className="text-xs text-muted-foreground">None</p>
+                            ) : (
+                              <ul className="flex flex-col gap-1">
+                                {group.users.map((username) => {
+                                  const key = `${group.level}:${username}`;
+                                  const removing = allowlistRemovingKey === key;
+                                  return (
+                                    <li key={key} className="flex flex-wrap items-center gap-1.5 text-sm">
+                                      <span className={cn("truncate", !group.active && "text-muted-foreground")}>
+                                        @{username}
+                                      </span>
+                                      {isOwnSettings && (
+                                        <>
+                                          <span aria-hidden className="text-xs text-muted-foreground">
+                                            ·
+                                          </span>
+                                          <Button
+                                            type="button"
+                                            size="xs"
+                                            variant="ghost"
+                                            className="h-auto px-1 py-0.5 text-muted-foreground hover:bg-transparent hover:text-foreground"
+                                            disabled={allowlistBusy}
+                                            aria-label={`Remove @${username} from ${group.level} allowlist`}
+                                            onClick={() => onRemoveAllowlistUser(group.level, username)}
+                                          >
+                                            {removing ? "Removing…" : "Remove"}
+                                          </Button>
+                                        </>
+                                      )}
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {canAddAllowlist && (
+                      <form
+                        className="flex flex-col gap-2 pt-1"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          onAddAllowlistUser();
+                        }}
+                      >
+                        <label htmlFor="allowlist-username" className="text-xs font-medium">
+                          Add username
+                        </label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Input
+                            id="allowlist-username"
+                            value={allowlistInput}
+                            onChange={(event) => onAllowlistInputChange(event.target.value)}
+                            placeholder="@username"
+                            aria-label="Allowlist username"
+                            aria-invalid={Boolean(allowlistError)}
+                            disabled={allowlistBusy}
+                            className="min-w-36 flex-1"
+                          />
+                          {effects.readActive && (
+                            <ButtonGroup aria-label="Allowlist permission">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={effectiveAddLevel === "read" ? "secondary" : "outline"}
+                                aria-pressed={effectiveAddLevel === "read"}
+                                disabled={allowlistBusy}
+                                onClick={() => onAllowlistLevelChange("read")}
+                              >
+                                Read
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={effectiveAddLevel === "write" ? "secondary" : "outline"}
+                                aria-pressed={effectiveAddLevel === "write"}
+                                disabled={allowlistBusy}
+                                onClick={() => onAllowlistLevelChange("write")}
+                              >
+                                Write
+                              </Button>
+                            </ButtonGroup>
+                          )}
+                          <Button type="submit" size="sm" variant="secondary" disabled={allowlistBusy}>
+                            {allowlistAdding ? "Adding…" : `Add to ${effectiveAddLevel}`}
+                          </Button>
+                        </div>
+                        {allowlistError && (
+                          <p role="alert" className="text-xs text-destructive">
+                            {allowlistError}
+                          </p>
+                        )}
+                      </form>
+                    )}
+
+                    {!canAddAllowlist && allowlistError && (
                       <p role="alert" className="text-xs text-destructive">
                         {allowlistError}
                       </p>
                     )}
-                  </form>
+                  </section>
                 )}
 
-                {!canAddAllowlist && allowlistError && (
-                  <p role="alert" className="text-xs text-destructive">
-                    {allowlistError}
-                  </p>
-                )}
-              </section>
+                {secretsSection}
+              </div>
             )}
-
-            {!confirmation && secretsSection}
           </div>
           <EffectiveAccessPanel settings={loadState.data} />
         </div>
@@ -850,7 +878,7 @@ export function AccessSettingsDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-x-hidden overflow-y-auto bg-background p-6 sm:max-w-5xl">
         <AccessSettingsView
           nodeName={nodeName}
           loadState={loadState}

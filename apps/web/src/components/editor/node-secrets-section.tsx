@@ -105,9 +105,9 @@ export function NodeSecretsView({
   ];
 
   return (
-    <section aria-label="Secrets" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
+    <section aria-label="Secrets" className="flex min-w-0 flex-col gap-3.5 rounded-xl border border-border bg-card p-5">
       <div>
-        <h3 className="text-sm font-medium">Secrets</h3>
+        <h3 className="text-base font-semibold">Secrets</h3>
         <p className="text-xs text-muted-foreground">{subtitle}</p>
       </div>
 
@@ -160,9 +160,12 @@ export function NodeSecretsView({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`new-secret-${activeAction.level}`}>
-              New {SECRET_LABELS[activeAction.level].noun} secret
-            </Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor={`new-secret-${activeAction.level}`}>
+                New {SECRET_LABELS[activeAction.level].noun} secret
+              </Label>
+              <span className="text-xs text-muted-foreground">Required</span>
+            </div>
             <Input
               id={`new-secret-${activeAction.level}`}
               type="password"
@@ -180,7 +183,10 @@ export function NodeSecretsView({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`confirm-secret-${activeAction.level}`}>Confirm new secret</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor={`confirm-secret-${activeAction.level}`}>Confirm new secret</Label>
+              <span className="text-xs text-muted-foreground">Required</span>
+            </div>
             <Input
               id={`confirm-secret-${activeAction.level}`}
               type="password"
@@ -215,20 +221,21 @@ export function NodeSecretsView({
           </div>
         </form>
       ) : (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2.5">
           {rows.map((row) => {
             const label = SECRET_LABELS[row.level];
             return (
-              <div key={row.level} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <div className="flex items-center gap-3">
-                  <span className={cn("font-medium", !row.active && "text-muted-foreground")}>{label.title}</span>
-                  <span className={cn("text-xs", row.isSet ? "font-medium text-success" : "text-muted-foreground")}>
-                    {row.isSet ? "Set" : "Not set"}
-                  </span>
-                </div>
+              <div
+                key={row.level}
+                className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-1 text-sm"
+              >
+                <span className={cn("font-medium", !row.active && "text-muted-foreground")}>{label.title}</span>
+                <span className={cn("text-xs", row.isSet ? "font-medium text-success" : "text-muted-foreground")}>
+                  {row.isSet ? "Set" : "Not set"}
+                </span>
 
-                {isOwnSettings && (
-                  <div className="flex items-center gap-1.5">
+                {isOwnSettings ? (
+                  <div className="flex items-center justify-end gap-1.5">
                     {row.active ? (
                       row.isSet ? (
                         <>
@@ -236,15 +243,20 @@ export function NodeSecretsView({
                             type="button"
                             size="xs"
                             variant="ghost"
+                            className="h-auto px-1 py-0.5 text-sidebar-primary hover:bg-transparent hover:underline"
                             disabled={busy}
                             onClick={() => onStartAction({ kind: "replace", level: row.level })}
                           >
                             Replace
                           </Button>
+                          <span aria-hidden className="text-xs text-muted-foreground">
+                            ·
+                          </span>
                           <Button
                             type="button"
                             size="xs"
                             variant="ghost"
+                            className="h-auto px-1 py-0.5 text-sidebar-primary hover:bg-transparent hover:underline"
                             disabled={busy}
                             onClick={() => onStartAction({ kind: "clear", level: row.level })}
                           >
@@ -256,6 +268,7 @@ export function NodeSecretsView({
                           type="button"
                           size="xs"
                           variant="ghost"
+                          className="h-auto px-1 py-0.5 text-sidebar-primary hover:bg-transparent hover:underline"
                           disabled={busy}
                           onClick={() => onStartAction({ kind: "set", level: row.level })}
                         >
@@ -264,21 +277,29 @@ export function NodeSecretsView({
                       )
                     ) : (
                       <>
-                        <span className="text-xs text-muted-foreground">Not required</span>
+                        <span className="text-xs text-sidebar-primary">Not required</span>
                         {row.isSet && (
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="ghost"
-                            disabled={busy}
-                            onClick={() => onStartAction({ kind: "clear", level: row.level })}
-                          >
-                            Clear
-                          </Button>
+                          <>
+                            <span aria-hidden className="text-xs text-muted-foreground">
+                              ·
+                            </span>
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="ghost"
+                              className="h-auto px-1 py-0.5 text-sidebar-primary hover:bg-transparent hover:underline"
+                              disabled={busy}
+                              onClick={() => onStartAction({ kind: "clear", level: row.level })}
+                            >
+                              Clear
+                            </Button>
+                          </>
                         )}
                       </>
                     )}
                   </div>
+                ) : (
+                  <span />
                 )}
               </div>
             );
@@ -286,7 +307,11 @@ export function NodeSecretsView({
         </div>
       )}
 
-      <p className="text-xs text-muted-foreground">A stored hash is not a recoverable secret.</p>
+      <p className="text-xs text-muted-foreground">
+        {activeMode === "public_read"
+          ? "Public reading never requires a read secret."
+          : "A stored hash is not a recoverable secret."}
+      </p>
     </section>
   );
 }

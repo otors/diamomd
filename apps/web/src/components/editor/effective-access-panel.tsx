@@ -41,16 +41,22 @@ export function EffectiveAccessPanel({ settings }: { settings: NodeAccessSetting
         ? "Can read"
         : "Can read and edit";
 
+  const hasWriteAccessRule = effective.allowlists.write.length > 0 || effective.secrets.write;
+  const publicReadEditing = hasWriteAccessRule ? "Allowlist or edit secret" : "Owner only";
+
   return (
-    <aside aria-label="Effective access" className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
+    <aside
+      aria-label="Effective access"
+      className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-5"
+    >
       <div>
-        <h3 className="text-sm font-semibold">Effective access</h3>
+        <h3 className="text-base font-semibold">Effective access</h3>
         <p className="text-xs text-muted-foreground">What actually applies to this node</p>
       </div>
 
-      <div className="flex flex-col gap-1 rounded-md border border-border bg-muted/40 p-3">
+      <div className="flex flex-col gap-1 rounded-lg border border-border bg-muted/40 p-3.5">
         <span className="text-[11px] font-medium tracking-wide text-muted-foreground">{origin.tag}</span>
-        <span className="text-sm font-medium text-primary">{origin.label}</span>
+        <span className="text-sm font-medium break-words text-sidebar-primary">{origin.label}</span>
         <span className="text-xs text-muted-foreground">{origin.note}</span>
       </div>
 
@@ -61,6 +67,13 @@ export function EffectiveAccessPanel({ settings }: { settings: NodeAccessSetting
           </dt>
           <dd className="font-medium">{publicAccess}</dd>
         </div>
+
+        {effective.mode === "public_read" && (
+          <div className="flex flex-col gap-0.5">
+            <dt className="text-xs text-muted-foreground">Editing</dt>
+            <dd className="font-medium">{publicReadEditing}</dd>
+          </div>
+        )}
 
         {effects.readActive && (
           <div className="flex flex-col gap-0.5">
