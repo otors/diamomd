@@ -10,6 +10,7 @@ import {
   type NodeAccessResponse,
   type NodeAccessSettingsResponse,
   type RenameNodeResponse,
+  type SecretLevel,
   type VaultNode,
 } from "@diamomd/shared/vaults";
 import { readError } from "./notes-api";
@@ -83,6 +84,31 @@ export async function removeNodeAllowlistUser(
     `/nodes/${encodeURIComponent(nodeId)}/access/allowlists/${encodeURIComponent(level)}/${encodeURIComponent(username)}`,
     { method: "DELETE", signal },
   );
+  if (!response.ok) throw await readError(response);
+}
+
+/** Sets or replaces an owned node's read-only or read-write secret (owner only). */
+export async function setNodeAccessSecret(
+  nodeId: string,
+  level: SecretLevel,
+  secret: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(`/nodes/${encodeURIComponent(nodeId)}/access/secrets/${encodeURIComponent(level)}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ secret }),
+    signal,
+  });
+  if (!response.ok) throw await readError(response);
+}
+
+/** Removes an owned node's read-only or read-write secret (owner only). */
+export async function removeNodeAccessSecret(nodeId: string, level: SecretLevel, signal?: AbortSignal): Promise<void> {
+  const response = await fetch(`/nodes/${encodeURIComponent(nodeId)}/access/secrets/${encodeURIComponent(level)}`, {
+    method: "DELETE",
+    signal,
+  });
   if (!response.ok) throw await readError(response);
 }
 
