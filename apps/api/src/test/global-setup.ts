@@ -1,10 +1,6 @@
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { runMigrations } from "../db/migrations.js";
 import { TEST_DATABASE_URL } from "./database-url.js";
-
-const MIGRATIONS_FOLDER = fileURLToPath(new URL("../../drizzle", import.meta.url));
 
 async function ensureDatabaseExists(databaseUrl: string) {
   const url = new URL(databaseUrl);
@@ -24,11 +20,5 @@ async function ensureDatabaseExists(databaseUrl: string) {
 
 export default async function setup() {
   await ensureDatabaseExists(TEST_DATABASE_URL);
-
-  const pool = new pg.Pool({ connectionString: TEST_DATABASE_URL });
-  try {
-    await migrate(drizzle({ client: pool }), { migrationsFolder: MIGRATIONS_FOLDER });
-  } finally {
-    await pool.end();
-  }
+  await runMigrations(TEST_DATABASE_URL);
 }
