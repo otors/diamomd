@@ -1,6 +1,6 @@
 import type { ParsedName } from "@diamomd/shared/names";
 import type { NoteResponse, OpenNoteResponse } from "@diamomd/shared/notes";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { DrizzleDatabase } from "../../db/client.js";
 import { nodeContent, nodes } from "../../db/schema.js";
 import { getNodeAccess } from "../access/service.js";
@@ -9,7 +9,6 @@ import { openSegmentPath, type Transaction } from "../nodes/segments.js";
 type Executor = DrizzleDatabase | Transaction;
 
 export const isNote = (id: string) => and(eq(nodes.id, id), eq(nodes.extension, "md"));
-export const isAnonymousNote = (id: string) => and(isNote(id), isNull(nodes.ownerId));
 
 /**
  * Concurrency: a competing `INSERT … ON CONFLICT DO NOTHING` waits for the other transaction to
@@ -48,19 +47,4 @@ export async function getNoteText(
   const access = await getNodeAccess(db, id, viewerId);
   if (access?.level === "none") return undefined;
   return note;
-}
-
-/** TEMPORARY(R3): replaced by Yjs persistence. Last write wins. Returns false if the note does not exist. */
-export async function saveNoteText(db: DrizzleDatabase, id: string, text: string): Promise<boolean> {
-  const [note] = await db.select({ id: nodes.id }).from(nodes).where(isAnonymousNote(id));
-  if (!note) return false;
-
-  await db
-    .insert(nodeContent)
-    .values({ nodeId: id, plainText: text, isEmpty: text.trim() === "", yjsState: null })
-    .onConflictDoUpdate({
-      target: nodeContent.nodeId,
-      set: { plainText: text, isEmpty: text.trim() === "", yjsState: null },
-    });
-  return true;
 }
