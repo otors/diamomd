@@ -1,7 +1,7 @@
 import { normalizeUsername, usernameSchema } from "@diamomd/shared/auth";
 import type { AccessMode, AllowlistLevel, NodeAccessRules, NodeAccessSettingsResponse } from "@diamomd/shared/vaults";
 import { Check, Loader2, RotateCcw, ShieldAlert, TriangleAlert } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -15,13 +15,14 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
-  addNodeAllowlistUser,
   clearNodeAccessMode,
   getNodeAccessSettings,
   removeNodeAllowlistUser,
   setNodeAccessMode,
+  addNodeAllowlistUser,
 } from "@/lib/nodes-api";
 import { ApiError } from "@/lib/notes-api";
+import { NodeSecretsSection } from "./node-secrets-section";
 import { cn } from "@/lib/utils";
 
 export type AccessModeOption = {
@@ -282,6 +283,7 @@ export type AccessSettingsViewProps = {
   onAllowlistLevelChange: (level: AllowlistLevel) => void;
   onAddAllowlistUser: () => void;
   onRemoveAllowlistUser: (level: AllowlistLevel, username: string) => void;
+  secretsSection?: ReactNode;
 };
 
 export function AccessSettingsView({
@@ -305,6 +307,7 @@ export function AccessSettingsView({
   onAllowlistLevelChange,
   onAddAllowlistUser,
   onRemoveAllowlistUser,
+  secretsSection,
 }: AccessSettingsViewProps) {
   const activeMode = loadState.status === "ready" ? (optimisticMode ?? loadState.data.effective.mode) : null;
   const source = loadState.status === "ready" ? describeSettingsSource(loadState.data) : null;
@@ -598,6 +601,8 @@ export function AccessSettingsView({
               )}
             </section>
           )}
+
+          {!confirmation && secretsSection}
         </>
       )}
 
@@ -780,7 +785,7 @@ export function AccessSettingsDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-xl">
         <AccessSettingsView
           nodeName={nodeName}
           loadState={loadState}
@@ -811,6 +816,19 @@ export function AccessSettingsDialog({
           }}
           onAddAllowlistUser={() => void handleAddAllowlistUser()}
           onRemoveAllowlistUser={(level, username) => void handleRemoveAllowlistUser(level, username)}
+          secretsSection={
+            open && nodeId && loadState.status === "ready" ? (
+              <NodeSecretsSection
+                key={nodeId}
+                nodeId={nodeId}
+                settings={loadState.data}
+                activeMode={optimisticMode ?? loadState.data.effective.mode}
+                disabled={saving || allowlistAdding || allowlistRemovingKey !== null}
+                onUpdated={replaceData}
+                onSavedFeedback={() => setSaveFeedback({ kind: "saved" })}
+              />
+            ) : null
+          }
         />
       </DialogContent>
     </Dialog>
