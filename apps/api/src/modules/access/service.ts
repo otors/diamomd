@@ -1,4 +1,11 @@
-import type { GoverningNode, NodeAccessRules, NodeAccessSettingsResponse } from "@diamomd/shared/vaults";
+import { MAX_SEGMENTS } from "@diamomd/shared/names";
+import type {
+  AccessTreeNode,
+  GoverningNode,
+  NodeAccessRules,
+  NodeAccessSettingsResponse,
+  NodeAccessTreeResponse,
+} from "@diamomd/shared/vaults";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { DrizzleDatabase } from "../../db/client.js";
@@ -327,5 +334,91 @@ export async function getNodeAccessSettings(
   return {
     status: "ok",
     settings: { own, effective, governingNode },
+  };
+}
+
+export type GetNodeAccessTreeResult =
+  { status: "ok"; tree: NodeAccessTreeResponse } | { status: "not_found" } | { status: "forbidden" };
+
+export async function getNodeAccessTree(
+  db: DrizzleDatabase,
+  viewerId: string,
+  nodeId: string,
+): Promise<GetNodeAccessTreeResult> {
+  const chain = await loadAccessChain(db, nodeId);
+  if (!chain) return { status: "not_found" };
+
+  const access = resolveAccess({ userId: viewerId, grants: [] }, chain);
+  if (isHidden(access)) return { status: "not_found" };
+  if (!access.isOwner) return { status: "forbidden" };
+
+  const rootNodeId = chain.nodes[chain.nodes.length - 1]?.nodeId;
+  if (!rootNodeId) return { status: "not_found" };
+
+  const result = await db.execute<{
+    id: string;
+    name: string;
+    display_name: string;
+    parent_id: string | null;
+    is_folder: boolean;
+    own_mode: AccessMode | null;
+  }>(sql`
+    WITH RECURSIVE tree(id, name, display_name, parent_id, is_folder, depth) AS (
+      SELECT id, name, display_name, parent_id, is_folder, 0
+      FROM ${nodes}
+      WHERE id = ${rootNodeId} AND owner_id = ${chain.ownerId}::uuid
+      UNION ALL
+      SELECT n.id, n.name, n.display_name, n.parent_id, n.is_folder, t.depth + 1
+      FROM ${nodes} n
+      INNER JOIN tree t ON n.parent_id = t.id
+      WHERE n.owner_id = ${chain.ownerId}::uuid
+        AND t.depth < ${MAX_SEGMENTS}
+    ) CYCLE id SET is_cycle USING path
+    SELECT t.id, t.name, t.display_name, t.parent_id, t.is_folder, s.mode AS own_mode
+    FROM tree t
+    LEFT JOIN ${nodeAccessSettings} s ON s.node_id = t.id
+    WHERE NOT t.is_cycle
+    ORDER BY t.depth ASC, t.name ASC
+  `);
+
+  const byId = new Map(result.rows.map((row) => [row.id, row]));
+
+  const treeNodes: AccessTreeNode[] = result.rows.map((row) => {
+    const nodeChain: AccessChain = { ownerId: chain.ownerId, nodes: [] };
+    const visited = new Set<string>();
+    let cursorId: string | null = row.id;
+    while (cursorId && !visited.has(cursorId)) {
+      visited.add(cursorId);
+      const current = byId.get(cursorId);
+      if (!current) break;
+      nodeChain.nodes.push({
+        nodeId: current.id,
+        settings: current.own_mode
+          ? { mode: current.own_mode, readWriteUsers: [], readOnlyUsers: [], secrets: [], blacklist: null }
+          : null,
+      });
+      cursorId = current.parent_id;
+    }
+
+    const resolved = resolveAccess({ userId: viewerId, grants: [] }, nodeChain);
+    const governingMode = resolved.governingNodeId ? byId.get(resolved.governingNodeId)?.own_mode : null;
+    const effectiveMode = governingMode ?? DEFAULT_SETTINGS.mode;
+    const source =
+      resolved.governingNodeId === null ? "default" : resolved.governingNodeId === row.id ? "own" : "inherited";
+
+    return {
+      id: row.id,
+      name: row.name,
+      displayName: row.display_name,
+      parentId: row.parent_id,
+      isFolder: row.is_folder,
+      effectiveMode,
+      source,
+    };
+  });
+
+  return {
+    status: "ok",
+    tree: { rootNodeId, nodes: treeNodes },
   };
 }

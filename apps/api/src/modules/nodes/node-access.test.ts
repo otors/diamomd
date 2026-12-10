@@ -46,6 +46,9 @@ async function created(parentId: string | null, name: string, cookie: string) {
 const getAccess = (nodeId: string, cookie?: string) =>
   app.inject({ method: "GET", url: `/nodes/${nodeId}/access`, headers: cookie ? { cookie } : {} });
 
+const getAccessTree = (nodeId: string, cookie?: string) =>
+  app.inject({ method: "GET", url: `/nodes/${nodeId}/access/tree`, headers: cookie ? { cookie } : {} });
+
 const setMode = (nodeId: string, mode: AccessMode, cookie?: string) =>
   app.inject({
     method: "PUT",
@@ -333,6 +336,7 @@ describe("GET /nodes/:nodeId/access", () => {
 describe("access endpoints security: non-owners never read or modify rules", () => {
   const attemptAllAccessEndpoints = async (nodeId: string, headers: Record<string, string>) => [
     await app.inject({ method: "GET", url: `/nodes/${nodeId}/access`, headers }),
+    await app.inject({ method: "GET", url: `/nodes/${nodeId}/access/tree`, headers }),
     await app.inject({ method: "PUT", url: `/nodes/${nodeId}/access`, payload: { mode: "public_write" }, headers }),
     await app.inject({ method: "DELETE", url: `/nodes/${nodeId}/access`, headers }),
     await app.inject({
@@ -417,6 +421,145 @@ describe("access endpoints security: non-owners never read or modify rules", () 
         expect(res.body).not.toContain("read-secret-123");
         expect(res.body).not.toContain("write-secret-123");
       }
+    }
+  });
+});
+
+describe("GET /nodes/:nodeId/access/tree", () => {
+  it("returns the full Treasure tree with effectiveMode and source for any node, without allowlists, secrets, or hashes", async () => {
+    const alice = await signUp("Alice");
+    await signUp("Bob");
+    const treasure = await created(null, "Work", alice.cookie);
+    const folder = await created(treasure, "Research", alice.cookie);
+    const subfolder = await created(folder, "2026", alice.cookie);
+    const note = await created(subfolder, "Plan", alice.cookie);
+
+    const defaultRes = await getAccessTree(note, alice.cookie);
+    expect(defaultRes.statusCode).toBe(200);
+    expect(defaultRes.json()).toEqual({
+      rootNodeId: treasure,
+      nodes: [
+        {
+          id: treasure,
+          name: "work",
+          displayName: "Work",
+          parentId: null,
+          isFolder: true,
+          effectiveMode: "public_read",
+          source: "default",
+        },
+        {
+          id: folder,
+          name: "research",
+          displayName: "Research",
+          parentId: treasure,
+          isFolder: true,
+          effectiveMode: "public_read",
+          source: "default",
+        },
+        {
+          id: subfolder,
+          name: "2026",
+          displayName: "2026",
+          parentId: folder,
+          isFolder: true,
+          effectiveMode: "public_read",
+          source: "default",
+        },
+        {
+          id: note,
+          name: "plan",
+          displayName: "Plan",
+          parentId: subfolder,
+          isFolder: true,
+          effectiveMode: "public_read",
+          source: "default",
+        },
+      ],
+    });
+
+    await setMode(folder, "private", alice.cookie);
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${folder}/access/allowlists/read/Bob`,
+      headers: { cookie: alice.cookie },
+    });
+    const secret = "tree-secret-123";
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${folder}/access/secrets/write`,
+      payload: { secret },
+      headers: { cookie: alice.cookie },
+    });
+    await setMode(note, "public_write", alice.cookie);
+
+    const updatedRes = await getAccessTree(subfolder, alice.cookie);
+    expect(updatedRes.statusCode).toBe(200);
+    expect(updatedRes.json()).toEqual({
+      rootNodeId: treasure,
+      nodes: [
+        {
+          id: treasure,
+          name: "work",
+          displayName: "Work",
+          parentId: null,
+          isFolder: true,
+          effectiveMode: "public_read",
+          source: "default",
+        },
+        {
+          id: folder,
+          name: "research",
+          displayName: "Research",
+          parentId: treasure,
+          isFolder: true,
+          effectiveMode: "private",
+          source: "own",
+        },
+        {
+          id: subfolder,
+          name: "2026",
+          displayName: "2026",
+          parentId: folder,
+          isFolder: true,
+          effectiveMode: "private",
+          source: "inherited",
+        },
+        {
+          id: note,
+          name: "plan",
+          displayName: "Plan",
+          parentId: subfolder,
+          isFolder: true,
+          effectiveMode: "public_write",
+          source: "own",
+        },
+      ],
+    });
+
+    expect(updatedRes.body).not.toContain("Bob");
+    expect(updatedRes.body).not.toContain(secret);
+    expect(updatedRes.body).not.toContain("allowlists");
+    expect(updatedRes.body).not.toContain("secrets");
+    expect(updatedRes.body).not.toContain("hash");
+    expect(updatedRes.body).not.toContain("secretId");
+  });
+
+  it("answers Not Found for anonymous notes and unknown ids, and hides private nodes from non-owners", async () => {
+    const alice = await signUp("Alice");
+    const bob = await signUp("Bob");
+    const treasure = await created(null, "Work", alice.cookie);
+    await setMode(treasure, "private", alice.cookie);
+    expect((await getAccessTree(treasure, bob.cookie)).statusCode).toBe(404);
+
+    const opened = await app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path: "x/y" } });
+    const anonymousNote = opened.json<{ id: string }>().id;
+    const unknown = "00000000-0000-4000-8000-000000000000";
+
+    for (const id of [anonymousNote, unknown]) {
+      const response = await getAccessTree(id, alice.cookie);
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toMatchObject({ error: "NODE_NOT_FOUND" });
     }
   });
 });

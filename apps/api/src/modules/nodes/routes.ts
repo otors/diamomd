@@ -9,6 +9,7 @@ import {
   nameConflictErrorSchema,
   nodeAccessResponseSchema,
   nodeAccessSettingsResponseSchema,
+  nodeAccessTreeResponseSchema,
   nodeAllowlistParamsSchema,
   nodeNotFoundErrorSchema,
   nodeParamsSchema,
@@ -28,6 +29,7 @@ import {
   addAllowlistUser,
   clearNodeMode,
   getNodeAccessSettings,
+  getNodeAccessTree,
   removeAllowlistUser,
   removeNodeSecret,
   setNodeMode,
@@ -132,6 +134,36 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
       if (result.status === "not_found") return reply.code(404).send(ownedNodeNotFound);
       if (result.status === "forbidden") return reply.code(403).send(notOwnerView);
       return result.settings;
+    },
+  );
+
+  fastify.get(
+    "/nodes/:nodeId/access/tree",
+    {
+      schema: {
+        tags: ["Nodes"],
+        summary: "Get the Treasure tree with effective access mode and source per node",
+        description:
+          "Returns all nodes in the requested node's Treasure with each node's effective access mode and whether " +
+          "it is own, inherited, or default. Owner only. Never returns allowlists, secrets, or hashes. " +
+          "Anonymous and hidden nodes answer 404.",
+        params: nodeParamsSchema,
+        response: {
+          200: nodeAccessTreeResponseSchema,
+          401: unauthenticatedErrorSchema,
+          403: forbiddenErrorSchema,
+          404: nodeNotFoundErrorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const viewerId = await getViewerId(request);
+      if (!viewerId) return reply.code(401).send(signInToViewAccess);
+
+      const result = await getNodeAccessTree(fastify.db, viewerId, request.params.nodeId);
+      if (result.status === "not_found") return reply.code(404).send(ownedNodeNotFound);
+      if (result.status === "forbidden") return reply.code(403).send(notOwnerView);
+      return result.tree;
     },
   );
 

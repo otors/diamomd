@@ -155,6 +155,24 @@ export const nodeAccessSettingsResponseSchema = z.object({
   governingNode: governingNodeSchema.nullable(),
 });
 
+export const ACCESS_SOURCES = ["own", "inherited", "default"] as const;
+export const accessSourceSchema = z.enum(ACCESS_SOURCES);
+
+export const accessTreeNodeSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  displayName: z.string(),
+  parentId: z.uuid().nullable(),
+  isFolder: z.boolean(),
+  effectiveMode: accessModeSchema,
+  source: accessSourceSchema,
+});
+
+export const nodeAccessTreeResponseSchema = z.object({
+  rootNodeId: z.uuid(),
+  nodes: z.array(accessTreeNodeSchema),
+});
+
 export const SECRET_LEVELS = ["read", "write"] as const;
 
 export const SECRET_MIN_LENGTH = 8;
@@ -240,6 +258,9 @@ export type NodeAccessSecrets = z.infer<typeof nodeAccessSecretsSchema>;
 export type NodeAccessRules = z.infer<typeof nodeAccessRulesSchema>;
 export type GoverningNode = z.infer<typeof governingNodeSchema>;
 export type NodeAccessSettingsResponse = z.infer<typeof nodeAccessSettingsResponseSchema>;
+export type AccessSource = z.infer<typeof accessSourceSchema>;
+export type AccessTreeNode = z.infer<typeof accessTreeNodeSchema>;
+export type NodeAccessTreeResponse = z.infer<typeof nodeAccessTreeResponseSchema>;
 export type SecretLevel = z.infer<typeof secretLevelSchema>;
 export type NodeSecretParams = z.infer<typeof nodeSecretParamsSchema>;
 export type SetNodeSecretBody = z.infer<typeof setNodeSecretBodySchema>;
