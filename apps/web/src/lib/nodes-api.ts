@@ -5,6 +5,7 @@ import {
   renameNodeResponseSchema,
   vaultNodeSchema,
   type AccessMode,
+  type AllowlistLevel,
   type CreateNodeBody,
   type NodeAccessResponse,
   type NodeAccessSettingsResponse,
@@ -54,6 +55,34 @@ export async function clearNodeAccessMode(nodeId: string, signal?: AbortSignal):
     method: "DELETE",
     signal,
   });
+  if (!response.ok) throw await readError(response);
+}
+
+/** Adds a user to an owned node's read-only or read-write allowlist (owner only). */
+export async function addNodeAllowlistUser(
+  nodeId: string,
+  level: AllowlistLevel,
+  username: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(
+    `/nodes/${encodeURIComponent(nodeId)}/access/allowlists/${encodeURIComponent(level)}/${encodeURIComponent(username)}`,
+    { method: "PUT", signal },
+  );
+  if (!response.ok) throw await readError(response);
+}
+
+/** Removes a user from an owned node's read-only or read-write allowlist (owner only). */
+export async function removeNodeAllowlistUser(
+  nodeId: string,
+  level: AllowlistLevel,
+  username: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await fetch(
+    `/nodes/${encodeURIComponent(nodeId)}/access/allowlists/${encodeURIComponent(level)}/${encodeURIComponent(username)}`,
+    { method: "DELETE", signal },
+  );
   if (!response.ok) throw await readError(response);
 }
 
