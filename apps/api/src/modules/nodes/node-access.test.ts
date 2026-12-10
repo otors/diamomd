@@ -2,7 +2,8 @@ import type { AccessMode, VaultNode } from "@diamomd/shared/vaults";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
-import { nodeAccessSettings } from "../../db/schema.js";
+import { nodeAccessSettings, nodeSecrets } from "../../db/schema.js";
+import { signGrant } from "../access/grants.js";
 import { getNodeAccess } from "../access/service.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
@@ -325,6 +326,97 @@ describe("GET /nodes/:nodeId/access", () => {
       const response = await getAccess(id, alice.cookie);
       expect(response.statusCode).toBe(404);
       expect(response.json()).toMatchObject({ error: "NODE_NOT_FOUND" });
+    }
+  });
+});
+
+describe("access endpoints security: non-owners never read or modify rules", () => {
+  const attemptAllAccessEndpoints = async (nodeId: string, headers: Record<string, string>) => [
+    await app.inject({ method: "GET", url: `/nodes/${nodeId}/access`, headers }),
+    await app.inject({ method: "PUT", url: `/nodes/${nodeId}/access`, payload: { mode: "public_write" }, headers }),
+    await app.inject({ method: "DELETE", url: `/nodes/${nodeId}/access`, headers }),
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${nodeId}/access/secrets/read`,
+      payload: { secret: "intruder-secret" },
+      headers,
+    }),
+    await app.inject({ method: "DELETE", url: `/nodes/${nodeId}/access/secrets/read`, headers }),
+    await app.inject({ method: "PUT", url: `/nodes/${nodeId}/access/allowlists/read/Dave`, headers }),
+    await app.inject({ method: "DELETE", url: `/nodes/${nodeId}/access/allowlists/read/Dave`, headers }),
+  ];
+
+  it("blocks anonymous visitors (401) and signed-in strangers (403) on public_write nodes across all access endpoints", async () => {
+    const alice = await signUp("Alice");
+    const bob = await signUp("Bob");
+    await signUp("Dave");
+    const treasure = await created(null, "Work", alice.cookie);
+    await setMode(treasure, "public_write", alice.cookie);
+
+    for (const res of await attemptAllAccessEndpoints(treasure, {})) {
+      expect(res.statusCode).toBe(401);
+    }
+
+    for (const res of await attemptAllAccessEndpoints(treasure, { cookie: bob.cookie })) {
+      expect(res.statusCode).toBe(403);
+    }
+  });
+
+  it("blocks read-allowlisted and write-allowlisted users (403) across GET and all write access endpoints", async () => {
+    const alice = await signUp("Alice");
+    const reader = await signUp("Reader");
+    const writer = await signUp("Writer");
+    await signUp("Dave");
+    const treasure = await created(null, "Work", alice.cookie);
+    await setMode(treasure, "private", alice.cookie);
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${treasure}/access/allowlists/read/Reader`,
+      headers: { cookie: alice.cookie },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${treasure}/access/allowlists/write/Writer`,
+      headers: { cookie: alice.cookie },
+    });
+
+    for (const userCookie of [reader.cookie, writer.cookie]) {
+      for (const res of await attemptAllAccessEndpoints(treasure, { cookie: userCookie })) {
+        expect(res.statusCode).toBe(403);
+        expect(res.body).not.toContain("Reader");
+        expect(res.body).not.toContain("Writer");
+      }
+    }
+  });
+
+  it("blocks users holding signed read or write secret grants across GET and all write access endpoints", async () => {
+    const alice = await signUp("Alice");
+    const bob = await signUp("Bob");
+    await signUp("Dave");
+    const treasure = await created(null, "Work", alice.cookie);
+    await setMode(treasure, "private", alice.cookie);
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${treasure}/access/secrets/read`,
+      payload: { secret: "read-secret-123" },
+      headers: { cookie: alice.cookie },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${treasure}/access/secrets/write`,
+      payload: { secret: "write-secret-123" },
+      headers: { cookie: alice.cookie },
+    });
+
+    const secrets = await app.db.select().from(nodeSecrets).where(eq(nodeSecrets.nodeId, treasure));
+    for (const secretRow of secrets) {
+      const grantToken = signGrant({ nodeId: treasure, level: secretRow.level, secretId: secretRow.secretId });
+      const cookie = `${bob.cookie}; diamomd_grant=${grantToken}`;
+      for (const res of await attemptAllAccessEndpoints(treasure, { cookie })) {
+        expect([403, 404]).toContain(res.statusCode);
+        expect(res.body).not.toContain("read-secret-123");
+        expect(res.body).not.toContain("write-secret-123");
+      }
     }
   });
 });
