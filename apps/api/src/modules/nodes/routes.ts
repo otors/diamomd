@@ -1,6 +1,7 @@
 import { MAX_SEGMENTS } from "@diamomd/shared/names";
 import { userNotFoundErrorSchema } from "@diamomd/shared/users";
 import {
+  type AccessMode,
   allowlistConflictErrorSchema,
   createNodeBodySchema,
   forbiddenErrorSchema,
@@ -44,6 +45,10 @@ const ownedNodeNotFound = { error: "NODE_NOT_FOUND", message: "No owned node has
 const notOwner = { error: "FORBIDDEN", message: "Only the owner can change who has access." } as const;
 const signInToChangeAccess = { error: "UNAUTHENTICATED", message: "Sign in to change who has access." } as const;
 const userNotFound = { error: "USER_NOT_FOUND", message: "No user has this username." } as const;
+
+function notForMode(mode: AccessMode, readWriteOnly: string) {
+  return mode === "public_write" ? "Everyone can already edit a public read-write node." : readWriteOnly;
+}
 
 export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
   fastify.post(
@@ -166,7 +171,8 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
         description:
           "Stores the secret hashed; it is never returned. Replacing it ends every unlock made with the old one. " +
           "Owner only. The node needs its own access mode first (409), and the read-only and read-write secrets " +
-          "must differ (409). Anonymous nodes answer 404.",
+          "must differ (409). A public read-only node only takes the read-write secret, and a public read-write " +
+          "node takes none (409). Anonymous nodes answer 404.",
         params: nodeSecretParamsSchema,
         body: setNodeSecretBodySchema,
         response: {
@@ -196,6 +202,11 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
           return reply.code(409).send({
             error: "SECRET_CONFLICT" as const,
             message: "Give this node its own access mode before adding a secret.",
+          });
+        case "not_for_mode":
+          return reply.code(409).send({
+            error: "SECRET_CONFLICT" as const,
+            message: notForMode(result.mode, "A public read-only node only takes a read-write secret."),
           });
         case "same_as_other":
           return reply.code(409).send({
@@ -243,9 +254,11 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
         tags: ["Nodes"],
         summary: "Add a user to a node's read-only or read-write list",
         description:
-          "Owner only. On a private node both lists apply; on a public read-only node only the read-write list does. " +
-          "A user on both lists gets the higher level. The node needs its own access mode first (409), and the " +
-          "username must exist (404). Adding someone already on the list succeeds. Anonymous nodes answer 404.",
+          "Owner only. A private node takes both lists, a public read-only node only the read-write list, and a " +
+          "public read-write node neither (409). Entries kept from an earlier mode stay stored but give nothing " +
+          "until the mode allows them again. A user on both lists gets the higher level. The node needs its own " +
+          "access mode first (409), and the username must exist (404). Adding someone already on the list " +
+          "succeeds. Anonymous nodes answer 404.",
         params: nodeAllowlistParamsSchema,
         response: {
           204: z.null().describe("Added"),
@@ -276,6 +289,11 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
           return reply.code(409).send({
             error: "ALLOWLIST_CONFLICT" as const,
             message: "Give this node its own access mode before adding people.",
+          });
+        case "not_for_mode":
+          return reply.code(409).send({
+            error: "ALLOWLIST_CONFLICT" as const,
+            message: notForMode(result.mode, "A public read-only node only takes a read-write list."),
           });
       }
     },

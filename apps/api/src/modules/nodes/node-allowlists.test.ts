@@ -1,4 +1,4 @@
-import type { AllowlistLevel, VaultNode } from "@diamomd/shared/vaults";
+import type { AccessMode, AllowlistLevel, VaultNode } from "@diamomd/shared/vaults";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
@@ -42,6 +42,9 @@ async function privateTreasure(cookie: string) {
   await app.inject({ method: "PUT", url: `/nodes/${id}/access`, payload: { mode: "private" }, headers: { cookie } });
   return id;
 }
+
+const setMode = (nodeId: string, mode: AccessMode, cookie: string) =>
+  app.inject({ method: "PUT", url: `/nodes/${nodeId}/access`, payload: { mode }, headers: { cookie } });
 
 const allow = (nodeId: string, level: AllowlistLevel, username: string, cookie?: string) =>
   app.inject({
@@ -129,6 +132,31 @@ describe("PUT /nodes/:nodeId/access/allowlists/:level/:username", () => {
     expect(response.statusCode).toBe(409);
     expect(response.json()).toMatchObject({ error: "ALLOWLIST_CONFLICT" });
   });
+
+  it("takes only the read-write list on a public read-only node", async () => {
+    const alice = await signUp("Alice");
+    const bob = await signUp("Bob");
+    const treasure = await privateTreasure(alice.cookie);
+    await setMode(treasure, "public_read", alice.cookie);
+
+    const readOnly = await allow(treasure, "read", "bob", alice.cookie);
+
+    expect(readOnly.statusCode).toBe(409);
+    expect(readOnly.json()).toMatchObject({ error: "ALLOWLIST_CONFLICT" });
+    expect((await allow(treasure, "write", "bob", alice.cookie)).statusCode).toBe(204);
+    expect(await entries()).toEqual([{ nodeId: treasure, userId: bob.id, level: "write" }]);
+  });
+
+  it("takes neither list on a public read-write node", async () => {
+    const alice = await signUp("Alice");
+    await signUp("Bob");
+    const treasure = await privateTreasure(alice.cookie);
+    await setMode(treasure, "public_write", alice.cookie);
+
+    expect((await allow(treasure, "read", "bob", alice.cookie)).statusCode).toBe(409);
+    expect((await allow(treasure, "write", "bob", alice.cookie)).statusCode).toBe(409);
+    expect(await entries()).toEqual([]);
+  });
 });
 
 describe("DELETE /nodes/:nodeId/access/allowlists/:level/:username", () => {
@@ -192,22 +220,34 @@ describe("access from the lists", () => {
     expect(await getNodeAccess(app.db, treasure, bob.id)).toMatchObject({ level: "read" });
   });
 
-  it("applies only the read-write list on a public read-only node", async () => {
+  it("keeps a read-only entry through a switch to public read-only, and uses it again once private", async () => {
     const alice = await signUp("Alice");
     const bob = await signUp("Bob");
     const carl = await signUp("Carl");
     const treasure = await privateTreasure(alice.cookie);
-    await app.inject({
-      method: "PUT",
-      url: `/nodes/${treasure}/access`,
-      payload: { mode: "public_read" },
-      headers: { cookie: alice.cookie },
-    });
     await allow(treasure, "write", "bob", alice.cookie);
     await allow(treasure, "read", "carl", alice.cookie);
 
+    await setMode(treasure, "public_read", alice.cookie);
+
+    expect(await entries()).toHaveLength(2);
     expect(await getNodeAccess(app.db, treasure, bob.id)).toMatchObject({ level: "write" });
     expect(await getNodeAccess(app.db, treasure, carl.id)).toMatchObject({ level: "read" });
+
+    await setMode(treasure, "private", alice.cookie);
+
+    expect(await getNodeAccess(app.db, treasure, carl.id)).toMatchObject({ level: "read" });
+  });
+
+  it("can still remove an entry the current mode doesn't use", async () => {
+    const alice = await signUp("Alice");
+    await signUp("Carl");
+    const treasure = await privateTreasure(alice.cookie);
+    await allow(treasure, "read", "carl", alice.cookie);
+    await setMode(treasure, "public_write", alice.cookie);
+
+    expect((await disallow(treasure, "read", "carl", alice.cookie)).statusCode).toBe(204);
+    expect(await entries()).toEqual([]);
   });
 });
 
