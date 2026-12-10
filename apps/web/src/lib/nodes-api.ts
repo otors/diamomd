@@ -2,6 +2,7 @@ import { API_PREFIX } from "@diamomd/shared";
 import {
   nodeAccessResponseSchema,
   nodeAccessSettingsResponseSchema,
+  nodeAccessTreeResponseSchema,
   renameNodeResponseSchema,
   vaultNodeSchema,
   type AccessMode,
@@ -9,6 +10,7 @@ import {
   type CreateNodeBody,
   type NodeAccessResponse,
   type NodeAccessSettingsResponse,
+  type NodeAccessTreeResponse,
   type RenameNodeResponse,
   type SecretLevel,
   type VaultNode,
@@ -32,6 +34,13 @@ export async function getNodeAccessSettings(nodeId: string, signal?: AbortSignal
   const response = await fetch(`/nodes/${encodeURIComponent(nodeId)}/access`, { signal });
   if (!response.ok) throw await readError(response);
   return nodeAccessSettingsResponseSchema.parse(await response.json());
+}
+
+/** Fetches the full Treasure tree with each node's effective access mode and source (owner only). */
+export async function getNodeAccessTree(nodeId: string, signal?: AbortSignal): Promise<NodeAccessTreeResponse> {
+  const response = await fetch(`/nodes/${encodeURIComponent(nodeId)}/access/tree`, { signal });
+  if (!response.ok) throw await readError(response);
+  return nodeAccessTreeResponseSchema.parse(await response.json());
 }
 
 /** Sets an owned node's own access mode (owner only). */

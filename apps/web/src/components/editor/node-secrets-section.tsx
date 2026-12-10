@@ -5,7 +5,7 @@ import {
   type SecretLevel,
 } from "@diamomd/shared/vaults";
 import { ShieldAlert } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -327,6 +327,7 @@ export function NodeSecretsSection({
   activeMode,
   disabled,
   onRefresh,
+  onMutationSuccess,
   onSavedFeedback,
 }: {
   nodeId: string;
@@ -334,6 +335,7 @@ export function NodeSecretsSection({
   activeMode: AccessMode;
   disabled: boolean;
   onRefresh: () => Promise<boolean>;
+  onMutationSuccess?: () => void;
   onSavedFeedback: () => void;
 }) {
   const [activeAction, setActiveAction] = useState<SecretAction | null>(null);
@@ -341,6 +343,14 @@ export function NodeSecretsSection({
   const [confirmInput, setConfirmInput] = useState("");
   const [fieldError, setFieldError] = useState<{ field: "secret" | "confirm" | "form"; message: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const clearInputsAndAction = () => {
     setActiveAction(null);
@@ -362,16 +372,19 @@ export function NodeSecretsSection({
     setSubmitting(true);
     try {
       await setNodeAccessSecret(nodeId, activeAction.level, validation.secret);
+      onMutationSuccess?.();
+      if (!mountedRef.current) return;
       clearInputsAndAction();
       const refreshed = await onRefresh();
-      if (refreshed) onSavedFeedback();
+      if (mountedRef.current && refreshed) onSavedFeedback();
     } catch (error) {
+      if (!mountedRef.current) return;
       setFieldError({
         field: "form",
         message: describeSecretError(error, "Couldn't save the secret. Try again."),
       });
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) setSubmitting(false);
     }
   };
 
@@ -382,16 +395,19 @@ export function NodeSecretsSection({
     setSubmitting(true);
     try {
       await removeNodeAccessSecret(nodeId, activeAction.level);
+      onMutationSuccess?.();
+      if (!mountedRef.current) return;
       clearInputsAndAction();
       const refreshed = await onRefresh();
-      if (refreshed) onSavedFeedback();
+      if (mountedRef.current && refreshed) onSavedFeedback();
     } catch (error) {
+      if (!mountedRef.current) return;
       setFieldError({
         field: "form",
         message: describeSecretError(error, "Couldn't clear the secret. Try again."),
       });
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) setSubmitting(false);
     }
   };
 

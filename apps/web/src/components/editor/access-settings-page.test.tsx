@@ -1,7 +1,7 @@
 import type { NodeAccessSettingsResponse } from "@diamomd/shared/vaults";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/notes-api";
 import { getEntryContextMenuFlags } from "@/types/editor";
 import {
@@ -11,6 +11,9 @@ import {
   getAllowlistEffects,
   getModeChangeConfirmation,
   getRestoreInheritanceConfirmation,
+  isSafeInternalReturnPath,
+  resolveBackToNoteTarget,
+  runNodeMutation,
   shouldFetchAccessSettings,
   validateAllowlistUsername,
   type AccessSettingsViewProps,
@@ -95,6 +98,16 @@ const ownPrivateSettings: NodeAccessSettingsResponse = {
 };
 
 describe("AccessSettingsView", () => {
+  it("renders 3-column layout when treeSection is provided", () => {
+    const html = renderView({
+      loadState: { status: "ready", data: ownPrivateSettings },
+      treeSection: createElement("aside", { "aria-label": "Treasure tree" }, "Tree content"),
+    });
+    expect(html).toContain("Tree content");
+    expect(html).toContain("Effective access");
+    expect(html).toContain("Allowlists");
+  });
+
   it("renders full-screen header, breadcrumb, and footer without Close or Save changes buttons", () => {
     const html = renderView({ loadState: { status: "ready", data: ownPrivateSettings } });
     expect(html).toContain("Owner settings");
@@ -390,6 +403,84 @@ describe("access settings confirmation and source helpers", () => {
     expect(getAllowlistEffects("private")).toEqual({ readActive: true, writeActive: true });
     expect(getAllowlistEffects("public_read")).toEqual({ readActive: false, writeActive: true });
     expect(getAllowlistEffects("public_write")).toEqual({ readActive: false, writeActive: false });
+  });
+
+  it("ignores stale success or error from an in-flight save after switching nodes, while still refreshing the tree", async () => {
+    let resolveSave!: () => void;
+    let mounted = true;
+    const onTreeRefresh = vi.fn();
+    const onLocalSuccess = vi.fn();
+    const onLocalError = vi.fn();
+    const onFinally = vi.fn();
+
+    const pending = runNodeMutation({
+      mutation: () =>
+        new Promise<void>((resolve) => {
+          resolveSave = resolve;
+        }),
+      isStillMounted: () => mounted,
+      onTreeRefresh,
+      onLocalSuccess,
+      onLocalError,
+      onFinally,
+    });
+
+    // User switches to another node before the request finishes.
+    mounted = false;
+    resolveSave();
+    await pending;
+
+    expect(onTreeRefresh).toHaveBeenCalledTimes(1);
+    expect(onLocalSuccess).not.toHaveBeenCalled();
+    expect(onLocalError).not.toHaveBeenCalled();
+    expect(onFinally).not.toHaveBeenCalled();
+
+    let rejectSave!: (err: Error) => void;
+    let mountedErr = true;
+    const onError2 = vi.fn();
+    const onFinally2 = vi.fn();
+    const pendingErr = runNodeMutation({
+      mutation: () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectSave = reject;
+        }),
+      isStillMounted: () => mountedErr,
+      onTreeRefresh: vi.fn(),
+      onLocalSuccess: vi.fn(),
+      onLocalError: onError2,
+      onFinally: onFinally2,
+    });
+
+    mountedErr = false;
+    rejectSave(new Error("boom"));
+    await pendingErr;
+
+    expect(onError2).not.toHaveBeenCalled();
+    expect(onFinally2).not.toHaveBeenCalled();
+  });
+
+  it("validates from return path and falls back to the treasure on external, protocol-relative, or invalid URLs", () => {
+    expect(isSafeInternalReturnPath("/u/alice/Work/Plan")).toBe(true);
+    expect(isSafeInternalReturnPath("/a/my-vault/note")).toBe(true);
+    expect(isSafeInternalReturnPath("https://evil.com")).toBe(false);
+    expect(isSafeInternalReturnPath("//evil.com")).toBe(false);
+    expect(isSafeInternalReturnPath("/\\evil.com")).toBe(false);
+    expect(isSafeInternalReturnPath("/invalid-route")).toBe(false);
+    expect(isSafeInternalReturnPath("/u/alice\n//evil.com")).toBe(false);
+
+    expect(resolveBackToNoteTarget({ from: "/u/alice/Work/Plan", username: "alice", treasureName: "Work" })).toBe(
+      "/u/alice/Work/Plan",
+    );
+    expect(resolveBackToNoteTarget({ from: "https://evil.com", username: "alice", treasureName: "Work" })).toBe(
+      "/u/alice/Work",
+    );
+    expect(resolveBackToNoteTarget({ from: "//evil.com", username: "alice", treasureName: "Work" })).toBe(
+      "/u/alice/Work",
+    );
+    expect(resolveBackToNoteTarget({ from: "/unknown", username: "alice", treasureName: "Work" })).toBe(
+      "/u/alice/Work",
+    );
+    expect(resolveBackToNoteTarget({ from: undefined, username: "alice", treasureName: null })).toBe("/u/alice");
   });
 });
 

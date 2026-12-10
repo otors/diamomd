@@ -703,13 +703,10 @@ function EditorPage({
       if (!isOwner || !username) return;
       const nodeId = target.kind === "root" ? vault.vault?.id : target.nodeId;
       if (!nodeId) return;
-      const treasureName = vault.vault?.displayName ?? notePath.split("/")[0] ?? "Treasure";
-      const fullPath =
-        target.kind === "root" ? treasureName : target.nodePath ? `${treasureName}/${target.nodePath}` : target.name;
       void navigate({
         to: "/access/$username/$nodeId",
         params: { username, nodeId },
-        search: { path: fullPath, from: location.pathname },
+        search: { from: location.pathname },
       });
     },
   };
@@ -1037,7 +1034,7 @@ function EditorPage({
                       void navigate({
                         to: "/access/$username/$nodeId",
                         params: { username, nodeId: targetId },
-                        search: { path: notePath, from: location.pathname },
+                        search: { from: location.pathname },
                       });
                     }}
                   >
