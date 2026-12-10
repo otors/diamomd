@@ -1,4 +1,4 @@
-import type { SecretLevel, VaultNode } from "@diamomd/shared/vaults";
+import type { AccessMode, SecretLevel, VaultNode } from "@diamomd/shared/vaults";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
@@ -43,6 +43,9 @@ async function privateTreasure(cookie: string) {
   await app.inject({ method: "PUT", url: `/nodes/${id}/access`, payload: { mode: "private" }, headers: { cookie } });
   return id;
 }
+
+const setMode = (nodeId: string, mode: AccessMode, cookie: string) =>
+  app.inject({ method: "PUT", url: `/nodes/${nodeId}/access`, payload: { mode }, headers: { cookie } });
 
 const setSecret = (nodeId: string, level: SecretLevel, secret: string, cookie?: string) =>
   app.inject({
@@ -142,6 +145,43 @@ describe("PUT /nodes/:nodeId/access/secrets/:level", () => {
     const treasure = await privateTreasure(alice.cookie);
 
     expect((await setSecret(treasure, "read", secret, alice.cookie)).statusCode).toBe(400);
+  });
+
+  it("takes only the read-write secret on a public read-only node", async () => {
+    const alice = await signUp("Alice");
+    const treasure = await privateTreasure(alice.cookie);
+    await setMode(treasure, "public_read", alice.cookie);
+
+    const readOnly = await setSecret(treasure, "read", "read secret", alice.cookie);
+
+    expect(readOnly.statusCode).toBe(409);
+    expect(readOnly.json()).toMatchObject({ error: "SECRET_CONFLICT" });
+    expect((await setSecret(treasure, "write", "write secret", alice.cookie)).statusCode).toBe(204);
+    expect(await stored(treasure, "read")).toBeUndefined();
+    expect(await stored(treasure, "write")).toBeDefined();
+  });
+
+  it("takes no secret on a public read-write node", async () => {
+    const alice = await signUp("Alice");
+    const treasure = await privateTreasure(alice.cookie);
+    await setMode(treasure, "public_write", alice.cookie);
+
+    expect((await setSecret(treasure, "read", "read secret", alice.cookie)).statusCode).toBe(409);
+    expect((await setSecret(treasure, "write", "write secret", alice.cookie)).statusCode).toBe(409);
+    expect(await stored(treasure, "read")).toBeUndefined();
+    expect(await stored(treasure, "write")).toBeUndefined();
+  });
+
+  it("keeps a read-only secret through a switch to public read-only, and still lets the owner remove it", async () => {
+    const alice = await signUp("Alice");
+    const treasure = await privateTreasure(alice.cookie);
+    await setSecret(treasure, "read", "read secret", alice.cookie);
+
+    await setMode(treasure, "public_read", alice.cookie);
+
+    expect(await stored(treasure, "read")).toBeDefined();
+    expect((await removeSecret(treasure, "read", alice.cookie)).statusCode).toBe(204);
+    expect(await stored(treasure, "read")).toBeUndefined();
   });
 });
 

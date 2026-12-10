@@ -27,6 +27,10 @@ const GRANTED: Record<AccessMode, Record<SecretLevel, AccessLevel>> = {
   private: { write: "write", read: "read" },
 };
 
+export function fitsMode(mode: AccessMode, level: SecretLevel): boolean {
+  return GRANTED[mode][level] !== "none";
+}
+
 function highest(levels: AccessLevel[]): AccessLevel {
   return levels.reduce((best, level) => (RANK[level] > RANK[best] ? level : best), "none");
 }

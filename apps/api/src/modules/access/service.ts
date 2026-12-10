@@ -4,7 +4,7 @@ import type { DrizzleDatabase } from "../../db/client.js";
 import { nodeAccessSettings, nodeAllowlistEntries, nodeSecrets, nodes } from "../../db/schema.js";
 import type { PasswordHasher } from "../../util/password.js";
 import { findUserByUsername } from "../users/service.js";
-import { resolveAccess } from "./resolve.js";
+import { fitsMode, resolveAccess } from "./resolve.js";
 import {
   isHidden,
   type AccessChain,
@@ -116,7 +116,10 @@ export async function clearNodeMode(
   return check;
 }
 
-export type SetNodeSecretResult = ChangeNodeAccessResult | { status: "no_settings" } | { status: "same_as_other" };
+export type NotForModeResult = { status: "not_for_mode"; mode: AccessMode };
+
+export type SetNodeSecretResult =
+  ChangeNodeAccessResult | { status: "no_settings" } | NotForModeResult | { status: "same_as_other" };
 
 export async function setNodeSecret(
   db: DrizzleDatabase,
@@ -130,10 +133,11 @@ export async function setNodeSecret(
   if (check.status !== "ok") return check;
 
   const [settings] = await db
-    .select({ nodeId: nodeAccessSettings.nodeId })
+    .select({ mode: nodeAccessSettings.mode })
     .from(nodeAccessSettings)
     .where(eq(nodeAccessSettings.nodeId, nodeId));
   if (!settings) return { status: "no_settings" };
+  if (!fitsMode(settings.mode, level)) return { status: "not_for_mode", mode: settings.mode };
 
   const [other] = await db
     .select({ hash: nodeSecrets.hash })
@@ -167,7 +171,7 @@ export async function removeNodeSecret(
 }
 
 export type RemoveAllowlistUserResult = ChangeNodeAccessResult | { status: "user_not_found" };
-export type AddAllowlistUserResult = RemoveAllowlistUserResult | { status: "no_settings" };
+export type AddAllowlistUserResult = RemoveAllowlistUserResult | { status: "no_settings" } | NotForModeResult;
 
 export async function addAllowlistUser(
   db: DrizzleDatabase,
@@ -180,10 +184,11 @@ export async function addAllowlistUser(
   if (check.status !== "ok") return check;
 
   const [settings] = await db
-    .select({ nodeId: nodeAccessSettings.nodeId })
+    .select({ mode: nodeAccessSettings.mode })
     .from(nodeAccessSettings)
     .where(eq(nodeAccessSettings.nodeId, nodeId));
   if (!settings) return { status: "no_settings" };
+  if (!fitsMode(settings.mode, level)) return { status: "not_for_mode", mode: settings.mode };
 
   const user = await findUserByUsername(db, username);
   if (!user) return { status: "user_not_found" };

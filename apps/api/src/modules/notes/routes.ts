@@ -6,13 +6,12 @@ import {
   noteResponseSchema,
   openNoteBodySchema,
   openNoteResponseSchema,
-  saveNoteBodySchema,
 } from "@diamomd/shared/notes";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { getViewerId } from "../../util/auth/viewer.js";
 import { fastifyErrorSchema } from "../../util/fastify-error-schema.js";
-import { getNoteText, openAnonymousNote, saveNoteText } from "./service.js";
+import { getNoteText, openAnonymousNote } from "./service.js";
 
 export const notFound = { error: "NOTE_NOT_FOUND", message: "No note has this id." } as const;
 
@@ -61,33 +60,6 @@ export const notesRoutes: FastifyPluginAsyncZod = async (fastify) => {
       const note = await getNoteText(fastify.db, request.params.id, await getViewerId(request));
       if (!note) return reply.code(404).send(notFound);
       return note;
-    },
-  );
-
-  // TEMPORARY(R3): replaced by Yjs persistence.
-  fastify.put(
-    "/notes/:id/text",
-    {
-      schema: {
-        tags: ["Notes (temporary)"],
-        summary: "Save a note's text",
-        description:
-          "Temporary: replaced by Yjs persistence in R3. Replaces the whole text; the last save wins. " +
-          "Bodies larger than the server's body limit are rejected with 413.",
-        params: noteParamsSchema,
-        body: saveNoteBodySchema,
-        response: {
-          204: z.null().describe("Saved"),
-          400: fastifyErrorSchema,
-          404: noteNotFoundErrorSchema,
-          413: fastifyErrorSchema,
-        },
-      },
-    },
-    async (request, reply) => {
-      const saved = await saveNoteText(fastify.db, request.params.id, request.body.text);
-      if (!saved) return reply.code(404).send(notFound);
-      return reply.code(204).send(null);
     },
   );
 };
