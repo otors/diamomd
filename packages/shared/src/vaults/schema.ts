@@ -186,6 +186,9 @@ export const SECRET_WINDOW_MS_PER_NODE = 60 * 60 * 1000;
 /** Provisional global-per-IP limit (summed across all nodes); not specified in P5. */
 export const SECRET_MAX_ATTEMPTS_PER_IP = 100;
 export const SECRET_WINDOW_MS_PER_IP = 60 * 60 * 1000;
+/** Provisional per-IP limit for path resolution; not specified in P5. */
+export const RESOLVE_MAX_REQUESTS_PER_IP = 120;
+export const RESOLVE_WINDOW_MS_PER_IP = 60 * 1000;
 
 export const secretLevelSchema = z
   .enum(SECRET_LEVELS)
@@ -204,6 +207,32 @@ export const unlockNodeBodySchema = z.object({
   secret: z.string().min(1).max(SECRET_MAX_LENGTH),
   level: secretLevelSchema.optional(),
 });
+
+export const unlockPathBodySchema = z.object({
+  secret: z.string().min(1).max(SECRET_MAX_LENGTH),
+  path: z.string().optional(),
+});
+
+export const resolvePathQuerySchema = z.object({
+  path: z.string().optional(),
+});
+
+export const resolvePathAccessSchema = z.object({
+  level: z.enum(["read", "write"]),
+  isOwner: z.boolean(),
+  canRaiseWithSecret: z.boolean(),
+});
+
+export const resolvePathResponseSchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("ok"),
+    node: vaultNodeSchema,
+    access: resolvePathAccessSchema,
+  }),
+  z.object({
+    status: z.literal("locked"),
+  }),
+]);
 
 export const unlockNodeResponseSchema = z.object({
   level: secretLevelSchema,
@@ -300,6 +329,9 @@ export type SecretLevel = z.infer<typeof secretLevelSchema>;
 export type NodeSecretParams = z.infer<typeof nodeSecretParamsSchema>;
 export type SetNodeSecretBody = z.infer<typeof setNodeSecretBodySchema>;
 export type UnlockNodeBody = z.infer<typeof unlockNodeBodySchema>;
+export type UnlockPathBody = z.infer<typeof unlockPathBodySchema>;
+export type ResolvePathQuery = z.infer<typeof resolvePathQuerySchema>;
+export type ResolvePathResponse = z.infer<typeof resolvePathResponseSchema>;
 export type UnlockNodeResponse = z.infer<typeof unlockNodeResponseSchema>;
 export type InvalidSecretError = z.infer<typeof invalidSecretErrorSchema>;
 export type RateLimitedError = z.infer<typeof rateLimitedErrorSchema>;
