@@ -1,14 +1,30 @@
-# Local development stack: `docker compose up -d` starts what a contributor needs.
-# Today that is Postgres and pgAdmin (a web UI for the database).
-# API and web containers are planned for a later card.
+# The whole app: `docker compose up --build` runs Postgres, the migrations, the API and Caddy,
+# which serves the web app and the API on one HTTPS origin (https://localhost by default).
+# It needs the root .env (copy .env.example). See "Run the whole app" in the README.
 #
-# Zero config: every value below has a default that matches apps/api/.env.example.
-# To change one, copy .env.example to .env at the repo root.
-# Development only: the default passwords are public. Never reuse them anywhere real.
+# Developing with `pnpm dev` instead? Start only the database: `docker compose up -d postgres`.
+# pgAdmin (a web UI for the database) is opt-in: `docker compose --profile tools up -d pgadmin`.
+#
+# Postgres and pgAdmin values have defaults that match apps/api/.env.example.
+# The default passwords are public. Never reuse them anywhere real.
 
 # Fixed project name, so volumes are always called "diamomd_postgres_data" and so on
 # no matter what the repository folder is named.
 name: diamomd
+
+x-api: &api
+  build:
+    context: .
+    dockerfile: apps/api/Dockerfile
+  image: diamomd/api
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    # The values in .env are for running on your machine; inside Compose these must be fixed.
+    NODE_ENV: production
+    PORT: 3333
+    DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-change_me_to_a_strong_password}@postgres:5432/${POSTGRES_DB:-postgres}
 
 services:
   postgres:
@@ -35,7 +51,42 @@ services:
       retries: 10
       start_period: 10s
 
+  migrate:
+    <<: *api
+    command: ["node", "dist/migrate.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *api
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: diamomd/web
+    depends_on:
+      - api
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      # Holds Caddy's local certificate authority, so you trust it once and it survives restarts.
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
   pgadmin:
+    profiles: [tools]
     # Pinned to a version, so everyone on the team sees the same UI. Bump it on purpose.
     image: dpage/pgadmin4:9.10
     depends_on:
@@ -84,3 +135,5 @@ configs:
 volumes:
   postgres_data:
   pgadmin_data:
+  caddy_data:
+  caddy_config:

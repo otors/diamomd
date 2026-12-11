@@ -16,7 +16,7 @@ function compareNodes(a: VaultTreeNode, b: VaultTreeNode): number {
 }
 
 /**
- * Builds a sorted tree from the flat list returned by `GET /vaults/:vaultId/nodes`.
+ * Builds a sorted tree from the flat list returned by `GET /api/vaults/:vaultId/nodes`.
  * Nodes whose `parentId` does not connect back to `vaultId` are ignored.
  */
 export function buildTree(nodes: readonly VaultNode[], vaultId: string): VaultTreeNode[] {

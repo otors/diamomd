@@ -1,3 +1,4 @@
+import { API_PREFIX } from "@diamomd/shared";
 import { syncQuerySchema } from "@diamomd/shared/notes";
 import { z } from "zod";
 
@@ -10,8 +11,8 @@ This document describes the **server**: \`receive\` operations are frames the cl
 the server sends.
 
 ## Connecting
-1. Get a ticket: \`POST /notes/{id}/sync-ticket\` (see the REST API). Tickets are single-use and expire after 30 s.
-2. Connect a [\`y-websocket\`](https://github.com/yjs/y-websocket) \`WebsocketProvider\` to \`<server>/sync\`, with the
+1. Get a ticket: \`POST ${API_PREFIX}/notes/{id}/sync-ticket\` (see the REST API). Tickets are single-use and expire after 30 s.
+2. Connect a [\`y-websocket\`](https://github.com/yjs/y-websocket) \`WebsocketProvider\` to \`<server>${API_PREFIX}/sync\`, with the
    note id as room name and \`params: { ticket }\`. The note text is the Yjs text \`content\`
    (\`doc.getText("content")\`).
 3. Fetch a new ticket before every reconnect and put it in \`provider.params.ticket\`.
@@ -96,7 +97,7 @@ export function buildSyncAsyncApi({ host, secure }: { host: string; secure: bool
     },
     channels: {
       noteSync: {
-        address: "/sync/{id}",
+        address: `${API_PREFIX}/sync/{id}`,
         title: "Note sync",
         description: "One WebSocket per note and client. Speaks the y-websocket protocol.",
         servers: [{ $ref: "#/servers/api" }],

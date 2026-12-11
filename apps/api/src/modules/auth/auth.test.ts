@@ -20,7 +20,7 @@ beforeEach(async () => {
 const validSignUp = { email: "alice@example.com", username: "Alice", name: "Alice", password: "abcdefg1" };
 
 const signUp = (payload: Record<string, unknown>) =>
-  app.inject({ method: "POST", url: "/auth/sign-up/email", payload });
+  app.inject({ method: "POST", url: "/api/auth/sign-up/email", payload });
 
 async function expectError(payload: Record<string, unknown>, status: number, code: string) {
   const response = await signUp(payload);
@@ -94,14 +94,14 @@ describe("signed-in account changes", () => {
 
   it("rejects changing the display username", async () => {
     const cookie = await signedInCookie();
-    const response = await post("/auth/update-user", cookie, { displayUsername: "Bob" });
+    const response = await post("/api/auth/update-user", cookie, { displayUsername: "Bob" });
     expect(response.statusCode).toBe(400);
     expect(response.json<{ code: string }>().code).toBe("DISPLAY_USERNAME_IS_IMMUTABLE");
   });
 
   it("applies the password rules when changing the password", async () => {
     const cookie = await signedInCookie();
-    const response = await post("/auth/change-password", cookie, {
+    const response = await post("/api/auth/change-password", cookie, {
       currentPassword: validSignUp.password,
       newPassword: "abcdefgh",
     });
@@ -115,10 +115,10 @@ describe("sign-in and sign-out", () => {
     String(response.headers["set-cookie"]).split(";")[0] ?? "";
 
   const signIn = (path: string, payload: Record<string, unknown>) =>
-    app.inject({ method: "POST", url: `/auth/sign-in/${path}`, payload });
+    app.inject({ method: "POST", url: `/api/auth/sign-in/${path}`, payload });
 
   const getSession = async (cookie: string) => {
-    const response = await app.inject({ method: "GET", url: "/auth/get-session", headers: { cookie } });
+    const response = await app.inject({ method: "GET", url: "/api/auth/get-session", headers: { cookie } });
     expect(response.statusCode).toBe(200);
     return response.json<{ user: { username: string } } | null>();
   };
@@ -153,7 +153,7 @@ describe("sign-in and sign-out", () => {
   it("ends the session on sign-out", async () => {
     const cookie = sessionCookie(await signIn("username", { username: "alice", password: validSignUp.password }));
 
-    const response = await app.inject({ method: "POST", url: "/auth/sign-out", headers: { cookie } });
+    const response = await app.inject({ method: "POST", url: "/api/auth/sign-out", headers: { cookie } });
     expect(response.statusCode).toBe(200);
 
     expect(await getSession(cookie)).toBeNull();
@@ -162,7 +162,11 @@ describe("sign-in and sign-out", () => {
 
 describe("POST /auth/is-username-available", () => {
   const isAvailable = async (username: string) => {
-    const response = await app.inject({ method: "POST", url: "/auth/is-username-available", payload: { username } });
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/auth/is-username-available",
+      payload: { username },
+    });
     expect(response.statusCode).toBe(200);
     return response.json<{ available: boolean }>().available;
   };

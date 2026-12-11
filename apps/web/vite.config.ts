@@ -1,22 +1,17 @@
+import { API_PREFIX } from "@diamomd/shared";
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-// Keep crawlers out during dev/preview.
-// TODO(S8): Configure the static host serving `apps/web/dist` to send `X-Robots-Tag: noindex` in production.
+// Keep crawlers out during dev/preview. In production apps/web/Caddyfile sends the same header.
 const noIndexHeaders = {
   "X-Robots-Tag": "noindex",
 };
 
 const apiProxy = {
-  "/auth": "http://localhost:3333",
-  "/notes": "http://localhost:3333",
-  "/vaults": "http://localhost:3333",
-  "/nodes": "http://localhost:3333",
-  "/users": "http://localhost:3333",
-  "/sync": { target: "http://localhost:3333", ws: true },
+  [`${API_PREFIX}/`]: { target: "http://localhost:3333", ws: true },
 };
 
 // https://vite.dev/config/

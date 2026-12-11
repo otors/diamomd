@@ -52,7 +52,7 @@ export const syncRoutes: FastifyPluginAsyncZod = async (fastify) => {
     "/sync/:id",
     {
       websocket: true,
-      // @fastify/websocket hides this route from OpenAPI; it is documented in /docs/asyncapi.json.
+      // @fastify/websocket hides this route from OpenAPI; it is documented in /api/docs/asyncapi.json.
       schema: {
         params: noteParamsSchema,
         querystring: syncQuerySchema,

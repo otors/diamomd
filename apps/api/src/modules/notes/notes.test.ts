@@ -19,8 +19,8 @@ beforeEach(async () => {
   await app.db.execute(sql`TRUNCATE nodes CASCADE`);
 });
 
-const open = (path: string) => app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path } });
-const read = (id: string) => app.inject({ method: "GET", url: `/notes/${id}` });
+const open = (path: string) => app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path } });
+const read = (id: string) => app.inject({ method: "GET", url: `/api/notes/${id}` });
 const saveText = (id: string, text: string) =>
   app.db
     .insert(nodeContent)
@@ -110,7 +110,7 @@ describe("POST /notes/anonymous/open", () => {
   });
 
   it("rejects a body without a path", async () => {
-    const response = await app.inject({ method: "POST", url: "/notes/anonymous/open", payload: {} });
+    const response = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: {} });
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ code: "FST_ERR_VALIDATION" });

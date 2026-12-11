@@ -63,23 +63,23 @@ describe("signed grants against stored secrets", () => {
   async function aliceTreasure(mode: AccessMode) {
     const signUp = await app.inject({
       method: "POST",
-      url: "/auth/sign-up/email",
+      url: "/api/auth/sign-up/email",
       payload: { email: "alice@example.com", username: "Alice", name: "Alice", password: "abcdefg1" },
     });
     const headers = { cookie: String(signUp.headers["set-cookie"]).split(";")[0]! };
     const created = await app.inject({
       method: "POST",
-      url: "/nodes",
+      url: "/api/nodes",
       payload: { parentId: null, name: "Work", isFolder: true },
       headers,
     });
     const nodeId = created.json<VaultNode>().id;
-    await app.inject({ method: "PUT", url: `/nodes/${nodeId}/access`, payload: { mode }, headers });
+    await app.inject({ method: "PUT", url: `/api/nodes/${nodeId}/access`, payload: { mode }, headers });
 
     const setSecret = async (level: SecretLevel, secret: string) => {
       const response = await app.inject({
         method: "PUT",
-        url: `/nodes/${nodeId}/access/secrets/${level}`,
+        url: `/api/nodes/${nodeId}/access/secrets/${level}`,
         payload: { secret },
         headers,
       });

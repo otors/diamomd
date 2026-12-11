@@ -27,7 +27,7 @@ beforeEach(async () => {
 });
 
 async function createNote(sprint1Text?: string) {
-  const response = await app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path: "note" } });
+  const response = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path: "note" } });
   const { id } = response.json<OpenNoteResponse>();
   if (sprint1Text !== undefined) await app.db.insert(nodeContent).values({ nodeId: id, plainText: sprint1Text });
   return id;

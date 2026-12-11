@@ -22,7 +22,7 @@ beforeEach(async () => {
 async function signUp(username: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/auth/sign-up/email",
+    url: "/api/auth/sign-up/email",
     payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
   });
   expect(response.statusCode).toBe(200);
@@ -39,7 +39,7 @@ async function insertFolder(name: string, ownerId: string | null, parentId: stri
 }
 
 const getProfile = (username: string, cookie?: string) =>
-  app.inject({ method: "GET", url: `/users/${username}`, headers: cookie ? { cookie } : {} });
+  app.inject({ method: "GET", url: `/api/users/${username}`, headers: cookie ? { cookie } : {} });
 
 async function profileOk(username: string, cookie?: string) {
   const response = await getProfile(username, cookie);
