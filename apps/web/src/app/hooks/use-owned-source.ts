@@ -26,7 +26,11 @@ export function openTreasure(username: string, treasureName: string): OpenVault 
     const profile = await getUserProfile(username, signal);
     const treasure = profile.treasures.find((candidate) => candidate.name === canonicalize(treasureName));
     if (!treasure) throw new ApiError("This Treasure doesn't exist.", 404, "VAULT_NOT_FOUND");
-    return { vault: { id: treasure.id, displayName: treasure.displayName }, canEdit: profile.canCreateTreasure };
+    return {
+      vault: { id: treasure.id, displayName: treasure.displayName },
+      canEdit: profile.canCreateTreasure,
+      isOwner: profile.canCreateTreasure,
+    };
   };
 }
 
@@ -67,6 +71,7 @@ export function useOwnedSource(load: VaultLoad, retry: () => void, subPath: stri
 
   return {
     vault,
+    isOwner: vault.isOwner,
     note,
     requestSyncTicket: createSyncTicket,
     createNote: (parentPath, name) => create(parentPath, name, false),

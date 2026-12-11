@@ -11,3 +11,12 @@ export type Dialog = {
   folderName?: string;
   value: string;
 };
+
+export function getEntryContextMenuFlags(actions: { canEdit: boolean; isOwner: boolean }, kind: ContextTarget["kind"]) {
+  return {
+    showOpenInTab: kind === "file",
+    showCreate: actions.canEdit,
+    showAccessSettings: actions.isOwner,
+    showModify: actions.canEdit && kind !== "root",
+  };
+}

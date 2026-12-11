@@ -20,6 +20,7 @@ import { Route as authSignupRouteImport } from "./pages/(auth)/signup"
 import { Route as authenticatedSettingsRouteImport } from "./pages/(authenticated)/settings"
 import { Route as appAIndexRouteImport } from "./pages/(app)/a/index"
 import { Route as appASplatRouteImport } from "./pages/(app)/a/$"
+import { Route as appAccessUsernameNodeIdRouteImport } from "./pages/(app)/access/$username.$nodeId"
 import { Route as appUUsernameIndexRouteImport } from "./pages/(app)/u/$username/index"
 import { Route as appUUsernameTreasureLayoutRouteImport } from "./pages/(app)/u/$username/$treasure/layout"
 import { Route as appUUsernameTreasureIndexRouteImport } from "./pages/(app)/u/$username/$treasure/index"
@@ -78,6 +79,11 @@ const appASplatRoute = appASplatRouteImport.update({
   path: "/a/$",
   getParentRoute: () => rootRouteImport,
 } as any)
+const appAccessUsernameNodeIdRoute = appAccessUsernameNodeIdRouteImport.update({
+  id: "/(app)/access/$username/$nodeId",
+  path: "/access/$username/$nodeId",
+  getParentRoute: () => rootRouteImport,
+} as any)
 const appUUsernameIndexRoute = appUUsernameIndexRouteImport.update({
   id: "/(app)/u/$username/",
   path: "/u/$username/",
@@ -113,6 +119,7 @@ export interface FileRoutesByFullPath {
   "/a/$": typeof appASplatRoute
   "/a/": typeof appAIndexRoute
   "/u/$username/$treasure": typeof appUUsernameTreasureLayoutRouteWithChildren
+  "/access/$username/$nodeId": typeof appAccessUsernameNodeIdRoute
   "/u/$username/": typeof appUUsernameIndexRoute
   "/u/$username/$treasure/$": typeof appUUsernameTreasureSplatRoute
   "/u/$username/$treasure/": typeof appUUsernameTreasureIndexRoute
@@ -127,6 +134,7 @@ export interface FileRoutesByTo {
   "/settings": typeof authenticatedSettingsRoute
   "/a/$": typeof appASplatRoute
   "/a": typeof appAIndexRoute
+  "/access/$username/$nodeId": typeof appAccessUsernameNodeIdRoute
   "/u/$username": typeof appUUsernameIndexRoute
   "/u/$username/$treasure/$": typeof appUUsernameTreasureSplatRoute
   "/u/$username/$treasure": typeof appUUsernameTreasureIndexRoute
@@ -145,6 +153,7 @@ export interface FileRoutesById {
   "/(app)/a/$": typeof appASplatRoute
   "/(app)/a/": typeof appAIndexRoute
   "/(app)/u/$username/$treasure": typeof appUUsernameTreasureLayoutRouteWithChildren
+  "/(app)/access/$username/$nodeId": typeof appAccessUsernameNodeIdRoute
   "/(app)/u/$username/": typeof appUUsernameIndexRoute
   "/(app)/u/$username/$treasure/$": typeof appUUsernameTreasureSplatRoute
   "/(app)/u/$username/$treasure/": typeof appUUsernameTreasureIndexRoute
@@ -162,6 +171,7 @@ export interface FileRouteTypes {
     | "/a/$"
     | "/a/"
     | "/u/$username/$treasure"
+    | "/access/$username/$nodeId"
     | "/u/$username/"
     | "/u/$username/$treasure/$"
     | "/u/$username/$treasure/"
@@ -176,6 +186,7 @@ export interface FileRouteTypes {
     | "/settings"
     | "/a/$"
     | "/a"
+    | "/access/$username/$nodeId"
     | "/u/$username"
     | "/u/$username/$treasure/$"
     | "/u/$username/$treasure"
@@ -193,6 +204,7 @@ export interface FileRouteTypes {
     | "/(app)/a/$"
     | "/(app)/a/"
     | "/(app)/u/$username/$treasure"
+    | "/(app)/access/$username/$nodeId"
     | "/(app)/u/$username/"
     | "/(app)/u/$username/$treasure/$"
     | "/(app)/u/$username/$treasure/"
@@ -207,6 +219,7 @@ export interface RootRouteChildren {
   appASplatRoute: typeof appASplatRoute
   appAIndexRoute: typeof appAIndexRoute
   appUUsernameTreasureLayoutRoute: typeof appUUsernameTreasureLayoutRouteWithChildren
+  appAccessUsernameNodeIdRoute: typeof appAccessUsernameNodeIdRoute
   appUUsernameIndexRoute: typeof appUUsernameIndexRoute
 }
 
@@ -287,6 +300,13 @@ declare module "@tanstack/react-router" {
       path: "/a/$"
       fullPath: "/a/$"
       preLoaderRoute: typeof appASplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/(app)/access/$username/$nodeId": {
+      id: "/(app)/access/$username/$nodeId"
+      path: "/access/$username/$nodeId"
+      fullPath: "/access/$username/$nodeId"
+      preLoaderRoute: typeof appAccessUsernameNodeIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     "/(app)/u/$username/": {
@@ -372,6 +392,7 @@ const rootRouteChildren: RootRouteChildren = {
   appASplatRoute: appASplatRoute,
   appAIndexRoute: appAIndexRoute,
   appUUsernameTreasureLayoutRoute: appUUsernameTreasureLayoutRouteWithChildren,
+  appAccessUsernameNodeIdRoute: appAccessUsernameNodeIdRoute,
   appUUsernameIndexRoute: appUUsernameIndexRoute,
 }
 export const routeTree = rootRouteImport

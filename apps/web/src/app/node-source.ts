@@ -9,6 +9,7 @@ import type { VaultState } from "@/app/hooks/use-vault";
  */
 export type NodeSource = {
   vault: VaultState;
+  isOwner?: boolean;
   note: { load: NoteLoadState; retry: () => void };
   /** Returns the path (relative to the vault, without ".md") to open. */
   createNote: (parentPath: string | undefined, name: string) => Promise<string>;
