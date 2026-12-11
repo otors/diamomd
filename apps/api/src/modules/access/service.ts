@@ -71,7 +71,7 @@ async function queryAccessChainRows(db: DrizzleDatabase, nodeId: string, noteOnl
   return result.rows;
 }
 
-function rowToNodeSettings(row: {
+export function rowToNodeSettings(row: {
   mode: AccessMode | null;
   secrets: StoredSecret[];
   read_write_users: string[];
@@ -563,30 +563,29 @@ export async function getNodeAccessTree(
   };
 }
 
+export const DUMMY_NODE_ID = "00000000-0000-4000-8000-000000000000";
+
 /** Valid argon2id hash with the same 64 MiB cost as `password.ts`, used to keep verify work constant. */
 const DUMMY_SECRET_HASH =
   "$argon2id$v=19$m=65536,t=2,p=1$64rNx+w0TwdazdwEa9ZQTQ$XtSwmO6tiV2QBpD2aLfW2zLEaUo09UKonnpJLJtBQAc";
 
 export type VerifyNodeSecretResult = { status: "ok"; grant: SecretGrant } | { status: "invalid" };
 
-/**
- * Verifies a secret against the governing node's applicable secrets.
- * Always runs the same number of DB queries (2) and argon2id verifications
- * (1 when `level` is specified, 2 when omitted) so missing, no-secret,
- * inapplicable-mode, and wrong-secret paths are indistinguishable.
- */
-export async function verifyNodeSecret(
+export async function verifySecretForResolved(
   db: DrizzleDatabase,
   hasher: PasswordHasher,
   {
-    nodeId,
-    viewerId,
+    chain,
+    resolved,
     secret,
     level,
-  }: { nodeId: string; viewerId: string | null; secret: string; level?: SecretLevel | undefined },
+  }: {
+    chain: AccessChain | null;
+    resolved: AccessResult | null;
+    secret: string;
+    level?: SecretLevel | undefined;
+  },
 ): Promise<VerifyNodeSecretResult> {
-  const chain = await loadAccessChain(db, nodeId);
-  const resolved = chain ? resolveAccess({ userId: viewerId, grants: [] }, chain) : null;
   const governingNodeId = resolved?.governingNodeId ?? null;
   const governingSettings =
     governingNodeId !== null ? (chain?.nodes.find((node) => node.nodeId === governingNodeId)?.settings ?? null) : null;
@@ -595,7 +594,7 @@ export async function verifyNodeSecret(
   const secretRows = await db
     .select({ level: nodeSecrets.level, hash: nodeSecrets.hash, secretId: nodeSecrets.secretId })
     .from(nodeSecrets)
-    .where(eq(nodeSecrets.nodeId, governingNodeId ?? nodeId));
+    .where(eq(nodeSecrets.nodeId, governingNodeId ?? DUMMY_NODE_ID));
 
   // P11: when blacklist is loaded from DB, resolveAccess sets canRaiseWithSecret=false
   // (via mayUseSecrets) for anonymous or blocked users.
@@ -624,4 +623,25 @@ export async function verifyNodeSecret(
   }
 
   return matchedGrant ? { status: "ok", grant: matchedGrant } : { status: "invalid" };
+}
+
+/**
+ * Verifies a secret against the governing node's applicable secrets.
+ * Always runs the same number of DB queries (2) and argon2id verifications
+ * (1 when `level` is specified, 2 when omitted) so missing, no-secret,
+ * inapplicable-mode, and wrong-secret paths are indistinguishable.
+ */
+export async function verifyNodeSecret(
+  db: DrizzleDatabase,
+  hasher: PasswordHasher,
+  {
+    nodeId,
+    viewerId,
+    secret,
+    level,
+  }: { nodeId: string; viewerId: string | null; secret: string; level?: SecretLevel | undefined },
+): Promise<VerifyNodeSecretResult> {
+  const chain = await loadAccessChain(db, nodeId);
+  const resolved = chain ? resolveAccess({ userId: viewerId, grants: [] }, chain) : null;
+  return verifySecretForResolved(db, hasher, { chain, resolved, secret, level });
 }
