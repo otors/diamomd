@@ -1,3 +1,4 @@
+import { API_PREFIX } from "@diamomd/shared";
 import env from "./config/env.js";
 import { buildApp } from "./app.js";
 
@@ -8,7 +9,7 @@ app.listen({ port: env.PORT, host: "0.0.0.0" }, (err: Error | null, addr: string
     app.log.error(err);
     process.exit(1);
   }
-  app.log.info(`Docs available at ${addr}/docs`);
+  app.log.info(`Docs available at ${addr}${API_PREFIX}/docs`);
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

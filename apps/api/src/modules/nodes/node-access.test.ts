@@ -44,10 +44,10 @@ async function created(parentId: string | null, name: string, cookie: string) {
 }
 
 const getAccess = (nodeId: string, cookie?: string) =>
-  app.inject({ method: "GET", url: `/nodes/${nodeId}/access`, headers: cookie ? { cookie } : {} });
+  app.inject({ method: "GET", url: `/api/nodes/${nodeId}/access`, headers: cookie ? { cookie } : {} });
 
 const getAccessTree = (nodeId: string, cookie?: string) =>
-  app.inject({ method: "GET", url: `/nodes/${nodeId}/access/tree`, headers: cookie ? { cookie } : {} });
+  app.inject({ method: "GET", url: `/api/nodes/${nodeId}/access/tree`, headers: cookie ? { cookie } : {} });
 
 const setMode = (nodeId: string, mode: AccessMode, cookie?: string) =>
   app.inject({
@@ -212,18 +212,18 @@ describe("GET /nodes/:nodeId/access", () => {
     await setMode(treasure, "private", alice.cookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasure}/access/allowlists/read/Bob`,
+      url: `/api/nodes/${treasure}/access/allowlists/read/Bob`,
       headers: { cookie: alice.cookie },
     });
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasure}/access/allowlists/write/Carol`,
+      url: `/api/nodes/${treasure}/access/allowlists/write/Carol`,
       headers: { cookie: alice.cookie },
     });
     const readSecret = "my-read-secret-123";
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasure}/access/secrets/read`,
+      url: `/api/nodes/${treasure}/access/secrets/read`,
       payload: { secret: readSecret },
       headers: { cookie: alice.cookie },
     });
@@ -264,13 +264,13 @@ describe("GET /nodes/:nodeId/access", () => {
     await setMode(treasure, "private", alice.cookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasure}/access/allowlists/write/Bob`,
+      url: `/api/nodes/${treasure}/access/allowlists/write/Bob`,
       headers: { cookie: alice.cookie },
     });
     const writeSecret = "my-write-secret-123";
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasure}/access/secrets/write`,
+      url: `/api/nodes/${treasure}/access/secrets/write`,
       payload: { secret: writeSecret },
       headers: { cookie: alice.cookie },
     });
@@ -311,7 +311,7 @@ describe("GET /nodes/:nodeId/access", () => {
     await setMode(treasure, "private", alice.cookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasure}/access/allowlists/write/Bob`,
+      url: `/api/nodes/${treasure}/access/allowlists/write/Bob`,
       headers: { cookie: alice.cookie },
     });
 
@@ -321,7 +321,7 @@ describe("GET /nodes/:nodeId/access", () => {
 
   it("answers Not Found for anonymous notes and unknown ids", async () => {
     const alice = await signUp("Alice");
-    const opened = await app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path: "x/y" } });
+    const opened = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path: "x/y" } });
     const anonymousNote = opened.json<{ id: string }>().id;
     const unknown = "00000000-0000-4000-8000-000000000000";
 
@@ -335,19 +335,19 @@ describe("GET /nodes/:nodeId/access", () => {
 
 describe("access endpoints security: non-owners never read or modify rules", () => {
   const attemptAllAccessEndpoints = async (nodeId: string, headers: Record<string, string>) => [
-    await app.inject({ method: "GET", url: `/nodes/${nodeId}/access`, headers }),
-    await app.inject({ method: "GET", url: `/nodes/${nodeId}/access/tree`, headers }),
-    await app.inject({ method: "PUT", url: `/nodes/${nodeId}/access`, payload: { mode: "public_write" }, headers }),
-    await app.inject({ method: "DELETE", url: `/nodes/${nodeId}/access`, headers }),
+    await app.inject({ method: "GET", url: `/api/nodes/${nodeId}/access`, headers }),
+    await app.inject({ method: "GET", url: `/api/nodes/${nodeId}/access/tree`, headers }),
+    await app.inject({ method: "PUT", url: `/api/nodes/${nodeId}/access`, payload: { mode: "public_write" }, headers }),
+    await app.inject({ method: "DELETE", url: `/api/nodes/${nodeId}/access`, headers }),
     await app.inject({
       method: "PUT",
-      url: `/nodes/${nodeId}/access/secrets/read`,
+      url: `/api/nodes/${nodeId}/access/secrets/read`,
       payload: { secret: "intruder-secret" },
       headers,
     }),
-    await app.inject({ method: "DELETE", url: `/nodes/${nodeId}/access/secrets/read`, headers }),
-    await app.inject({ method: "PUT", url: `/nodes/${nodeId}/access/allowlists/read/Dave`, headers }),
-    await app.inject({ method: "DELETE", url: `/nodes/${nodeId}/access/allowlists/read/Dave`, headers }),
+    await app.inject({ method: "DELETE", url: `/api/nodes/${nodeId}/access/secrets/read`, headers }),
+    await app.inject({ method: "PUT", url: `/api/nodes/${nodeId}/access/allowlists/read/Dave`, headers }),
+    await app.inject({ method: "DELETE", url: `/api/nodes/${nodeId}/access/allowlists/read/Dave`, headers }),
   ];
 
   it("blocks anonymous visitors (401) and signed-in strangers (403) on public_write nodes across all access endpoints", async () => {
@@ -375,12 +375,12 @@ describe("access endpoints security: non-owners never read or modify rules", () 
     await setMode(treasure, "private", alice.cookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasure}/access/allowlists/read/Reader`,
+      url: `/api/nodes/${treasure}/access/allowlists/read/Reader`,
       headers: { cookie: alice.cookie },
     });
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasure}/access/allowlists/write/Writer`,
+      url: `/api/nodes/${treasure}/access/allowlists/write/Writer`,
       headers: { cookie: alice.cookie },
     });
 
@@ -401,13 +401,13 @@ describe("access endpoints security: non-owners never read or modify rules", () 
     await setMode(treasure, "private", alice.cookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasure}/access/secrets/read`,
+      url: `/api/nodes/${treasure}/access/secrets/read`,
       payload: { secret: "read-secret-123" },
       headers: { cookie: alice.cookie },
     });
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasure}/access/secrets/write`,
+      url: `/api/nodes/${treasure}/access/secrets/write`,
       payload: { secret: "write-secret-123" },
       headers: { cookie: alice.cookie },
     });
@@ -481,13 +481,13 @@ describe("GET /nodes/:nodeId/access/tree", () => {
     await setMode(folder, "private", alice.cookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${folder}/access/allowlists/read/Bob`,
+      url: `/api/nodes/${folder}/access/allowlists/read/Bob`,
       headers: { cookie: alice.cookie },
     });
     const secret = "tree-secret-123";
     await app.inject({
       method: "PUT",
-      url: `/nodes/${folder}/access/secrets/write`,
+      url: `/api/nodes/${folder}/access/secrets/write`,
       payload: { secret },
       headers: { cookie: alice.cookie },
     });
@@ -552,7 +552,7 @@ describe("GET /nodes/:nodeId/access/tree", () => {
     await setMode(treasure, "private", alice.cookie);
     expect((await getAccessTree(treasure, bob.cookie)).statusCode).toBe(404);
 
-    const opened = await app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path: "x/y" } });
+    const opened = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path: "x/y" } });
     const anonymousNote = opened.json<{ id: string }>().id;
     const unknown = "00000000-0000-4000-8000-000000000000";
 

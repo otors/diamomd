@@ -31,14 +31,14 @@ export async function createNode(body: CreateNodeBody, signal?: AbortSignal): Pr
 
 /** Fetches an owned node's own and effective access settings (owner only). */
 export async function getNodeAccessSettings(nodeId: string, signal?: AbortSignal): Promise<NodeAccessSettingsResponse> {
-  const response = await fetch(`/nodes/${encodeURIComponent(nodeId)}/access`, { signal });
+  const response = await fetch(`${API_PREFIX}/nodes/${encodeURIComponent(nodeId)}/access`, { signal });
   if (!response.ok) throw await readError(response);
   return nodeAccessSettingsResponseSchema.parse(await response.json());
 }
 
 /** Fetches the full Treasure tree with each node's effective access mode and source (owner only). */
 export async function getNodeAccessTree(nodeId: string, signal?: AbortSignal): Promise<NodeAccessTreeResponse> {
-  const response = await fetch(`/nodes/${encodeURIComponent(nodeId)}/access/tree`, { signal });
+  const response = await fetch(`${API_PREFIX}/nodes/${encodeURIComponent(nodeId)}/access/tree`, { signal });
   if (!response.ok) throw await readError(response);
   return nodeAccessTreeResponseSchema.parse(await response.json());
 }
@@ -49,7 +49,7 @@ export async function setNodeAccessMode(
   mode: AccessMode,
   signal?: AbortSignal,
 ): Promise<NodeAccessResponse> {
-  const response = await fetch(`/nodes/${encodeURIComponent(nodeId)}/access`, {
+  const response = await fetch(`${API_PREFIX}/nodes/${encodeURIComponent(nodeId)}/access`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ mode }),
@@ -61,7 +61,7 @@ export async function setNodeAccessMode(
 
 /** Clears an owned node's own access settings so it inherits again (owner only). */
 export async function clearNodeAccessMode(nodeId: string, signal?: AbortSignal): Promise<void> {
-  const response = await fetch(`/nodes/${encodeURIComponent(nodeId)}/access`, {
+  const response = await fetch(`${API_PREFIX}/nodes/${encodeURIComponent(nodeId)}/access`, {
     method: "DELETE",
     signal,
   });
@@ -76,7 +76,7 @@ export async function addNodeAllowlistUser(
   signal?: AbortSignal,
 ): Promise<void> {
   const response = await fetch(
-    `/nodes/${encodeURIComponent(nodeId)}/access/allowlists/${encodeURIComponent(level)}/${encodeURIComponent(username)}`,
+    `${API_PREFIX}/nodes/${encodeURIComponent(nodeId)}/access/allowlists/${encodeURIComponent(level)}/${encodeURIComponent(username)}`,
     { method: "PUT", signal },
   );
   if (!response.ok) throw await readError(response);
@@ -90,7 +90,7 @@ export async function removeNodeAllowlistUser(
   signal?: AbortSignal,
 ): Promise<void> {
   const response = await fetch(
-    `/nodes/${encodeURIComponent(nodeId)}/access/allowlists/${encodeURIComponent(level)}/${encodeURIComponent(username)}`,
+    `${API_PREFIX}/nodes/${encodeURIComponent(nodeId)}/access/allowlists/${encodeURIComponent(level)}/${encodeURIComponent(username)}`,
     { method: "DELETE", signal },
   );
   if (!response.ok) throw await readError(response);
@@ -103,21 +103,27 @@ export async function setNodeAccessSecret(
   secret: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(`/nodes/${encodeURIComponent(nodeId)}/access/secrets/${encodeURIComponent(level)}`, {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ secret }),
-    signal,
-  });
+  const response = await fetch(
+    `${API_PREFIX}/nodes/${encodeURIComponent(nodeId)}/access/secrets/${encodeURIComponent(level)}`,
+    {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ secret }),
+      signal,
+    },
+  );
   if (!response.ok) throw await readError(response);
 }
 
 /** Removes an owned node's read-only or read-write secret (owner only). */
 export async function removeNodeAccessSecret(nodeId: string, level: SecretLevel, signal?: AbortSignal): Promise<void> {
-  const response = await fetch(`/nodes/${encodeURIComponent(nodeId)}/access/secrets/${encodeURIComponent(level)}`, {
-    method: "DELETE",
-    signal,
-  });
+  const response = await fetch(
+    `${API_PREFIX}/nodes/${encodeURIComponent(nodeId)}/access/secrets/${encodeURIComponent(level)}`,
+    {
+      method: "DELETE",
+      signal,
+    },
+  );
   if (!response.ok) throw await readError(response);
 }
 
