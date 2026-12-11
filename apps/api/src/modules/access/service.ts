@@ -16,20 +16,22 @@ import {
   type StoredSecret,
 } from "./types.js";
 
-/** Null for a missing node or an anonymous one: anonymous notes never go through the resolver. */
-export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Promise<AccessChain | null> {
-  const result = await db.execute<{
-    id: string;
-    owner_id: string | null;
-    mode: AccessMode | null;
-    secrets: StoredSecret[];
-    read_write_users: string[];
-    read_only_users: string[];
-  }>(sql`
+type AccessChainRow = {
+  id: string;
+  owner_id: string | null;
+  mode: AccessMode | null;
+  secrets: StoredSecret[];
+  read_write_users: string[];
+  read_only_users: string[];
+};
+
+async function queryAccessChainRows(db: DrizzleDatabase, nodeId: string, noteOnly: boolean): Promise<AccessChainRow[]> {
+  const anchorFilter = noteOnly ? sql`id = ${nodeId} AND extension = 'md'` : sql`id = ${nodeId}`;
+  const result = await db.execute<AccessChainRow>(sql`
     WITH RECURSIVE chain(id, parent_id, owner_id, depth) AS (
       SELECT id, parent_id, owner_id, 0
       FROM ${nodes}
-      WHERE id = ${nodeId}
+      WHERE ${anchorFilter}
       UNION ALL
       SELECT n.id, n.parent_id, n.owner_id, c.depth + 1
       FROM ${nodes} n
@@ -58,13 +60,13 @@ export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Prom
     WHERE NOT c.is_cycle
     ORDER BY c.depth
   `);
+  return result.rows;
+}
 
-  const ownerId = result.rows[0]?.owner_id;
-  if (!ownerId) return null;
-
+function toAccessChain(ownerId: string, rows: AccessChainRow[]): AccessChain {
   return {
     ownerId,
-    nodes: result.rows.map((row) => ({
+    nodes: rows.map((row) => ({
       nodeId: row.id,
       settings: row.mode
         ? {
@@ -77,6 +79,25 @@ export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Prom
         : null,
     })),
   };
+}
+
+/** Null for a missing node or an anonymous one: anonymous notes never go through the resolver. */
+export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Promise<AccessChain | null> {
+  const rows = await queryAccessChainRows(db, nodeId, false);
+  const ownerId = rows[0]?.owner_id;
+  if (!ownerId) return null;
+  return toAccessChain(ownerId, rows);
+}
+
+export type NoteAccessState = { kind: "missing" } | { kind: "anonymous" } | { kind: "owned"; chain: AccessChain };
+
+/** Loads a note's access chain in one query so missing and hidden notes run the exact same SQL work. */
+export async function loadNoteAccessState(db: DrizzleDatabase, noteId: string): Promise<NoteAccessState> {
+  const rows = await queryAccessChainRows(db, noteId, true);
+  if (rows.length === 0) return { kind: "missing" };
+  const ownerId = rows[0]?.owner_id;
+  if (!ownerId) return { kind: "anonymous" };
+  return { kind: "owned", chain: toAccessChain(ownerId, rows) };
 }
 
 export type ChangeNodeAccessResult = { status: "ok" } | { status: "not_found" } | { status: "forbidden" };
