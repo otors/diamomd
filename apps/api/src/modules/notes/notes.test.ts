@@ -1,4 +1,5 @@
 import type { InvalidPathError, NoteResponse, OpenNoteResponse } from "@diamomd/shared/notes";
+import type { VaultNode } from "@diamomd/shared/vaults";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
@@ -16,11 +17,40 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await app.db.execute(sql`TRUNCATE nodes CASCADE`);
+  await app.db.execute(sql`TRUNCATE users, nodes CASCADE`);
 });
 
 const open = (path: string) => app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path } });
-const read = (id: string) => app.inject({ method: "GET", url: `/api/notes/${id}` });
+const read = (id: string, cookie?: string) =>
+  app.inject({ method: "GET", url: `/api/notes/${id}`, headers: cookie ? { cookie } : {} });
+
+async function signUp(username: string) {
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/auth/sign-up/email",
+    payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
+  });
+  expect(response.statusCode).toBe(200);
+  const cookie = String(response.headers["set-cookie"]).split(";")[0]!;
+  return { id: response.json<{ user: { id: string } }>().user.id, cookie };
+}
+
+async function createOwnedNode(parentId: string | null, name: string, isFolder: boolean, cookie: string) {
+  const response = await app.inject({
+    method: "POST",
+    url: "/api/nodes",
+    payload: { parentId, name, isFolder },
+    headers: { cookie },
+  });
+  expect(response.statusCode).toBe(200);
+  return response.json<VaultNode>().id;
+}
+
+function stableHeaders(headers: Record<string, unknown>) {
+  const copy = { ...headers };
+  delete copy.date;
+  return copy;
+}
 const saveText = (id: string, text: string) =>
   app.db
     .insert(nodeContent)
@@ -150,5 +180,93 @@ describe("GET /notes/:id", () => {
 
   it("returns 400 for an id that is not a uuid", async () => {
     expect((await read("not-a-uuid")).statusCode).toBe(400);
+  });
+
+  it("matches missing and hidden notes in status, body, and headers (private, with secret, and inherited)", async () => {
+    const alice = await signUp("Alice");
+    await signUp("Bob");
+    const carol = await signUp("Carol");
+
+    const treasure = await createOwnedNode(null, "Work", true, alice.cookie);
+    const privateNote = await createOwnedNode(treasure, "PrivateNote", false, alice.cookie);
+    const secretNote = await createOwnedNode(treasure, "SecretNote", false, alice.cookie);
+    const privateFolder = await createOwnedNode(treasure, "SecretFolder", true, alice.cookie);
+    const inheritedNote = await createOwnedNode(privateFolder, "DeepNote", false, alice.cookie);
+
+    await saveText(privateNote, "private content");
+    await saveText(secretNote, "secret content");
+    await saveText(inheritedNote, "inherited content");
+
+    for (const nodeId of [privateNote, secretNote, privateFolder]) {
+      const modeRes = await app.inject({
+        method: "PUT",
+        url: `/api/nodes/${nodeId}/access`,
+        payload: { mode: "private" },
+        headers: { cookie: alice.cookie },
+      });
+      expect(modeRes.statusCode).toBe(200);
+    }
+
+    const allowRes = await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${privateNote}/access/allowlists/read/Bob`,
+      headers: { cookie: alice.cookie },
+    });
+    expect(allowRes.statusCode).toBe(204);
+
+    const secretRes = await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${secretNote}/access/secrets/read`,
+      payload: { secret: "open-sesame-123" },
+      headers: { cookie: alice.cookie },
+    });
+    expect(secretRes.statusCode).toBe(204);
+
+    const missingId = "00000000-0000-4000-8000-000000000000";
+
+    for (const cookie of [undefined, carol.cookie]) {
+      const missing = await read(missingId, cookie);
+      expect(missing.statusCode).toBe(404);
+      expect(missing.headers["content-length"]).toBeDefined();
+
+      for (const hiddenId of [privateNote, secretNote, inheritedNote]) {
+        const hidden = await read(hiddenId, cookie);
+        expect(hidden.statusCode).toBe(missing.statusCode);
+        expect(hidden.body).toBe(missing.body);
+        expect(stableHeaders(hidden.headers)).toEqual(stableHeaders(missing.headers));
+        expect(hidden.headers["cache-control"]).toBe(missing.headers["cache-control"]);
+      }
+    }
+
+    // Owner and allowlist reader still read normally.
+    expect((await read(privateNote, alice.cookie)).json<NoteResponse>()).toEqual({
+      id: privateNote,
+      text: "private content",
+    });
+    expect(
+      (
+        await read(
+          privateNote,
+          (
+            await app.inject({
+              method: "POST",
+              url: "/api/auth/sign-in/email",
+              payload: { email: "bob@example.com", password: "abcdefg1" },
+            })
+          ).headers["set-cookie"]!.toString().split(";")[0]!,
+        )
+      ).json<NoteResponse>(),
+    ).toEqual({
+      id: privateNote,
+      text: "private content",
+    });
+    expect((await read(secretNote, alice.cookie)).json<NoteResponse>()).toEqual({
+      id: secretNote,
+      text: "secret content",
+    });
+    expect((await read(inheritedNote, alice.cookie)).json<NoteResponse>()).toEqual({
+      id: inheritedNote,
+      text: "inherited content",
+    });
   });
 });

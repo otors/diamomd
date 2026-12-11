@@ -26,7 +26,7 @@ export const userRoutes: FastifyPluginAsyncZod = async (fastify) => {
       }
 
       const viewerId = await getViewerId(request);
-      const treasures = await listTreasures(fastify.db, user.id);
+      const treasures = await listTreasures(fastify.db, user.id, viewerId);
 
       return {
         user: { username: user.username, displayUsername: user.displayUsername },

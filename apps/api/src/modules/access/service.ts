@@ -14,7 +14,6 @@ import type { PasswordHasher } from "../../util/password.js";
 import { findUserByUsername } from "../users/service.js";
 import { DEFAULT_SETTINGS, fitsMode, resolveAccess } from "./resolve.js";
 import {
-  isHidden,
   type AccessChain,
   type AllowlistLevel,
   type AccessMode,
@@ -25,20 +24,22 @@ import {
   type StoredSecret,
 } from "./types.js";
 
-/** Null for a missing node or an anonymous one: anonymous notes never go through the resolver. */
-export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Promise<AccessChain | null> {
-  const result = await db.execute<{
-    id: string;
-    owner_id: string | null;
-    mode: AccessMode | null;
-    secrets: StoredSecret[];
-    read_write_users: string[];
-    read_only_users: string[];
-  }>(sql`
+type AccessChainRow = {
+  id: string;
+  owner_id: string | null;
+  mode: AccessMode | null;
+  secrets: StoredSecret[];
+  read_write_users: string[];
+  read_only_users: string[];
+};
+
+async function queryAccessChainRows(db: DrizzleDatabase, nodeId: string, noteOnly: boolean): Promise<AccessChainRow[]> {
+  const anchorFilter = noteOnly ? sql`id = ${nodeId} AND extension = 'md'` : sql`id = ${nodeId}`;
+  const result = await db.execute<AccessChainRow>(sql`
     WITH RECURSIVE chain(id, parent_id, owner_id, depth) AS (
       SELECT id, parent_id, owner_id, 0
       FROM ${nodes}
-      WHERE id = ${nodeId}
+      WHERE ${anchorFilter}
       UNION ALL
       SELECT n.id, n.parent_id, n.owner_id, c.depth + 1
       FROM ${nodes} n
@@ -67,33 +68,61 @@ export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Prom
     WHERE NOT c.is_cycle
     ORDER BY c.depth
   `);
+  return result.rows;
+}
 
-  const ownerId = result.rows[0]?.owner_id;
-  if (!ownerId) return null;
+function rowToNodeSettings(row: {
+  mode: AccessMode | null;
+  secrets: StoredSecret[];
+  read_write_users: string[];
+  read_only_users: string[];
+}): AccessChain["nodes"][number]["settings"] {
+  return row.mode
+    ? {
+        mode: row.mode,
+        readWriteUsers: row.read_write_users,
+        readOnlyUsers: row.read_only_users,
+        secrets: row.secrets,
+        blacklist: null,
+      }
+    : null;
+}
 
+function toAccessChain(ownerId: string, rows: AccessChainRow[]): AccessChain {
   return {
     ownerId,
-    nodes: result.rows.map((row) => ({
+    nodes: rows.map((row) => ({
       nodeId: row.id,
-      settings: row.mode
-        ? {
-            mode: row.mode,
-            readWriteUsers: row.read_write_users,
-            readOnlyUsers: row.read_only_users,
-            secrets: row.secrets,
-            blacklist: null,
-          }
-        : null,
+      settings: rowToNodeSettings(row),
     })),
   };
+}
+
+/** Null for a missing node or an anonymous one: anonymous notes never go through the resolver. */
+export async function loadAccessChain(db: DrizzleDatabase, nodeId: string): Promise<AccessChain | null> {
+  const rows = await queryAccessChainRows(db, nodeId, false);
+  const ownerId = rows[0]?.owner_id;
+  if (!ownerId) return null;
+  return toAccessChain(ownerId, rows);
+}
+
+export type NoteAccessState = { kind: "missing" } | { kind: "anonymous" } | { kind: "owned"; chain: AccessChain };
+
+/** Loads a note's access chain in one query so missing and hidden notes run the exact same SQL work. */
+export async function loadNoteAccessState(db: DrizzleDatabase, noteId: string): Promise<NoteAccessState> {
+  const rows = await queryAccessChainRows(db, noteId, true);
+  if (rows.length === 0) return { kind: "missing" };
+  const ownerId = rows[0]?.owner_id;
+  if (!ownerId) return { kind: "anonymous" };
+  return { kind: "owned", chain: toAccessChain(ownerId, rows) };
 }
 
 export type ChangeNodeAccessResult = { status: "ok" } | { status: "not_found" } | { status: "forbidden" };
 
 async function checkOwner(db: DrizzleDatabase, viewerId: string, nodeId: string): Promise<ChangeNodeAccessResult> {
-  const access = await getNodeAccess(db, nodeId, viewerId);
-  if (!access || isHidden(access)) return { status: "not_found" };
-  if (!access.isOwner) return { status: "forbidden" };
+  const visible = await loadVisibleNodeAccess(db, nodeId, viewerId);
+  if (!visible) return { status: "not_found" };
+  if (!visible.access.isOwner) return { status: "forbidden" };
   return { status: "ok" };
 }
 
@@ -231,6 +260,120 @@ export async function removeAllowlistUser(
   return check;
 }
 
+export type VisibleNodeAccess = {
+  chain: AccessChain;
+  access: AccessResult;
+};
+
+/**
+ * Loads a node's access chain and resolves it for `viewerId`, returning `null`
+ * both when the node does not exist and when `access.level === "none"` (even
+ * if `canRaiseWithSecret` is true) so ID-only routes treat hidden and missing
+ * nodes identically.
+ */
+export async function loadVisibleNodeAccess(
+  db: DrizzleDatabase,
+  nodeId: string,
+  viewerId: string | null,
+): Promise<VisibleNodeAccess | null> {
+  const chain = await loadAccessChain(db, nodeId);
+  if (!chain) return null;
+  const access = resolveAccess({ userId: viewerId, grants: [] }, chain);
+  if (access.level === "none") return null;
+  return { chain, access };
+}
+
+export type VaultRootAccessState =
+  { kind: "missing" } | { kind: "anonymous" } | { kind: "owned"; ownerId: string; chainNodes: AccessChain["nodes"] };
+
+/** Loads a vault root and its access settings in one query so missing and hidden vaults run the same SQL work. */
+export async function loadVaultRootAccessState(db: DrizzleDatabase, vaultId: string): Promise<VaultRootAccessState> {
+  const result = await db.execute<AccessChainRow>(sql`
+    SELECT n.id, n.owner_id, s.mode, COALESCE(
+      (SELECT json_agg(json_build_object('level', ns.level, 'secretId', ns.secret_id) ORDER BY ns.level)
+       FROM ${nodeSecrets} ns
+       WHERE ns.node_id = n.id),
+      '[]'::json
+    ) AS secrets,
+    COALESCE(
+      (SELECT json_agg(ae.user_id ORDER BY ae.user_id)
+       FROM ${nodeAllowlistEntries} ae
+       WHERE ae.node_id = n.id AND ae.level = 'write'),
+      '[]'::json
+    ) AS read_write_users,
+    COALESCE(
+      (SELECT json_agg(ae.user_id ORDER BY ae.user_id)
+       FROM ${nodeAllowlistEntries} ae
+       WHERE ae.node_id = n.id AND ae.level = 'read'),
+      '[]'::json
+    ) AS read_only_users
+    FROM ${nodes} n
+    LEFT JOIN ${nodeAccessSettings} s ON s.node_id = n.id
+    WHERE n.id = ${vaultId} AND n.parent_id IS NULL AND n.is_folder = true
+  `);
+
+  const row = result.rows[0];
+  if (!row) return { kind: "missing" };
+  if (!row.owner_id) return { kind: "anonymous" };
+  return {
+    kind: "owned",
+    ownerId: row.owner_id,
+    chainNodes: [{ nodeId: row.id, settings: rowToNodeSettings(row) }],
+  };
+}
+
+export async function loadNodeSettingsByNodeIds(
+  db: DrizzleDatabase,
+  nodeIds: readonly string[],
+): Promise<Map<string, AccessChain["nodes"][number]["settings"]>> {
+  const map = new Map<string, AccessChain["nodes"][number]["settings"]>();
+  if (nodeIds.length === 0) return map;
+
+  const idList = sql.join(
+    nodeIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const result = await db.execute<Omit<AccessChainRow, "owner_id">>(sql`
+    SELECT s.node_id AS id, s.mode,
+    COALESCE(
+      (SELECT json_agg(json_build_object('level', ns.level, 'secretId', ns.secret_id) ORDER BY ns.level)
+       FROM ${nodeSecrets} ns
+       WHERE ns.node_id = s.node_id),
+      '[]'::json
+    ) AS secrets,
+    COALESCE(
+      (SELECT json_agg(ae.user_id ORDER BY ae.user_id)
+       FROM ${nodeAllowlistEntries} ae
+       WHERE ae.node_id = s.node_id AND ae.level = 'write'),
+      '[]'::json
+    ) AS read_write_users,
+    COALESCE(
+      (SELECT json_agg(ae.user_id ORDER BY ae.user_id)
+       FROM ${nodeAllowlistEntries} ae
+       WHERE ae.node_id = s.node_id AND ae.level = 'read'),
+      '[]'::json
+    ) AS read_only_users
+    FROM ${nodeAccessSettings} s
+    WHERE s.node_id IN (${idList})
+  `);
+
+  for (const row of result.rows) {
+    map.set(
+      row.id,
+      row.mode
+        ? {
+            mode: row.mode,
+            readWriteUsers: row.read_write_users,
+            readOnlyUsers: row.read_only_users,
+            secrets: row.secrets,
+            blacklist: null,
+          }
+        : null,
+    );
+  }
+  return map;
+}
+
 export async function getNodeAccess(
   db: DrizzleDatabase,
   nodeId: string,
@@ -276,12 +419,10 @@ export async function getNodeAccessSettings(
   viewerId: string,
   nodeId: string,
 ): Promise<GetNodeAccessSettingsResult> {
-  const chain = await loadAccessChain(db, nodeId);
-  if (!chain) return { status: "not_found" };
-
-  const access = resolveAccess({ userId: viewerId, grants: [] }, chain);
-  if (isHidden(access)) return { status: "not_found" };
-  if (!access.isOwner) return { status: "forbidden" };
+  const visible = await loadVisibleNodeAccess(db, nodeId, viewerId);
+  if (!visible) return { status: "not_found" };
+  if (!visible.access.isOwner) return { status: "forbidden" };
+  const { chain, access } = visible;
 
   const ownSettings = chain.nodes[0]?.settings ?? null;
   const governingSettings =
@@ -345,12 +486,10 @@ export async function getNodeAccessTree(
   viewerId: string,
   nodeId: string,
 ): Promise<GetNodeAccessTreeResult> {
-  const chain = await loadAccessChain(db, nodeId);
-  if (!chain) return { status: "not_found" };
-
-  const access = resolveAccess({ userId: viewerId, grants: [] }, chain);
-  if (isHidden(access)) return { status: "not_found" };
-  if (!access.isOwner) return { status: "forbidden" };
+  const visible = await loadVisibleNodeAccess(db, nodeId, viewerId);
+  if (!visible) return { status: "not_found" };
+  if (!visible.access.isOwner) return { status: "forbidden" };
+  const { chain } = visible;
 
   const rootNodeId = chain.nodes[chain.nodes.length - 1]?.nodeId;
   if (!rootNodeId) return { status: "not_found" };

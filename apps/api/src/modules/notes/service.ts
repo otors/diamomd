@@ -3,7 +3,8 @@ import type { NoteResponse, OpenNoteResponse } from "@diamomd/shared/notes";
 import { and, eq, sql } from "drizzle-orm";
 import type { DrizzleDatabase } from "../../db/client.js";
 import { nodeContent, nodes } from "../../db/schema.js";
-import { getNodeAccess } from "../access/service.js";
+import { resolveAccess } from "../access/resolve.js";
+import { loadNoteAccessState } from "../access/service.js";
 import { openSegmentPath, type Transaction } from "../nodes/segments.js";
 
 type Executor = DrizzleDatabase | Transaction;
@@ -42,9 +43,11 @@ export async function getNoteText(
   id: string,
   viewerId: string | null,
 ): Promise<NoteResponse | undefined> {
-  const note = await readNoteText(db, id);
-  if (!note) return undefined;
-  const access = await getNodeAccess(db, id, viewerId);
-  if (access?.level === "none") return undefined;
-  return note;
+  const state = await loadNoteAccessState(db, id);
+  if (state.kind === "missing") return undefined;
+  if (state.kind === "owned") {
+    const access = resolveAccess({ userId: viewerId, grants: [] }, state.chain);
+    if (access.level === "none") return undefined;
+  }
+  return readNoteText(db, id);
 }
