@@ -62,20 +62,29 @@ async function queryAccessChainRows(db: DrizzleDatabase, nodeId: string, noteOnl
   return result.rows;
 }
 
+function rowToNodeSettings(row: {
+  mode: AccessMode | null;
+  secrets: StoredSecret[];
+  read_write_users: string[];
+  read_only_users: string[];
+}): AccessChain["nodes"][number]["settings"] {
+  return row.mode
+    ? {
+        mode: row.mode,
+        readWriteUsers: row.read_write_users,
+        readOnlyUsers: row.read_only_users,
+        secrets: row.secrets,
+        blacklist: null,
+      }
+    : null;
+}
+
 function toAccessChain(ownerId: string, rows: AccessChainRow[]): AccessChain {
   return {
     ownerId,
     nodes: rows.map((row) => ({
       nodeId: row.id,
-      settings: row.mode
-        ? {
-            mode: row.mode,
-            readWriteUsers: row.read_write_users,
-            readOnlyUsers: row.read_only_users,
-            secrets: row.secrets,
-            blacklist: null,
-          }
-        : null,
+      settings: rowToNodeSettings(row),
     })),
   };
 }
@@ -263,6 +272,97 @@ export async function loadVisibleNodeAccess(
   const access = resolveAccess({ userId: viewerId, grants: [] }, chain);
   if (access.level === "none") return null;
   return { chain, access };
+}
+
+export type VaultRootAccessState =
+  { kind: "missing" } | { kind: "anonymous" } | { kind: "owned"; ownerId: string; chainNodes: AccessChain["nodes"] };
+
+/** Loads a vault root and its access settings in one query so missing and hidden vaults run the same SQL work. */
+export async function loadVaultRootAccessState(db: DrizzleDatabase, vaultId: string): Promise<VaultRootAccessState> {
+  const result = await db.execute<AccessChainRow>(sql`
+    SELECT n.id, n.owner_id, s.mode, COALESCE(
+      (SELECT json_agg(json_build_object('level', ns.level, 'secretId', ns.secret_id) ORDER BY ns.level)
+       FROM ${nodeSecrets} ns
+       WHERE ns.node_id = n.id),
+      '[]'::json
+    ) AS secrets,
+    COALESCE(
+      (SELECT json_agg(ae.user_id ORDER BY ae.user_id)
+       FROM ${nodeAllowlistEntries} ae
+       WHERE ae.node_id = n.id AND ae.level = 'write'),
+      '[]'::json
+    ) AS read_write_users,
+    COALESCE(
+      (SELECT json_agg(ae.user_id ORDER BY ae.user_id)
+       FROM ${nodeAllowlistEntries} ae
+       WHERE ae.node_id = n.id AND ae.level = 'read'),
+      '[]'::json
+    ) AS read_only_users
+    FROM ${nodes} n
+    LEFT JOIN ${nodeAccessSettings} s ON s.node_id = n.id
+    WHERE n.id = ${vaultId} AND n.parent_id IS NULL AND n.is_folder = true
+  `);
+
+  const row = result.rows[0];
+  if (!row) return { kind: "missing" };
+  if (!row.owner_id) return { kind: "anonymous" };
+  return {
+    kind: "owned",
+    ownerId: row.owner_id,
+    chainNodes: [{ nodeId: row.id, settings: rowToNodeSettings(row) }],
+  };
+}
+
+export async function loadNodeSettingsByNodeIds(
+  db: DrizzleDatabase,
+  nodeIds: readonly string[],
+): Promise<Map<string, AccessChain["nodes"][number]["settings"]>> {
+  const map = new Map<string, AccessChain["nodes"][number]["settings"]>();
+  if (nodeIds.length === 0) return map;
+
+  const idList = sql.join(
+    nodeIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const result = await db.execute<Omit<AccessChainRow, "owner_id">>(sql`
+    SELECT s.node_id AS id, s.mode,
+    COALESCE(
+      (SELECT json_agg(json_build_object('level', ns.level, 'secretId', ns.secret_id) ORDER BY ns.level)
+       FROM ${nodeSecrets} ns
+       WHERE ns.node_id = s.node_id),
+      '[]'::json
+    ) AS secrets,
+    COALESCE(
+      (SELECT json_agg(ae.user_id ORDER BY ae.user_id)
+       FROM ${nodeAllowlistEntries} ae
+       WHERE ae.node_id = s.node_id AND ae.level = 'write'),
+      '[]'::json
+    ) AS read_write_users,
+    COALESCE(
+      (SELECT json_agg(ae.user_id ORDER BY ae.user_id)
+       FROM ${nodeAllowlistEntries} ae
+       WHERE ae.node_id = s.node_id AND ae.level = 'read'),
+      '[]'::json
+    ) AS read_only_users
+    FROM ${nodeAccessSettings} s
+    WHERE s.node_id IN (${idList})
+  `);
+
+  for (const row of result.rows) {
+    map.set(
+      row.id,
+      row.mode
+        ? {
+            mode: row.mode,
+            readWriteUsers: row.read_write_users,
+            readOnlyUsers: row.read_only_users,
+            secrets: row.secrets,
+            blacklist: null,
+          }
+        : null,
+    );
+  }
+  return map;
 }
 
 export async function getNodeAccess(

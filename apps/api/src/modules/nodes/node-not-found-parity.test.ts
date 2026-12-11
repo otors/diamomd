@@ -1,6 +1,6 @@
 import type { VaultNode } from "@diamomd/shared/vaults";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../../app.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
@@ -52,6 +52,21 @@ function expectIdenticalResponse(
   expect(actual.headers["content-length"]).toBe(baseline.headers["content-length"]);
   expect(actual.headers["cache-control"]).toBe(baseline.headers["cache-control"]);
   expect(stableHeaders(actual.headers)).toEqual(stableHeaders(baseline.headers));
+}
+
+async function captureQueries<T>(fn: () => Promise<T>): Promise<{ result: T; queries: string[] }> {
+  const queries: string[] = [];
+  const spy = vi.spyOn(app.db.$client, "query");
+  try {
+    const result = await fn();
+    for (const call of spy.mock.calls) {
+      const first = call[0] as string | { text?: string };
+      queries.push(typeof first === "string" ? first : (first.text ?? ""));
+    }
+    return { result, queries };
+  } finally {
+    spy.mockRestore();
+  }
 }
 
 describe("Etapa 4: node and access routes indistinguishable Not Found", () => {
@@ -140,12 +155,14 @@ describe("Etapa 4: node and access routes indistinguishable Not Found", () => {
 
     for (const cookie of [undefined, carolCookie]) {
       for (const [index, spec] of missingRequests.entries()) {
-        const baseline = await app.inject({
-          method: spec.method,
-          url: spec.url,
-          ...(spec.payload !== undefined ? { payload: spec.payload } : {}),
-          headers: cookie ? { cookie } : {},
-        });
+        const { result: baseline, queries: baselineQueries } = await captureQueries(() =>
+          app.inject({
+            method: spec.method,
+            url: spec.url,
+            ...(spec.payload !== undefined ? { payload: spec.payload } : {}),
+            headers: cookie ? { cookie } : {},
+          }),
+        );
         // Unauthenticated requests on /access* return 401 before looking up the node.
         if (!cookie && spec.url.includes("/access") && spec.expectedStatus === 404) {
           expect(baseline.statusCode).toBe(401);
@@ -155,13 +172,16 @@ describe("Etapa 4: node and access routes indistinguishable Not Found", () => {
 
         for (const hiddenId of hiddenIds) {
           const hiddenSpec = requestsFor(hiddenId)[index]!;
-          const actual = await app.inject({
-            method: hiddenSpec.method,
-            url: hiddenSpec.url,
-            ...(hiddenSpec.payload !== undefined ? { payload: hiddenSpec.payload } : {}),
-            headers: cookie ? { cookie } : {},
-          });
+          const { result: actual, queries: hiddenQueries } = await captureQueries(() =>
+            app.inject({
+              method: hiddenSpec.method,
+              url: hiddenSpec.url,
+              ...(hiddenSpec.payload !== undefined ? { payload: hiddenSpec.payload } : {}),
+              headers: cookie ? { cookie } : {},
+            }),
+          );
           expectIdenticalResponse(actual, baseline);
+          expect(hiddenQueries).toEqual(baselineQueries);
         }
       }
     }
