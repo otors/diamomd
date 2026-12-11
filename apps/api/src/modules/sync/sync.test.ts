@@ -44,16 +44,27 @@ async function openNote(path: string) {
   return response.json<OpenNoteResponse>();
 }
 
-async function ticketFor(noteId: string) {
-  const response = await app.inject({ method: "POST", url: `/notes/${noteId}/sync-ticket` });
+async function ticketFor(noteId: string, cookie?: string) {
+  const response = await app.inject({
+    method: "POST",
+    url: `/notes/${noteId}/sync-ticket`,
+    headers: cookie ? { cookie } : {},
+  });
   return response.json<SyncTicketResponse>().ticket;
 }
 
-async function connect(noteId: string) {
+async function connect(noteId: string, cookie?: string) {
   const doc = new Y.Doc();
+  const SocketClass = cookie
+    ? class extends WebSocket {
+        constructor(url: string, protocols?: string | string[]) {
+          super(url, protocols, { headers: { cookie } });
+        }
+      }
+    : WebSocket;
   const provider = new WebsocketProvider(syncUrl, noteId, doc, {
-    params: { ticket: await ticketFor(noteId) },
-    WebSocketPolyfill: WebSocket as unknown as typeof globalThis.WebSocket,
+    params: { ticket: await ticketFor(noteId, cookie) },
+    WebSocketPolyfill: SocketClass as unknown as typeof globalThis.WebSocket,
     disableBc: true,
   });
   clients.push({ doc, provider });
@@ -73,6 +84,22 @@ function closeDetails(url: string, headers?: Record<string, string>) {
       socket.terminate();
     });
     socket.on("close", (code, reason) => resolve({ code, reason: reason.toString() }));
+    socket.on("error", reject);
+  });
+}
+
+function rejectDetails(url: string, headers?: Record<string, string>) {
+  return new Promise<{ code: number; reason: string; messages: number }>((resolve, reject) => {
+    let messages = 0;
+    const socket = new WebSocket(url, { headers });
+    socket.on("unexpected-response", (_request, response) => {
+      reject(new Error(`Unexpected HTTP response ${response.statusCode}`));
+      socket.terminate();
+    });
+    socket.on("message", () => {
+      messages += 1;
+    });
+    socket.on("close", (code, reason) => resolve({ code, reason: reason.toString(), messages }));
     socket.on("error", reject);
   });
 }
@@ -276,7 +303,7 @@ describe("sync WebSocket connection checks", () => {
     expect(app.sync.hasDocument(note.id)).toBe(false);
   });
 
-  it("closes with 4403 for a valid ticket when the viewer has no write permission, without loading it", async () => {
+  it("closes with 4403 for read-only and 4404 for none when a valid ticket loses write permission, without loading it", async () => {
     const aliceCookie = await signUp("Alice");
     const treasureRes = await app.inject({
       method: "POST",
@@ -293,26 +320,141 @@ describe("sync WebSocket connection checks", () => {
     });
     const noteId = noteRes.json<VaultNode>().id;
 
-    // Make the note public_write so an anonymous viewer can obtain a ticket, then revoke access.
+    // Make the note public_write so an anonymous viewer can obtain tickets, then downgrade access.
     await app.inject({
       method: "PUT",
       url: `/nodes/${treasureId}/access`,
       payload: { mode: "public_write" },
       headers: { cookie: aliceCookie },
     });
-    const ticket = await ticketFor(noteId);
+    const readTicket = await ticketFor(noteId);
+    const noneTicket = await ticketFor(noteId);
+
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${treasureId}/access`,
+      payload: { mode: "public_read" },
+      headers: { cookie: aliceCookie },
+    });
+    expect(await rejectDetails(`${syncUrl}/${noteId}?ticket=${readTicket}`)).toEqual({
+      code: 4403,
+      reason: "forbidden",
+      messages: 0,
+    });
+    expect(app.sync.hasDocument(noteId)).toBe(false);
+
     await app.inject({
       method: "PUT",
       url: `/nodes/${treasureId}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
-
-    expect(await closeDetails(`${syncUrl}/${noteId}?ticket=${ticket}`)).toEqual({
-      code: 4403,
-      reason: "forbidden",
+    expect(await rejectDetails(`${syncUrl}/${noteId}?ticket=${noneTicket}`)).toEqual({
+      code: 4404,
+      reason: "note_not_found",
+      messages: 0,
     });
     expect(app.sync.hasDocument(noteId)).toBe(false);
+  });
+
+  it("matches missing and hidden notes on WebSocket close, messages, and ticket errors (private, with secret, and inherited)", async () => {
+    const aliceCookie = await signUp("Alice");
+    const bobCookie = await signUp("Bob");
+    const carolCookie = await signUp("Carol");
+
+    const createNode = async (parentId: string | null, name: string, isFolder: boolean) => {
+      const res = await app.inject({
+        method: "POST",
+        url: "/nodes",
+        payload: { parentId, name, isFolder },
+        headers: { cookie: aliceCookie },
+      });
+      return res.json<VaultNode>();
+    };
+
+    const privateNote = await createNode(null, "Private", false);
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${privateNote.id}/access`,
+      payload: { mode: "private" },
+      headers: { cookie: aliceCookie },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${privateNote.id}/access/allowlists/write/Bob`,
+      headers: { cookie: aliceCookie },
+    });
+
+    const secretNote = await createNode(null, "WithSecret", false);
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${secretNote.id}/access`,
+      payload: { mode: "private" },
+      headers: { cookie: aliceCookie },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${secretNote.id}/access/secrets/write`,
+      payload: { secret: "top-secret-passphrase" },
+      headers: { cookie: aliceCookie },
+    });
+
+    const privateFolder = await createNode(null, "HiddenFolder", true);
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${privateFolder.id}/access`,
+      payload: { mode: "private" },
+      headers: { cookie: aliceCookie },
+    });
+    const inheritedNote = await createNode(privateFolder.id, "Nested", false);
+
+    const missingId = "44444444-4444-4444-8444-444444444444";
+    const targets = [missingId, privateNote.id, secretNote.id, inheritedNote.id];
+
+    for (const headers of [undefined, { cookie: carolCookie }]) {
+      const missingValid = await rejectDetails(
+        `${syncUrl}/${missingId}?ticket=${app.syncTickets.issue(missingId).ticket}`,
+        headers,
+      );
+      expect(missingValid).toEqual({ code: 4404, reason: "note_not_found", messages: 0 });
+
+      for (const hiddenId of targets.slice(1)) {
+        const hiddenValid = await rejectDetails(
+          `${syncUrl}/${hiddenId}?ticket=${app.syncTickets.issue(hiddenId).ticket}`,
+          headers,
+        );
+        expect(hiddenValid).toEqual(missingValid);
+        expect(app.sync.hasDocument(hiddenId)).toBe(false);
+
+        const otherId = hiddenId === privateNote.id ? secretNote.id : privateNote.id;
+        const otherNoteTicket = app.syncTickets.issue(otherId).ticket;
+        expect(await rejectDetails(`${syncUrl}/${hiddenId}?ticket=${otherNoteTicket}`, headers)).toEqual({
+          code: 4401,
+          reason: "unauthorized",
+          messages: 0,
+        });
+        expect(await rejectDetails(`${syncUrl}/${hiddenId}?ticket=made-up`, headers)).toEqual({
+          code: 4401,
+          reason: "unauthorized",
+          messages: 0,
+        });
+      }
+
+      const otherForMissing = app.syncTickets.issue(privateNote.id).ticket;
+      expect(await rejectDetails(`${syncUrl}/${missingId}?ticket=${otherForMissing}`, headers)).toEqual({
+        code: 4401,
+        reason: "unauthorized",
+        messages: 0,
+      });
+    }
+
+    // Owner and write allowlist still connect and sync.
+    const ownerClient = await connect(privateNote.id, aliceCookie);
+    const bobClient = await connect(privateNote.id, bobCookie);
+    ownerClient.text.insert(0, "hello ");
+    await vi.waitFor(() => expect(bobClient.text.toString()).toBe("hello "));
+    bobClient.text.insert(6, "world");
+    await vi.waitFor(() => expect(ownerClient.text.toString()).toBe("hello world"));
   });
 
   it("refuses an id that is not a UUID before the upgrade with 400", async () => {

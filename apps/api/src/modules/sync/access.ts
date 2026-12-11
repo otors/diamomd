@@ -1,7 +1,6 @@
 import type { DrizzleDatabase } from "../../db/client.js";
-import { nodes } from "../../db/schema.js";
-import { getNodeAccess } from "../access/service.js";
-import { isNote } from "../notes/service.js";
+import { resolveAccess } from "../access/resolve.js";
+import { loadNoteAccessState } from "../access/service.js";
 
 export type SyncDocumentAccess = "allowed" | "not_found" | "forbidden";
 
@@ -11,13 +10,14 @@ export async function checkSyncDocumentAccess(
   nodeId: string,
   viewerId: string | null,
 ): Promise<SyncDocumentAccess> {
-  const [note] = await db.select({ ownerId: nodes.ownerId }).from(nodes).where(isNote(nodeId));
-  if (!note) return "not_found";
-  if (note.ownerId === null) return "allowed";
+  const state = await loadNoteAccessState(db, nodeId);
+  if (state.kind === "missing") return "not_found";
+  if (state.kind === "anonymous") return "allowed";
 
   // Write, not read: until R8 makes the sync server enforce read-only, any open connection can edit.
-  const access = await getNodeAccess(db, nodeId, viewerId);
-  return access?.level === "write" ? "allowed" : "forbidden";
+  const access = resolveAccess({ userId: viewerId, grants: [] }, state.chain);
+  if (access.level === "none") return "not_found";
+  return access.level === "write" ? "allowed" : "forbidden";
 }
 
 /** The single place that decides who may open a node's live connection. */
