@@ -178,6 +178,12 @@ export const SECRET_LEVELS = ["read", "write"] as const;
 export const SECRET_MIN_LENGTH = 8;
 export const SECRET_MAX_LENGTH = 128;
 
+export const SECRET_MAX_ATTEMPTS_PER_NODE_IP = 10;
+export const SECRET_WINDOW_MS_PER_NODE_IP = 15 * 60 * 1000;
+/** Provisional global-per-node limit (summed across all IPs); not specified in P5. */
+export const SECRET_MAX_ATTEMPTS_PER_NODE = 50;
+export const SECRET_WINDOW_MS_PER_NODE = 60 * 60 * 1000;
+
 export const secretLevelSchema = z
   .enum(SECRET_LEVELS)
   .describe("read: the read-only secret. write: the read-write secret.");
