@@ -24,7 +24,7 @@ beforeEach(async () => {
 async function signUp(username: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/auth/sign-up/email",
+    url: "/api/auth/sign-up/email",
     payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
   });
   expect(response.statusCode).toBe(200);
@@ -35,7 +35,7 @@ async function signUp(username: string) {
 const createNode = (body: { parentId: string | null; name: string; isFolder?: boolean }, cookie?: string) =>
   app.inject({
     method: "POST",
-    url: "/nodes",
+    url: "/api/nodes",
     payload: { isFolder: false, ...body },
     headers: cookie ? { cookie } : {},
   });
@@ -168,7 +168,7 @@ async function aliceWorkspace() {
 describe("owned vaults (Treasures)", () => {
   it("lists a Treasure's tree for anyone, with only the owner's nodes", async () => {
     const { treasure, folder, note } = await aliceWorkspace();
-    const response = await app.inject({ method: "GET", url: `/vaults/${treasure.id}/nodes` });
+    const response = await app.inject({ method: "GET", url: `/api/vaults/${treasure.id}/nodes` });
 
     const ids = response.json<{ nodes: VaultNode[] }>().nodes.map((node) => node.id);
 
@@ -179,7 +179,7 @@ describe("owned vaults (Treasures)", () => {
   it("never creates by path inside a Treasure", async () => {
     const { treasure } = await aliceWorkspace();
 
-    for (const url of [`/vaults/${treasure.id}/notes`, `/vaults/${treasure.id}/folders`]) {
+    for (const url of [`/api/vaults/${treasure.id}/notes`, `/api/vaults/${treasure.id}/folders`]) {
       const response = await app.inject({ method: "POST", url, payload: { path: "New" } });
       expect(response.statusCode).toBe(404);
     }
@@ -187,7 +187,7 @@ describe("owned vaults (Treasures)", () => {
 
   it("lets anyone read an owned note's text", async () => {
     const { note } = await aliceWorkspace();
-    const response = await app.inject({ method: "GET", url: `/notes/${note.id}` });
+    const response = await app.inject({ method: "GET", url: `/api/notes/${note.id}` });
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ id: note.id, text: "Hello" });
@@ -197,7 +197,7 @@ describe("owned vaults (Treasures)", () => {
     const { alice, note } = await aliceWorkspace();
     const bob = await signUp("Bob");
     const ticketFor = (cookie?: string) =>
-      app.inject({ method: "POST", url: `/notes/${note.id}/sync-ticket`, headers: cookie ? { cookie } : {} });
+      app.inject({ method: "POST", url: `/api/notes/${note.id}/sync-ticket`, headers: cookie ? { cookie } : {} });
 
     expect((await ticketFor(alice.cookie)).statusCode).toBe(200);
     expect((await ticketFor(bob.cookie)).statusCode).toBe(404);
@@ -208,9 +208,9 @@ describe("owned vaults (Treasures)", () => {
 describe("access settings on owned nodes", () => {
   const setMode = (nodeId: string, mode: AccessMode) => app.db.insert(nodeAccessSettings).values({ nodeId, mode });
   const read = (id: string, cookie?: string) =>
-    app.inject({ method: "GET", url: `/notes/${id}`, headers: cookie ? { cookie } : {} });
+    app.inject({ method: "GET", url: `/api/notes/${id}`, headers: cookie ? { cookie } : {} });
   const ticket = (id: string, cookie?: string) =>
-    app.inject({ method: "POST", url: `/notes/${id}/sync-ticket`, headers: cookie ? { cookie } : {} });
+    app.inject({ method: "POST", url: `/api/notes/${id}/sync-ticket`, headers: cookie ? { cookie } : {} });
 
   it("hides everything under a private Treasure from everyone but the owner", async () => {
     const { alice, treasure, folder, note } = await aliceWorkspace();
@@ -266,7 +266,7 @@ describe("access settings on owned nodes", () => {
     await setMode(folder.id, "public_read");
     await app.inject({
       method: "PUT",
-      url: `/nodes/${folder.id}/access/allowlists/write/bob`,
+      url: `/api/nodes/${folder.id}/access/allowlists/write/bob`,
       headers: { cookie: alice.cookie },
     });
 

@@ -22,7 +22,7 @@ beforeEach(async () => {
 async function signUp(username: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/auth/sign-up/email",
+    url: "/api/auth/sign-up/email",
     payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
   });
   expect(response.statusCode).toBe(200);
@@ -32,7 +32,7 @@ async function signUp(username: string) {
 async function createOwnedNode(parentId: string | null, name: string, isFolder: boolean, cookie: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/nodes",
+    url: "/api/nodes",
     payload: { parentId, name, isFolder },
     headers: { cookie },
   });
@@ -79,7 +79,7 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     const privateVault = await createOwnedNode(null, "PrivateRoot", true, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${privateVault.id}/access`,
+      url: `/api/nodes/${privateVault.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
@@ -88,13 +88,13 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     const secretVault = await createOwnedNode(null, "SecretRoot", true, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${secretVault.id}/access`,
+      url: `/api/nodes/${secretVault.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
     await app.inject({
       method: "PUT",
-      url: `/nodes/${secretVault.id}/access/secrets/read`,
+      url: `/api/nodes/${secretVault.id}/access/secrets/read`,
       payload: { secret: "root-secret-value" },
       headers: { cookie: aliceCookie },
     });
@@ -104,7 +104,7 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
       const { result: missingRes, queries: missingQueries } = await captureQueries(() =>
         app.inject({
           method: "GET",
-          url: `/vaults/${missingVaultId}/nodes`,
+          url: `/api/vaults/${missingVaultId}/nodes`,
           headers: cookie ? { cookie } : {},
         }),
       );
@@ -114,7 +114,7 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
         const { result: hiddenRes, queries: hiddenQueries } = await captureQueries(() =>
           app.inject({
             method: "GET",
-            url: `/vaults/${hiddenId}/nodes`,
+            url: `/api/vaults/${hiddenId}/nodes`,
             headers: cookie ? { cookie } : {},
           }),
         );
@@ -130,7 +130,7 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     const hiddenNote = await createOwnedNode(publicDir.id, "HiddenNote", false, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${hiddenNote.id}/access`,
+      url: `/api/nodes/${hiddenNote.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
@@ -138,14 +138,14 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     const privateDir = await createOwnedNode(publicVault.id, "PrivateDir", true, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${privateDir.id}/access`,
+      url: `/api/nodes/${privateDir.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
     const publicUnderPrivate = await createOwnedNode(privateDir.id, "PublicChildUnderPrivate", false, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${publicUnderPrivate.id}/access`,
+      url: `/api/nodes/${publicUnderPrivate.id}/access`,
       payload: { mode: "public_read" },
       headers: { cookie: aliceCookie },
     });
@@ -153,13 +153,13 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     const bobDir = await createOwnedNode(publicVault.id, "BobDir", true, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${bobDir.id}/access`,
+      url: `/api/nodes/${bobDir.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
     await app.inject({
       method: "PUT",
-      url: `/nodes/${bobDir.id}/access/allowlists/read/Bob`,
+      url: `/api/nodes/${bobDir.id}/access/allowlists/read/Bob`,
       headers: { cookie: aliceCookie },
     });
     await createOwnedNode(bobDir.id, "BobNote", false, aliceCookie);
@@ -167,7 +167,7 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     const namesFor = async (cookie?: string) => {
       const res = await app.inject({
         method: "GET",
-        url: `/vaults/${publicVault.id}/nodes`,
+        url: `/api/vaults/${publicVault.id}/nodes`,
         headers: cookie ? { cookie } : {},
       });
       expect(res.statusCode).toBe(200);
@@ -193,16 +193,16 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     // Anonymous vaults continue working.
     const anonVault = await app.inject({
       method: "POST",
-      url: "/vaults/open",
+      url: "/api/vaults/open",
       payload: { name: "AnonVault" },
     });
     const anonVaultId = anonVault.json<{ id: string }>().id;
     await app.inject({
       method: "POST",
-      url: `/vaults/${anonVaultId}/notes`,
+      url: `/api/vaults/${anonVaultId}/notes`,
       payload: { path: "AnonNote" },
     });
-    const anonNodes = await app.inject({ method: "GET", url: `/vaults/${anonVaultId}/nodes` });
+    const anonNodes = await app.inject({ method: "GET", url: `/api/vaults/${anonVaultId}/nodes` });
     expect(anonNodes.statusCode).toBe(200);
     expect(anonNodes.json<{ nodes: VaultNode[] }>().nodes.map((n) => n.name)).toEqual(["anonnote"]);
   });
@@ -216,7 +216,7 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     const privateOnly = await createOwnedNode(null, "OnlyPrivate", true, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${privateOnly.id}/access`,
+      url: `/api/nodes/${privateOnly.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
@@ -224,13 +224,13 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     const secretOnly = await createOwnedNode(null, "WithSecret", true, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${secretOnly.id}/access`,
+      url: `/api/nodes/${secretOnly.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
     await app.inject({
       method: "PUT",
-      url: `/nodes/${secretOnly.id}/access/secrets/read`,
+      url: `/api/nodes/${secretOnly.id}/access/secrets/read`,
       payload: { secret: "treasure-secret" },
       headers: { cookie: aliceCookie },
     });
@@ -239,14 +239,14 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
       const { result: emptyRes, queries: emptyQueries } = await captureQueries(() =>
         app.inject({
           method: "GET",
-          url: "/users/EmptyUser",
+          url: "/api/users/EmptyUser",
           headers: cookie ? { cookie } : {},
         }),
       );
       const { result: privateOnlyRes, queries: privateOnlyQueries } = await captureQueries(() =>
         app.inject({
           method: "GET",
-          url: "/users/Alice",
+          url: "/api/users/Alice",
           headers: cookie ? { cookie } : {},
         }),
       );
@@ -262,14 +262,14 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     await createOwnedNode(null, "PublicTreasure", true, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${privateOnly.id}/access/allowlists/read/Bob`,
+      url: `/api/nodes/${privateOnly.id}/access/allowlists/read/Bob`,
       headers: { cookie: aliceCookie },
     });
 
     const namesFor = async (cookie?: string) => {
       const res = await app.inject({
         method: "GET",
-        url: "/users/Alice",
+        url: "/api/users/Alice",
         headers: cookie ? { cookie } : {},
       });
       expect(res.statusCode).toBe(200);
@@ -292,7 +292,7 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     const privateDir = await createOwnedNode(vault.id, "PrivateDir", true, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${privateDir.id}/access`,
+      url: `/api/nodes/${privateDir.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
@@ -300,31 +300,31 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     const secretDir = await createOwnedNode(vault.id, "SecretDir", true, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${secretDir.id}/access`,
+      url: `/api/nodes/${secretDir.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
     await app.inject({
       method: "PUT",
-      url: `/nodes/${secretDir.id}/access/secrets/read`,
+      url: `/api/nodes/${secretDir.id}/access/secrets/read`,
       payload: { secret: "folder-secret" },
       headers: { cookie: aliceCookie },
     });
 
-    const beforeAnon = await app.inject({ method: "GET", url: `/vaults/${vault.id}/nodes` });
+    const beforeAnon = await app.inject({ method: "GET", url: `/api/vaults/${vault.id}/nodes` });
     const beforeCarol = await app.inject({
       method: "GET",
-      url: `/vaults/${vault.id}/nodes`,
+      url: `/api/vaults/${vault.id}/nodes`,
       headers: { cookie: carolCookie },
     });
 
     await createOwnedNode(privateDir.id, "HiddenInPrivate", false, aliceCookie);
     await createOwnedNode(secretDir.id, "HiddenInSecret", false, aliceCookie);
 
-    const afterAnon = await app.inject({ method: "GET", url: `/vaults/${vault.id}/nodes` });
+    const afterAnon = await app.inject({ method: "GET", url: `/api/vaults/${vault.id}/nodes` });
     const afterCarol = await app.inject({
       method: "GET",
-      url: `/vaults/${vault.id}/nodes`,
+      url: `/api/vaults/${vault.id}/nodes`,
       headers: { cookie: carolCookie },
     });
 

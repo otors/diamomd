@@ -21,7 +21,7 @@ beforeEach(async () => {
 async function signUp(username: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/auth/sign-up/email",
+    url: "/api/auth/sign-up/email",
     payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
   });
   expect(response.statusCode).toBe(200);
@@ -31,7 +31,7 @@ async function signUp(username: string) {
 async function createOwnedNode(parentId: string | null, name: string, isFolder: boolean, cookie: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/nodes",
+    url: "/api/nodes",
     payload: { parentId, name, isFolder },
     headers: { cookie },
   });
@@ -78,14 +78,14 @@ describe("Etapa 4: node and access routes indistinguishable Not Found", () => {
     const privateFolder = await createOwnedNode(null, "PrivateVault", true, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${privateFolder.id}/access`,
+      url: `/api/nodes/${privateFolder.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
     // Bob can read PrivateVault, so Bob must get 403 rather than 404 on owner/write actions.
     await app.inject({
       method: "PUT",
-      url: `/nodes/${privateFolder.id}/access/allowlists/read/Bob`,
+      url: `/api/nodes/${privateFolder.id}/access/allowlists/read/Bob`,
       headers: { cookie: aliceCookie },
     });
     await createOwnedNode(privateFolder.id, "ExistingChild", false, aliceCookie);
@@ -93,13 +93,13 @@ describe("Etapa 4: node and access routes indistinguishable Not Found", () => {
     const secretFolder = await createOwnedNode(null, "SecretVault", true, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${secretFolder.id}/access`,
+      url: `/api/nodes/${secretFolder.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
     await app.inject({
       method: "PUT",
-      url: `/nodes/${secretFolder.id}/access/secrets/write`,
+      url: `/api/nodes/${secretFolder.id}/access/secrets/write`,
       payload: { secret: "shared-secret-value" },
       headers: { cookie: aliceCookie },
     });
@@ -119,34 +119,34 @@ describe("Etapa 4: node and access routes indistinguishable Not Found", () => {
     }> => [
       {
         method: "POST",
-        url: "/nodes",
+        url: "/api/nodes",
         payload: { parentId: id, name: "NewNote", isFolder: false },
         expectedStatus: 404,
       },
       // Conflict / invalid body must behave identically for missing and hidden.
       {
         method: "POST",
-        url: "/nodes",
+        url: "/api/nodes",
         payload: { parentId: id, name: "ExistingChild", isFolder: false },
         expectedStatus: 404,
       },
-      { method: "POST", url: "/nodes", payload: { parentId: id, name: "", isFolder: false }, expectedStatus: 400 },
-      { method: "PATCH", url: `/nodes/${id}`, payload: { name: "Renamed" }, expectedStatus: 404 },
-      { method: "DELETE", url: `/nodes/${id}`, expectedStatus: 404 },
-      { method: "PUT", url: `/nodes/${id}/access`, payload: { mode: "public_write" }, expectedStatus: 404 },
-      { method: "PUT", url: `/nodes/${id}/access`, payload: { mode: "invalid_mode" }, expectedStatus: 400 },
-      { method: "DELETE", url: `/nodes/${id}/access`, expectedStatus: 404 },
-      { method: "PUT", url: `/nodes/${id}/access/allowlists/write/Carol`, expectedStatus: 404 },
-      { method: "PUT", url: `/nodes/${id}/access/allowlists/write/MissingUser`, expectedStatus: 404 },
-      { method: "DELETE", url: `/nodes/${id}/access/allowlists/write/MissingUser`, expectedStatus: 404 },
-      { method: "PUT", url: `/nodes/${id}/access/allowlists/write/bad_user`, expectedStatus: 400 },
+      { method: "POST", url: "/api/nodes", payload: { parentId: id, name: "", isFolder: false }, expectedStatus: 400 },
+      { method: "PATCH", url: `/api/nodes/${id}`, payload: { name: "Renamed" }, expectedStatus: 404 },
+      { method: "DELETE", url: `/api/nodes/${id}`, expectedStatus: 404 },
+      { method: "PUT", url: `/api/nodes/${id}/access`, payload: { mode: "public_write" }, expectedStatus: 404 },
+      { method: "PUT", url: `/api/nodes/${id}/access`, payload: { mode: "invalid_mode" }, expectedStatus: 400 },
+      { method: "DELETE", url: `/api/nodes/${id}/access`, expectedStatus: 404 },
+      { method: "PUT", url: `/api/nodes/${id}/access/allowlists/write/Carol`, expectedStatus: 404 },
+      { method: "PUT", url: `/api/nodes/${id}/access/allowlists/write/MissingUser`, expectedStatus: 404 },
+      { method: "DELETE", url: `/api/nodes/${id}/access/allowlists/write/MissingUser`, expectedStatus: 404 },
+      { method: "PUT", url: `/api/nodes/${id}/access/allowlists/write/bad_user`, expectedStatus: 400 },
       {
         method: "PUT",
-        url: `/nodes/${id}/access/secrets/read`,
+        url: `/api/nodes/${id}/access/secrets/read`,
         payload: { secret: "shared-secret-value" },
         expectedStatus: 404,
       },
-      { method: "DELETE", url: `/nodes/${id}/access/secrets/write`, expectedStatus: 404 },
+      { method: "DELETE", url: `/api/nodes/${id}/access/secrets/write`, expectedStatus: 404 },
     ];
 
     const countBefore = await app.db.execute<{ count: string }>(sql`SELECT count(*)::text AS count FROM nodes`);
@@ -191,7 +191,7 @@ describe("Etapa 4: node and access routes indistinguishable Not Found", () => {
       (
         await app.inject({
           method: "POST",
-          url: "/nodes",
+          url: "/api/nodes",
           payload: { parentId: privateFolder.id, name: "ForbiddenNote", isFolder: false },
           headers: { cookie: bobCookie },
         })
@@ -201,7 +201,7 @@ describe("Etapa 4: node and access routes indistinguishable Not Found", () => {
       (
         await app.inject({
           method: "PUT",
-          url: `/nodes/${privateFolder.id}/access`,
+          url: `/api/nodes/${privateFolder.id}/access`,
           payload: { mode: "public_write" },
           headers: { cookie: bobCookie },
         })
@@ -219,7 +219,7 @@ describe("Etapa 4: node and access routes indistinguishable Not Found", () => {
       (
         await app.inject({
           method: "PUT",
-          url: `/nodes/${secretFolder.id}/access`,
+          url: `/api/nodes/${secretFolder.id}/access`,
           payload: { mode: "public_read" },
           headers: { cookie: aliceCookie },
         })

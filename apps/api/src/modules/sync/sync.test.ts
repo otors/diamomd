@@ -20,7 +20,7 @@ beforeAll(async () => {
   await app.listen({ port: 0, host: "127.0.0.1" });
   const address = app.server.address();
   if (address === null || typeof address === "string") throw new Error("Expected a TCP address");
-  syncUrl = `ws://127.0.0.1:${address.port}/sync`;
+  syncUrl = `ws://127.0.0.1:${address.port}/api/sync`;
 });
 
 afterAll(async () => {
@@ -40,14 +40,14 @@ afterEach(() => {
 });
 
 async function openNote(path: string) {
-  const response = await app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path } });
+  const response = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path } });
   return response.json<OpenNoteResponse>();
 }
 
 async function ticketFor(noteId: string, cookie?: string) {
   const response = await app.inject({
     method: "POST",
-    url: `/notes/${noteId}/sync-ticket`,
+    url: `/api/notes/${noteId}/sync-ticket`,
     headers: cookie ? { cookie } : {},
   });
   return response.json<SyncTicketResponse>().ticket;
@@ -107,7 +107,7 @@ function rejectDetails(url: string, headers?: Record<string, string>) {
 async function signUp(username: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/auth/sign-up/email",
+    url: "/api/auth/sign-up/email",
     payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
   });
   expect(response.statusCode).toBe(200);
@@ -307,14 +307,14 @@ describe("sync WebSocket connection checks", () => {
     const aliceCookie = await signUp("Alice");
     const treasureRes = await app.inject({
       method: "POST",
-      url: "/nodes",
+      url: "/api/nodes",
       payload: { parentId: null, name: "Work", isFolder: true },
       headers: { cookie: aliceCookie },
     });
     const treasureId = treasureRes.json<VaultNode>().id;
     const noteRes = await app.inject({
       method: "POST",
-      url: "/nodes",
+      url: "/api/nodes",
       payload: { parentId: treasureId, name: "Plan", isFolder: false },
       headers: { cookie: aliceCookie },
     });
@@ -323,7 +323,7 @@ describe("sync WebSocket connection checks", () => {
     // Make the note public_write so an anonymous viewer can obtain tickets, then downgrade access.
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasureId}/access`,
+      url: `/api/nodes/${treasureId}/access`,
       payload: { mode: "public_write" },
       headers: { cookie: aliceCookie },
     });
@@ -332,7 +332,7 @@ describe("sync WebSocket connection checks", () => {
 
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasureId}/access`,
+      url: `/api/nodes/${treasureId}/access`,
       payload: { mode: "public_read" },
       headers: { cookie: aliceCookie },
     });
@@ -345,7 +345,7 @@ describe("sync WebSocket connection checks", () => {
 
     await app.inject({
       method: "PUT",
-      url: `/nodes/${treasureId}/access`,
+      url: `/api/nodes/${treasureId}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
@@ -365,7 +365,7 @@ describe("sync WebSocket connection checks", () => {
     const createNode = async (parentId: string | null, name: string, isFolder: boolean) => {
       const res = await app.inject({
         method: "POST",
-        url: "/nodes",
+        url: "/api/nodes",
         payload: { parentId, name, isFolder },
         headers: { cookie: aliceCookie },
       });
@@ -375,26 +375,26 @@ describe("sync WebSocket connection checks", () => {
     const privateNote = await createNode(null, "Private", false);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${privateNote.id}/access`,
+      url: `/api/nodes/${privateNote.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
     await app.inject({
       method: "PUT",
-      url: `/nodes/${privateNote.id}/access/allowlists/write/Bob`,
+      url: `/api/nodes/${privateNote.id}/access/allowlists/write/Bob`,
       headers: { cookie: aliceCookie },
     });
 
     const secretNote = await createNode(null, "WithSecret", false);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${secretNote.id}/access`,
+      url: `/api/nodes/${secretNote.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
     await app.inject({
       method: "PUT",
-      url: `/nodes/${secretNote.id}/access/secrets/write`,
+      url: `/api/nodes/${secretNote.id}/access/secrets/write`,
       payload: { secret: "top-secret-passphrase" },
       headers: { cookie: aliceCookie },
     });
@@ -402,7 +402,7 @@ describe("sync WebSocket connection checks", () => {
     const privateFolder = await createNode(null, "HiddenFolder", true);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${privateFolder.id}/access`,
+      url: `/api/nodes/${privateFolder.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });

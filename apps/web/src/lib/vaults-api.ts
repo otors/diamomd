@@ -1,3 +1,4 @@
+import { API_PREFIX } from "@diamomd/shared";
 import {
   createVaultFolderResponseSchema,
   listVaultNodesResponseSchema,
@@ -19,7 +20,7 @@ function encodePathSegments(relativePath: string): string {
 
 /** Opens (and creates, when missing) an anonymous root vault by name. */
 export async function openVault(name: string, signal?: AbortSignal): Promise<OpenVaultResponse> {
-  const response = await fetch("/vaults/open", {
+  const response = await fetch(`${API_PREFIX}/vaults/open`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ name: encodeURIComponent(name) }),
@@ -31,7 +32,7 @@ export async function openVault(name: string, signal?: AbortSignal): Promise<Ope
 
 /** Lists all descendant nodes (folders and notes) inside an anonymous vault. */
 export async function listVaultNodes(vaultId: string, signal?: AbortSignal): Promise<ListVaultNodesResponse> {
-  const response = await fetch(`/vaults/${encodeURIComponent(vaultId)}/nodes`, { signal });
+  const response = await fetch(`${API_PREFIX}/vaults/${encodeURIComponent(vaultId)}/nodes`, { signal });
   if (!response.ok) throw await readError(response);
   return listVaultNodesResponseSchema.parse(await response.json());
 }
@@ -42,7 +43,7 @@ export async function openVaultNote(
   relativePath: string,
   signal?: AbortSignal,
 ): Promise<OpenNoteResponse> {
-  const response = await fetch(`/vaults/${encodeURIComponent(vaultId)}/notes`, {
+  const response = await fetch(`${API_PREFIX}/vaults/${encodeURIComponent(vaultId)}/notes`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ path: encodePathSegments(relativePath) }),
@@ -58,7 +59,7 @@ export async function createVaultFolder(
   relativePath: string,
   signal?: AbortSignal,
 ): Promise<CreateVaultFolderResponse> {
-  const response = await fetch(`/vaults/${encodeURIComponent(vaultId)}/folders`, {
+  const response = await fetch(`${API_PREFIX}/vaults/${encodeURIComponent(vaultId)}/folders`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ path: encodePathSegments(relativePath) }),

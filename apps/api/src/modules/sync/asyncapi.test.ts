@@ -16,7 +16,7 @@ afterAll(async () => {
 type Json = Record<string, unknown>;
 
 async function getAsyncApi(headers: Record<string, string> = {}) {
-  const response = await app.inject({ method: "GET", url: "/docs/asyncapi.json", headers });
+  const response = await app.inject({ method: "GET", url: "/api/docs/asyncapi.json", headers });
   expect(response.statusCode).toBe(200);
   return response.json<Json>();
 }
@@ -36,13 +36,13 @@ function collectRefs(node: unknown): string[] {
   );
 }
 
-describe("GET /docs/asyncapi.json", () => {
+describe("GET /api/docs/asyncapi.json", () => {
   it("describes the note sync channel, its messages and operations", async () => {
     const document = await getAsyncApi();
 
     expect(document.asyncapi).toBe("3.1.0");
     const channel = resolveRef(document, "#/channels/noteSync") as Json;
-    expect(channel.address).toBe("/sync/{id}");
+    expect(channel.address).toBe("/api/sync/{id}");
     expect(Object.keys(channel.parameters as Json)).toEqual(["id"]);
     expect(resolveRef(document, "#/channels/noteSync/bindings/ws/query/properties/ticket")).toMatchObject({
       type: "string",
@@ -78,14 +78,14 @@ describe("GET /docs/asyncapi.json", () => {
   });
 });
 
-describe("GET /docs/openapi.json", () => {
+describe("GET /api/docs/openapi.json", () => {
   it("keeps the REST ticket endpoint and leaves the WebSocket to the AsyncAPI document", async () => {
-    const response = await app.inject({ method: "GET", url: "/docs/openapi.json" });
+    const response = await app.inject({ method: "GET", url: "/api/docs/openapi.json" });
 
     expect(response.statusCode).toBe(200);
     const paths = Object.keys(response.json<OpenAPIV3.Document>().paths);
-    expect(paths).toContain("/notes/{id}/sync-ticket");
-    expect(paths).not.toContain("/sync/{id}");
-    expect(paths).not.toContain("/docs/asyncapi.json");
+    expect(paths).toContain("/api/notes/{id}/sync-ticket");
+    expect(paths).not.toContain("/api/sync/{id}");
+    expect(paths).not.toContain("/api/docs/asyncapi.json");
   });
 });

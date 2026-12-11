@@ -20,14 +20,14 @@ beforeEach(async () => {
   await app.db.execute(sql`TRUNCATE users, nodes CASCADE`);
 });
 
-const open = (path: string) => app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path } });
+const open = (path: string) => app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path } });
 const read = (id: string, cookie?: string) =>
-  app.inject({ method: "GET", url: `/notes/${id}`, headers: cookie ? { cookie } : {} });
+  app.inject({ method: "GET", url: `/api/notes/${id}`, headers: cookie ? { cookie } : {} });
 
 async function signUp(username: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/auth/sign-up/email",
+    url: "/api/auth/sign-up/email",
     payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
   });
   expect(response.statusCode).toBe(200);
@@ -38,7 +38,7 @@ async function signUp(username: string) {
 async function createOwnedNode(parentId: string | null, name: string, isFolder: boolean, cookie: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/nodes",
+    url: "/api/nodes",
     payload: { parentId, name, isFolder },
     headers: { cookie },
   });
@@ -140,7 +140,7 @@ describe("POST /notes/anonymous/open", () => {
   });
 
   it("rejects a body without a path", async () => {
-    const response = await app.inject({ method: "POST", url: "/notes/anonymous/open", payload: {} });
+    const response = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: {} });
 
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ code: "FST_ERR_VALIDATION" });
@@ -200,7 +200,7 @@ describe("GET /notes/:id", () => {
     for (const nodeId of [privateNote, secretNote, privateFolder]) {
       const modeRes = await app.inject({
         method: "PUT",
-        url: `/nodes/${nodeId}/access`,
+        url: `/api/nodes/${nodeId}/access`,
         payload: { mode: "private" },
         headers: { cookie: alice.cookie },
       });
@@ -209,14 +209,14 @@ describe("GET /notes/:id", () => {
 
     const allowRes = await app.inject({
       method: "PUT",
-      url: `/nodes/${privateNote}/access/allowlists/read/Bob`,
+      url: `/api/nodes/${privateNote}/access/allowlists/read/Bob`,
       headers: { cookie: alice.cookie },
     });
     expect(allowRes.statusCode).toBe(204);
 
     const secretRes = await app.inject({
       method: "PUT",
-      url: `/nodes/${secretNote}/access/secrets/read`,
+      url: `/api/nodes/${secretNote}/access/secrets/read`,
       payload: { secret: "open-sesame-123" },
       headers: { cookie: alice.cookie },
     });
@@ -250,7 +250,7 @@ describe("GET /notes/:id", () => {
           (
             await app.inject({
               method: "POST",
-              url: "/auth/sign-in/email",
+              url: "/api/auth/sign-in/email",
               payload: { email: "bob@example.com", password: "abcdefg1" },
             })
           ).headers["set-cookie"]!.toString().split(";")[0]!,

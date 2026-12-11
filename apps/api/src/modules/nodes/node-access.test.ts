@@ -23,7 +23,7 @@ beforeEach(async () => {
 async function signUp(username: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/auth/sign-up/email",
+    url: "/api/auth/sign-up/email",
     payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
   });
   expect(response.statusCode).toBe(200);
@@ -34,7 +34,7 @@ async function signUp(username: string) {
 async function created(parentId: string | null, name: string, cookie: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/nodes",
+    url: "/api/nodes",
     payload: { parentId, name, isFolder: true },
     headers: { cookie },
   });
@@ -45,13 +45,13 @@ async function created(parentId: string | null, name: string, cookie: string) {
 const setMode = (nodeId: string, mode: AccessMode, cookie?: string) =>
   app.inject({
     method: "PUT",
-    url: `/nodes/${nodeId}/access`,
+    url: `/api/nodes/${nodeId}/access`,
     payload: { mode },
     headers: cookie ? { cookie } : {},
   });
 
 const clearMode = (nodeId: string, cookie?: string) =>
-  app.inject({ method: "DELETE", url: `/nodes/${nodeId}/access`, headers: cookie ? { cookie } : {} });
+  app.inject({ method: "DELETE", url: `/api/nodes/${nodeId}/access`, headers: cookie ? { cookie } : {} });
 
 const levelFor = async (nodeId: string, userId: string | null) => (await getNodeAccess(app.db, nodeId, userId))?.level;
 
@@ -91,7 +91,7 @@ describe("PUT /nodes/:nodeId/access", () => {
     const treasure = await created(null, "Work", alice.cookie);
     const note = await created(treasure, "Plan", alice.cookie);
     const read = (cookie?: string) =>
-      app.inject({ method: "GET", url: `/notes/${note}`, headers: cookie ? { cookie } : {} });
+      app.inject({ method: "GET", url: `/api/notes/${note}`, headers: cookie ? { cookie } : {} });
 
     expect((await read()).statusCode).toBe(200);
 
@@ -162,7 +162,7 @@ describe("who may change access", () => {
 
   it("answers Not Found for anonymous notes and unknown ids", async () => {
     const alice = await signUp("Alice");
-    const opened = await app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path: "x/y" } });
+    const opened = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path: "x/y" } });
     const anonymousNote = opened.json<{ id: string }>().id;
     const unknown = "00000000-0000-4000-8000-000000000000";
 

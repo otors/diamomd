@@ -25,21 +25,21 @@ beforeEach(async () => {
   await app.db.execute(sql`TRUNCATE nodes CASCADE`);
 });
 
-const openVault = (name: string) => app.inject({ method: "POST", url: "/vaults/open", payload: { name } });
+const openVault = (name: string) => app.inject({ method: "POST", url: "/api/vaults/open", payload: { name } });
 const openVaultNote = (vaultId: string, path: string) =>
-  app.inject({ method: "POST", url: `/vaults/${vaultId}/notes`, payload: { path } });
+  app.inject({ method: "POST", url: `/api/vaults/${vaultId}/notes`, payload: { path } });
 const createFolder = (vaultId: string, path: string) =>
-  app.inject({ method: "POST", url: `/vaults/${vaultId}/folders`, payload: { path } });
-const listNodes = (vaultId: string) => app.inject({ method: "GET", url: `/vaults/${vaultId}/nodes` });
-const readNote = (id: string) => app.inject({ method: "GET", url: `/notes/${id}` });
+  app.inject({ method: "POST", url: `/api/vaults/${vaultId}/folders`, payload: { path } });
+const listNodes = (vaultId: string) => app.inject({ method: "GET", url: `/api/vaults/${vaultId}/nodes` });
+const readNote = (id: string) => app.inject({ method: "GET", url: `/api/notes/${id}` });
 const saveText = (id: string, text: string) =>
   app.db
     .insert(nodeContent)
     .values({ nodeId: id, plainText: text })
     .onConflictDoUpdate({ target: nodeContent.nodeId, set: { plainText: text } });
 const rename = (nodeId: string, name: string) =>
-  app.inject({ method: "PATCH", url: `/nodes/${nodeId}`, payload: { name } });
-const removeNode = (nodeId: string) => app.inject({ method: "DELETE", url: `/nodes/${nodeId}` });
+  app.inject({ method: "PATCH", url: `/api/nodes/${nodeId}`, payload: { name } });
+const removeNode = (nodeId: string) => app.inject({ method: "DELETE", url: `/api/nodes/${nodeId}` });
 
 async function openVaultOk(name: string) {
   const response = await openVault(name);

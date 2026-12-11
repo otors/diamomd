@@ -49,7 +49,7 @@ export const syncTicketResponseSchema = z.object({
 });
 
 export const syncQuerySchema = z.object({
-  ticket: z.string().max(100).optional().describe("From `POST /notes/{id}/sync-ticket`. Single-use."),
+  ticket: z.string().max(100).optional().describe("From `POST /api/notes/{id}/sync-ticket`. Single-use."),
 });
 
 export const invalidSyncTicketErrorSchema = z.object({

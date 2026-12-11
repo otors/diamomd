@@ -1,3 +1,4 @@
+import { API_PREFIX } from "@diamomd/shared";
 import { useEffect, useState } from "react";
 import {
   createYjsRoomConnection,
@@ -26,7 +27,7 @@ export function useYjsRoom(
 
     const cleanup = createYjsRoomConnection({
       noteId,
-      serverUrl: `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/sync`,
+      serverUrl: `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${API_PREFIX}/sync`,
       requestSyncTicket,
       lifecycleTarget: window,
       onStateChange: (next) => setState({ noteId, ...next }),

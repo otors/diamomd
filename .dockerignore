@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+**/tmp
+**/coverage
+**/.env
+**/.env.*
+.git
+.github
+.husky
+.idea
+.vscode

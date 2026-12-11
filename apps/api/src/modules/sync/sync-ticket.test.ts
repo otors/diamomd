@@ -20,12 +20,12 @@ beforeEach(async () => {
 });
 
 const requestTicket = (id: string, cookie?: string) =>
-  app.inject({ method: "POST", url: `/notes/${id}/sync-ticket`, headers: cookie ? { cookie } : {} });
+  app.inject({ method: "POST", url: `/api/notes/${id}/sync-ticket`, headers: cookie ? { cookie } : {} });
 
 async function signUp(username: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/auth/sign-up/email",
+    url: "/api/auth/sign-up/email",
     payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
   });
   expect(response.statusCode).toBe(200);
@@ -35,7 +35,7 @@ async function signUp(username: string) {
 async function createOwnedNode(parentId: string | null, name: string, isFolder: boolean, cookie: string) {
   const response = await app.inject({
     method: "POST",
-    url: "/nodes",
+    url: "/api/nodes",
     payload: { parentId, name, isFolder },
     headers: { cookie },
   });
@@ -48,7 +48,7 @@ function stableHeaders(headers: Record<string, unknown>) {
 }
 
 async function openNote(path: string) {
-  const response = await app.inject({ method: "POST", url: "/notes/anonymous/open", payload: { path } });
+  const response = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path } });
   return response.json<OpenNoteResponse>();
 }
 
@@ -97,7 +97,7 @@ describe("POST /notes/:id/sync-ticket", () => {
     const bobCookie = await (async () => {
       const login = await app.inject({
         method: "POST",
-        url: "/auth/sign-in/email",
+        url: "/api/auth/sign-in/email",
         payload: { email: "bob@example.com", password: "abcdefg1" },
       });
       return String(login.headers["set-cookie"]).split(";")[0]!;
@@ -107,26 +107,26 @@ describe("POST /notes/:id/sync-ticket", () => {
     const privateNote = await createOwnedNode(null, "Private", false, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${privateNote.id}/access`,
+      url: `/api/nodes/${privateNote.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
     await app.inject({
       method: "PUT",
-      url: `/nodes/${privateNote.id}/access/allowlists/write/Bob`,
+      url: `/api/nodes/${privateNote.id}/access/allowlists/write/Bob`,
       headers: { cookie: aliceCookie },
     });
 
     const secretNote = await createOwnedNode(null, "WithSecret", false, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${secretNote.id}/access`,
+      url: `/api/nodes/${secretNote.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
     await app.inject({
       method: "PUT",
-      url: `/nodes/${secretNote.id}/access/secrets/write`,
+      url: `/api/nodes/${secretNote.id}/access/secrets/write`,
       payload: { secret: "top-secret-passphrase" },
       headers: { cookie: aliceCookie },
     });
@@ -134,7 +134,7 @@ describe("POST /notes/:id/sync-ticket", () => {
     const privateFolder = await createOwnedNode(null, "HiddenFolder", true, aliceCookie);
     await app.inject({
       method: "PUT",
-      url: `/nodes/${privateFolder.id}/access`,
+      url: `/api/nodes/${privateFolder.id}/access`,
       payload: { mode: "private" },
       headers: { cookie: aliceCookie },
     });
