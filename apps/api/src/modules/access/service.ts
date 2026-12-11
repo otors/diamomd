@@ -6,7 +6,6 @@ import type { PasswordHasher } from "../../util/password.js";
 import { findUserByUsername } from "../users/service.js";
 import { fitsMode, resolveAccess } from "./resolve.js";
 import {
-  isHidden,
   type AccessChain,
   type AllowlistLevel,
   type AccessMode,
@@ -103,9 +102,9 @@ export async function loadNoteAccessState(db: DrizzleDatabase, noteId: string): 
 export type ChangeNodeAccessResult = { status: "ok" } | { status: "not_found" } | { status: "forbidden" };
 
 async function checkOwner(db: DrizzleDatabase, viewerId: string, nodeId: string): Promise<ChangeNodeAccessResult> {
-  const access = await getNodeAccess(db, nodeId, viewerId);
-  if (!access || isHidden(access)) return { status: "not_found" };
-  if (!access.isOwner) return { status: "forbidden" };
+  const visible = await loadVisibleNodeAccess(db, nodeId, viewerId);
+  if (!visible) return { status: "not_found" };
+  if (!visible.access.isOwner) return { status: "forbidden" };
   return { status: "ok" };
 }
 
@@ -241,6 +240,29 @@ export async function removeAllowlistUser(
       ),
     );
   return check;
+}
+
+export type VisibleNodeAccess = {
+  chain: AccessChain;
+  access: AccessResult;
+};
+
+/**
+ * Loads a node's access chain and resolves it for `viewerId`, returning `null`
+ * both when the node does not exist and when `access.level === "none"` (even
+ * if `canRaiseWithSecret` is true) so ID-only routes treat hidden and missing
+ * nodes identically.
+ */
+export async function loadVisibleNodeAccess(
+  db: DrizzleDatabase,
+  nodeId: string,
+  viewerId: string | null,
+): Promise<VisibleNodeAccess | null> {
+  const chain = await loadAccessChain(db, nodeId);
+  if (!chain) return null;
+  const access = resolveAccess({ userId: viewerId, grants: [] }, chain);
+  if (access.level === "none") return null;
+  return { chain, access };
 }
 
 export async function getNodeAccess(

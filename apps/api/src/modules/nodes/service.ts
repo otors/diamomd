@@ -3,9 +3,7 @@ import type { CreateNodeBody, RenameNodeResponse, VaultNode } from "@diamomd/sha
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { DrizzleDatabase } from "../../db/client.js";
 import { nodes } from "../../db/schema.js";
-import { resolveAccess } from "../access/resolve.js";
-import { loadAccessChain } from "../access/service.js";
-import { isHidden } from "../access/types.js";
+import { loadVisibleNodeAccess } from "../access/service.js";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -56,13 +54,11 @@ export async function createOwnedNode(
     if (viewerId === null) return { status: "forbidden" };
     ownerId = viewerId;
   } else {
-    const chain = await loadAccessChain(db, parentId);
-    if (!chain) return { status: "parent_not_found" };
-    const access = resolveAccess({ userId: viewerId, grants: [] }, chain);
-    if (isHidden(access)) return { status: "parent_not_found" };
-    if (access.level !== "write") return { status: "forbidden" };
-    if (chain.nodes.length >= MAX_SEGMENTS) return { status: "too_deep" };
-    ownerId = chain.ownerId;
+    const visible = await loadVisibleNodeAccess(db, parentId, viewerId);
+    if (!visible) return { status: "parent_not_found" };
+    if (visible.access.level !== "write") return { status: "forbidden" };
+    if (visible.chain.nodes.length >= MAX_SEGMENTS) return { status: "too_deep" };
+    ownerId = visible.chain.ownerId;
   }
 
   try {
