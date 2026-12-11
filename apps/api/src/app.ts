@@ -4,6 +4,7 @@ import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from "@fa
 import Fastify, { type FastifyBaseLogger, type FastifyReply } from "fastify";
 import { BODY_LIMIT_BYTES } from "./config/constants.js";
 import env from "./config/env.js";
+import { UnlockLimiter } from "./modules/access/unlock-limiter.js";
 import appRoutes from "./modules/routes.js";
 import dbPlugin from "./plugins/db.js";
 import openApiPlugin from "./plugins/openapi.js";
@@ -11,7 +12,9 @@ import passwordPlugin from "./plugins/password.js";
 import syncPlugin from "./plugins/sync.js";
 import { logger as loggerInstance } from "./util/logger.js";
 
-export async function buildApp(options: { loggerInstance?: FastifyBaseLogger; trustProxy?: boolean | number } = {}) {
+export async function buildApp(
+  options: { loggerInstance?: FastifyBaseLogger; trustProxy?: boolean | number; unlockLimiter?: UnlockLimiter } = {},
+) {
   const trustProxySetting = options.trustProxy ?? env.TRUST_PROXY;
   const trustProxy =
     typeof trustProxySetting === "number"
@@ -29,6 +32,7 @@ export async function buildApp(options: { loggerInstance?: FastifyBaseLogger; tr
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
+  app.decorate("unlockLimiter", options.unlockLimiter ?? new UnlockLimiter());
   await app.register(cookie);
   await app.register(openApiPlugin);
   await app.register(dbPlugin);
