@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import type { FocusEvent, FormEvent, ReactNode } from "react";
-import type { ContextTarget } from "../../types/editor";
+import { getEntryContextMenuFlags, type ContextTarget } from "../../types/editor";
 import {
   ChevronRight,
   FileText,
@@ -13,7 +13,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { canonicalize, validateName } from "@diamomd/shared/names";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useYjsRoom } from "@/app/hooks/use-yjs-room";
 import type { NodeSource } from "@/app/node-source";
 import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
@@ -128,11 +128,13 @@ function RenameInput({
 
 type EntryActions = {
   canEdit: boolean;
+  isOwner: boolean;
   openInTab: (target: ContextTarget) => void;
   newFile: (folderName?: string) => void;
   newFolder: (folderName?: string) => void;
   rename: (target: ContextTarget) => void;
   remove: (target: ContextTarget) => void;
+  accessSettings: (target: ContextTarget) => void;
 };
 
 function EntryContextMenu({
@@ -147,24 +149,33 @@ function EntryContextMenu({
   children: ReactNode;
 }) {
   const parentFolder = target.kind === "folder" ? (target.folderName ?? target.name) : target.folderName;
+  const flags = getEntryContextMenuFlags(actions, target.kind);
 
-  if (!actions.canEdit && target.kind !== "file") return <div className={className}>{children}</div>;
+  if (!flags.showCreate && !flags.showAccessSettings && !flags.showOpenInTab) {
+    return <div className={className}>{children}</div>;
+  }
 
   return (
     <ContextMenu>
       <ContextMenuTrigger className={className}>{children}</ContextMenuTrigger>
       {/* finalFocus={false}: não devolve o foco ao item, senão o input de renomear/criar perde o foco e é cancelado */}
       <ContextMenuContent className="w-48" finalFocus={false}>
-        {target.kind === "file" && (
+        {flags.showOpenInTab && (
           <ContextMenuItem onClick={() => actions.openInTab(target)}>Open in tab</ContextMenuItem>
         )}
-        {actions.canEdit && (
+        {flags.showCreate && (
           <>
             <ContextMenuItem onClick={() => actions.newFile(parentFolder)}>New file</ContextMenuItem>
             <ContextMenuItem onClick={() => actions.newFolder(parentFolder)}>New folder</ContextMenuItem>
           </>
         )}
-        {actions.canEdit && target.kind !== "root" && (
+        {flags.showAccessSettings && (
+          <>
+            {(flags.showCreate || flags.showOpenInTab) && <ContextMenuSeparator />}
+            <ContextMenuItem onClick={() => actions.accessSettings(target)}>Sharing &amp; access</ContextMenuItem>
+          </>
+        )}
+        {flags.showModify && (
           <>
             <ContextMenuSeparator />
             <ContextMenuItem onClick={() => actions.rename(target)}>Rename</ContextMenuItem>
@@ -382,8 +393,11 @@ function EditorPage({
   source: NodeSource;
 }) {
   const { theme, setTheme } = useTheme();
+  const navigate = useNavigate();
+  const location = useLocation();
   const { vault, note } = source;
   const canEdit = vault.canEdit;
+  const isOwner = Boolean(source.isOwner);
   const readyNote = note.load.status === "ready" ? note.load.note : undefined;
   const yjsRoom = useYjsRoom(readyNote?.id ?? null, source.requestSyncTicket);
   const initialTabKey = activeFilePath ? toTabKey(activeFilePath) : "";
@@ -394,7 +408,7 @@ function EditorPage({
   const [previewing, setPreviewing] = useState(false);
   const [activePanel, setActivePanel] = useState<"explorer" | "search">("explorer");
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsCategory, setSettingsCategory] = useState<"appearance" | "editor" | "about">("appearance");
+  const [settingsCategory, setSettingsCategory] = useState<"appearance" | "editor" | "access" | "about">("appearance");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFile, setSelectedFile] = useState(() => initialTabKey);
   const [openFolders, setOpenFolders] = useState<string[]>(() => ancestorPaths(activeFilePath ?? ""));
@@ -676,6 +690,7 @@ function EditorPage({
 
   const entryActions: EntryActions = {
     canEdit,
+    isOwner,
     openInTab: (target) => {
       const subPath = target.folderName ? `${target.folderName}/${target.name}` : target.name;
       openVaultFile(subPath, true);
@@ -684,6 +699,16 @@ function EditorPage({
     newFolder: createFolderFromMenu,
     rename: renameTarget,
     remove: requestDelete,
+    accessSettings: (target) => {
+      if (!isOwner || !username) return;
+      const nodeId = target.kind === "root" ? vault.vault?.id : target.nodeId;
+      if (!nodeId) return;
+      void navigate({
+        to: "/access/$username/$nodeId",
+        params: { username, nodeId },
+        search: { from: location.pathname },
+      });
+    },
   };
 
   const inlineFileForm = (
@@ -960,6 +985,11 @@ function EditorPage({
               <TabsTrigger value="editor" className="w-full justify-start px-3 py-2">
                 Editor
               </TabsTrigger>
+              {isOwner && username && (
+                <TabsTrigger value="access" className="w-full justify-start px-3 py-2">
+                  Sharing &amp; access
+                </TabsTrigger>
+              )}
               <TabsTrigger value="about" className="w-full justify-start px-3 py-2">
                 About
               </TabsTrigger>
@@ -985,6 +1015,34 @@ function EditorPage({
               <h3 className="text-lg font-semibold">Editor</h3>
               <p className="text-sm text-muted-foreground">Writing preferences will be available here.</p>
             </TabsContent>
+            {isOwner && username && (
+              <TabsContent value="access" className="flex flex-col gap-4 p-8">
+                <div className="flex flex-col gap-1.5">
+                  <h3 className="text-lg font-semibold">Sharing &amp; access</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Manage visibility, allowlists, and secrets for {readyNote ? "this note" : "this Treasure"}.
+                  </p>
+                </div>
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      const targetId = readyNote?.id ?? vault.vault?.id;
+                      if (!targetId) return;
+                      setSettingsOpen(false);
+                      void navigate({
+                        to: "/access/$username/$nodeId",
+                        params: { username, nodeId: targetId },
+                        search: { from: location.pathname },
+                      });
+                    }}
+                  >
+                    Open sharing &amp; access
+                  </Button>
+                </div>
+              </TabsContent>
+            )}
             <TabsContent value="about" className="flex flex-col gap-1.5 p-8">
               <h3 className="text-lg font-semibold">About DiamoMD</h3>
               <p className="text-sm text-muted-foreground">An inline Markdown editor for simple, shareable notes.</p>

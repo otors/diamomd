@@ -8,7 +8,7 @@ import type {
   SecretLevel,
 } from "./types.js";
 
-const DEFAULT_SETTINGS: NodeAccessSettings = {
+export const DEFAULT_SETTINGS: NodeAccessSettings = {
   mode: "public_read",
   readWriteUsers: [],
   readOnlyUsers: [],

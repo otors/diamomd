@@ -15,12 +15,14 @@ function compareNodes(a: VaultTreeNode, b: VaultTreeNode): number {
   return a.displayName.localeCompare(b.displayName, undefined, { sensitivity: "base" });
 }
 
+export type TreeInputNode = Pick<VaultNode, "id" | "name" | "displayName" | "parentId" | "isFolder">;
+
 /**
- * Builds a sorted tree from the flat list returned by `GET /api/vaults/:vaultId/nodes`.
+ * Builds a sorted tree from the flat list returned by `GET /api/vaults/:vaultId/nodes` (or `access/tree`).
  * Nodes whose `parentId` does not connect back to `vaultId` are ignored.
  */
-export function buildTree(nodes: readonly VaultNode[], vaultId: string): VaultTreeNode[] {
-  const byParent = new Map<string, VaultNode[]>();
+export function buildTree(nodes: readonly TreeInputNode[], vaultId: string): VaultTreeNode[] {
+  const byParent = new Map<string, TreeInputNode[]>();
   for (const node of nodes) {
     if (!node.parentId) continue;
     const list = byParent.get(node.parentId);

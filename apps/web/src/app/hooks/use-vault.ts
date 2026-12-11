@@ -8,15 +8,17 @@ export type VaultInfo = {
   displayName: string;
 };
 
-export type OpenVault = (signal: AbortSignal) => Promise<{ vault: VaultInfo; canEdit: boolean }>;
+export type OpenVault = (signal: AbortSignal) => Promise<{ vault: VaultInfo; canEdit: boolean; isOwner?: boolean }>;
 
 export type VaultLoad =
-  { status: "ready"; vault: VaultInfo; canEdit: boolean; nodes: VaultNode[] } | { status: "error"; message: string };
+  | { status: "ready"; vault: VaultInfo; canEdit: boolean; isOwner?: boolean; nodes: VaultNode[] }
+  | { status: "error"; message: string };
 
 export type VaultState = {
   status: "loading" | "ready" | "error" | "not_found";
   vault: VaultInfo | null;
   canEdit: boolean;
+  isOwner: boolean;
   nodes: VaultNode[];
   error: string | null;
   retry: () => void;
@@ -33,9 +35,15 @@ function describeVaultError(error: unknown): string {
 /** Rethrows a 404 `ApiError` so the caller can treat it as not found; any other failure becomes an error result. */
 export async function fetchVault(open: OpenVault, signal: AbortSignal): Promise<VaultLoad> {
   try {
-    const { vault, canEdit } = await open(signal);
+    const { vault, canEdit, isOwner } = await open(signal);
     const { nodes } = await listVaultNodes(vault.id, signal);
-    return { status: "ready", vault: { id: vault.id, displayName: vault.displayName }, canEdit, nodes };
+    return {
+      status: "ready",
+      vault: { id: vault.id, displayName: vault.displayName },
+      canEdit,
+      isOwner: Boolean(isOwner),
+      nodes,
+    };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) throw error;
     return { status: "error", message: describeVaultError(error) };
@@ -86,11 +94,20 @@ export function useVaultState(load: VaultLoad | null, retry: () => void): VaultS
   }, []);
 
   const actions = { retry, addNodes, updateNode, removeNodes };
-  if (!load) return { status: "loading", vault: null, canEdit: false, nodes: [], error: null, ...actions };
+  if (!load)
+    return { status: "loading", vault: null, canEdit: false, isOwner: false, nodes: [], error: null, ...actions };
   if (load.status === "error") {
-    return { status: "error", vault: null, canEdit: false, nodes: [], error: load.message, ...actions };
+    return { status: "error", vault: null, canEdit: false, isOwner: false, nodes: [], error: load.message, ...actions };
   }
-  return { status: "ready", vault: load.vault, canEdit: load.canEdit, nodes, error: null, ...actions };
+  return {
+    status: "ready",
+    vault: load.vault,
+    canEdit: load.canEdit,
+    isOwner: Boolean(load.isOwner),
+    nodes,
+    error: null,
+    ...actions,
+  };
 }
 
 type Fetched = { key: string; load: VaultLoad | "not_found" };

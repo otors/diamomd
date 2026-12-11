@@ -2,7 +2,8 @@ import type { AccessMode, VaultNode } from "@diamomd/shared/vaults";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
-import { nodeAccessSettings } from "../../db/schema.js";
+import { nodeAccessSettings, nodeSecrets } from "../../db/schema.js";
+import { signGrant } from "../access/grants.js";
 import { getNodeAccess } from "../access/service.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
@@ -41,6 +42,12 @@ async function created(parentId: string | null, name: string, cookie: string) {
   expect(response.statusCode).toBe(200);
   return response.json<VaultNode>().id;
 }
+
+const getAccess = (nodeId: string, cookie?: string) =>
+  app.inject({ method: "GET", url: `/api/nodes/${nodeId}/access`, headers: cookie ? { cookie } : {} });
+
+const getAccessTree = (nodeId: string, cookie?: string) =>
+  app.inject({ method: "GET", url: `/api/nodes/${nodeId}/access/tree`, headers: cookie ? { cookie } : {} });
 
 const setMode = (nodeId: string, mode: AccessMode, cookie?: string) =>
   app.inject({
@@ -173,5 +180,386 @@ describe("who may change access", () => {
       expect((await clearMode(id, alice.cookie)).statusCode).toBe(404);
     }
     expect(await app.db.select().from(nodeAccessSettings)).toEqual([]);
+  });
+});
+
+describe("GET /nodes/:nodeId/access", () => {
+  it("returns default public_read with null own and governingNode when no node has settings", async () => {
+    const alice = await signUp("Alice");
+    const treasure = await created(null, "Work", alice.cookie);
+    const note = await created(treasure, "Plan", alice.cookie);
+
+    const response = await getAccess(note, alice.cookie);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      own: null,
+      effective: {
+        mode: "public_read",
+        allowlists: { read: [], write: [] },
+        secrets: { read: false, write: false },
+      },
+      governingNode: null,
+    });
+  });
+
+  it("returns own, effective, and governingNode for the node's own settings without leaking secrets or hashes", async () => {
+    const alice = await signUp("Alice");
+    await signUp("Bob");
+    await signUp("Carol");
+    const treasure = await created(null, "Work", alice.cookie);
+
+    await setMode(treasure, "private", alice.cookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${treasure}/access/allowlists/read/Bob`,
+      headers: { cookie: alice.cookie },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${treasure}/access/allowlists/write/Carol`,
+      headers: { cookie: alice.cookie },
+    });
+    const readSecret = "my-read-secret-123";
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${treasure}/access/secrets/read`,
+      payload: { secret: readSecret },
+      headers: { cookie: alice.cookie },
+    });
+
+    const response = await getAccess(treasure, alice.cookie);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      own: {
+        mode: "private",
+        allowlists: { read: ["Bob"], write: ["Carol"] },
+        secrets: { read: true, write: false },
+      },
+      effective: {
+        mode: "private",
+        allowlists: { read: ["Bob"], write: ["Carol"] },
+        secrets: { read: true, write: false },
+      },
+      governingNode: {
+        id: treasure,
+        name: "work",
+        displayName: "Work",
+        isFolder: true,
+      },
+    });
+    expect(response.body).not.toContain(readSecret);
+    expect(response.body).not.toContain("hash");
+    expect(response.body).not.toContain("secretId");
+  });
+
+  it("returns null own and inherited effective and governingNode when inheriting from an ancestor", async () => {
+    const alice = await signUp("Alice");
+    await signUp("Bob");
+    const treasure = await created(null, "Work", alice.cookie);
+    const folder = await created(treasure, "Projects", alice.cookie);
+    const note = await created(folder, "Plan", alice.cookie);
+
+    await setMode(treasure, "private", alice.cookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${treasure}/access/allowlists/write/Bob`,
+      headers: { cookie: alice.cookie },
+    });
+    const writeSecret = "my-write-secret-123";
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${treasure}/access/secrets/write`,
+      payload: { secret: writeSecret },
+      headers: { cookie: alice.cookie },
+    });
+
+    const response = await getAccess(note, alice.cookie);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      own: null,
+      effective: {
+        mode: "private",
+        allowlists: { read: [], write: ["Bob"] },
+        secrets: { read: false, write: true },
+      },
+      governingNode: {
+        id: treasure,
+        name: "work",
+        displayName: "Work",
+        isFolder: true,
+      },
+    });
+    expect(response.body).not.toContain(writeSecret);
+    expect(response.body).not.toContain("hash");
+  });
+
+  it("refuses anonymous visitors, non-owners, and write-allowlisted users, and hides private nodes", async () => {
+    const alice = await signUp("Alice");
+    const bob = await signUp("Bob");
+    const carol = await signUp("Carol");
+    const treasure = await created(null, "Work", alice.cookie);
+
+    expect((await getAccess(treasure)).statusCode).toBe(401);
+    expect((await getAccess(treasure, bob.cookie)).statusCode).toBe(403);
+
+    await setMode(treasure, "public_write", alice.cookie);
+    expect((await getAccess(treasure, bob.cookie)).statusCode).toBe(403);
+
+    await setMode(treasure, "private", alice.cookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${treasure}/access/allowlists/write/Bob`,
+      headers: { cookie: alice.cookie },
+    });
+
+    expect((await getAccess(treasure, bob.cookie)).statusCode).toBe(403);
+    expect((await getAccess(treasure, carol.cookie)).statusCode).toBe(404);
+  });
+
+  it("answers Not Found for anonymous notes and unknown ids", async () => {
+    const alice = await signUp("Alice");
+    const opened = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path: "x/y" } });
+    const anonymousNote = opened.json<{ id: string }>().id;
+    const unknown = "00000000-0000-4000-8000-000000000000";
+
+    for (const id of [anonymousNote, unknown]) {
+      const response = await getAccess(id, alice.cookie);
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toMatchObject({ error: "NODE_NOT_FOUND" });
+    }
+  });
+});
+
+describe("access endpoints security: non-owners never read or modify rules", () => {
+  const attemptAllAccessEndpoints = async (nodeId: string, headers: Record<string, string>) => [
+    await app.inject({ method: "GET", url: `/api/nodes/${nodeId}/access`, headers }),
+    await app.inject({ method: "GET", url: `/api/nodes/${nodeId}/access/tree`, headers }),
+    await app.inject({ method: "PUT", url: `/api/nodes/${nodeId}/access`, payload: { mode: "public_write" }, headers }),
+    await app.inject({ method: "DELETE", url: `/api/nodes/${nodeId}/access`, headers }),
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${nodeId}/access/secrets/read`,
+      payload: { secret: "intruder-secret" },
+      headers,
+    }),
+    await app.inject({ method: "DELETE", url: `/api/nodes/${nodeId}/access/secrets/read`, headers }),
+    await app.inject({ method: "PUT", url: `/api/nodes/${nodeId}/access/allowlists/read/Dave`, headers }),
+    await app.inject({ method: "DELETE", url: `/api/nodes/${nodeId}/access/allowlists/read/Dave`, headers }),
+  ];
+
+  it("blocks anonymous visitors (401) and signed-in strangers (403) on public_write nodes across all access endpoints", async () => {
+    const alice = await signUp("Alice");
+    const bob = await signUp("Bob");
+    await signUp("Dave");
+    const treasure = await created(null, "Work", alice.cookie);
+    await setMode(treasure, "public_write", alice.cookie);
+
+    for (const res of await attemptAllAccessEndpoints(treasure, {})) {
+      expect(res.statusCode).toBe(401);
+    }
+
+    for (const res of await attemptAllAccessEndpoints(treasure, { cookie: bob.cookie })) {
+      expect(res.statusCode).toBe(403);
+    }
+  });
+
+  it("blocks read-allowlisted and write-allowlisted users (403) across GET and all write access endpoints", async () => {
+    const alice = await signUp("Alice");
+    const reader = await signUp("Reader");
+    const writer = await signUp("Writer");
+    await signUp("Dave");
+    const treasure = await created(null, "Work", alice.cookie);
+    await setMode(treasure, "private", alice.cookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${treasure}/access/allowlists/read/Reader`,
+      headers: { cookie: alice.cookie },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${treasure}/access/allowlists/write/Writer`,
+      headers: { cookie: alice.cookie },
+    });
+
+    for (const userCookie of [reader.cookie, writer.cookie]) {
+      for (const res of await attemptAllAccessEndpoints(treasure, { cookie: userCookie })) {
+        expect(res.statusCode).toBe(403);
+        expect(res.body).not.toContain("Reader");
+        expect(res.body).not.toContain("Writer");
+      }
+    }
+  });
+
+  it("blocks users holding signed read or write secret grants across GET and all write access endpoints", async () => {
+    const alice = await signUp("Alice");
+    const bob = await signUp("Bob");
+    await signUp("Dave");
+    const treasure = await created(null, "Work", alice.cookie);
+    await setMode(treasure, "private", alice.cookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${treasure}/access/secrets/read`,
+      payload: { secret: "read-secret-123" },
+      headers: { cookie: alice.cookie },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${treasure}/access/secrets/write`,
+      payload: { secret: "write-secret-123" },
+      headers: { cookie: alice.cookie },
+    });
+
+    const secrets = await app.db.select().from(nodeSecrets).where(eq(nodeSecrets.nodeId, treasure));
+    for (const secretRow of secrets) {
+      const grantToken = signGrant({ nodeId: treasure, level: secretRow.level, secretId: secretRow.secretId });
+      const cookie = `${bob.cookie}; diamomd_grant=${grantToken}`;
+      for (const res of await attemptAllAccessEndpoints(treasure, { cookie })) {
+        expect([403, 404]).toContain(res.statusCode);
+        expect(res.body).not.toContain("read-secret-123");
+        expect(res.body).not.toContain("write-secret-123");
+      }
+    }
+  });
+});
+
+describe("GET /nodes/:nodeId/access/tree", () => {
+  it("returns the full Treasure tree with effectiveMode and source for any node, without allowlists, secrets, or hashes", async () => {
+    const alice = await signUp("Alice");
+    await signUp("Bob");
+    const treasure = await created(null, "Work", alice.cookie);
+    const folder = await created(treasure, "Research", alice.cookie);
+    const subfolder = await created(folder, "2026", alice.cookie);
+    const note = await created(subfolder, "Plan", alice.cookie);
+
+    const defaultRes = await getAccessTree(note, alice.cookie);
+    expect(defaultRes.statusCode).toBe(200);
+    expect(defaultRes.json()).toEqual({
+      rootNodeId: treasure,
+      nodes: [
+        {
+          id: treasure,
+          name: "work",
+          displayName: "Work",
+          parentId: null,
+          isFolder: true,
+          effectiveMode: "public_read",
+          source: "default",
+        },
+        {
+          id: folder,
+          name: "research",
+          displayName: "Research",
+          parentId: treasure,
+          isFolder: true,
+          effectiveMode: "public_read",
+          source: "default",
+        },
+        {
+          id: subfolder,
+          name: "2026",
+          displayName: "2026",
+          parentId: folder,
+          isFolder: true,
+          effectiveMode: "public_read",
+          source: "default",
+        },
+        {
+          id: note,
+          name: "plan",
+          displayName: "Plan",
+          parentId: subfolder,
+          isFolder: true,
+          effectiveMode: "public_read",
+          source: "default",
+        },
+      ],
+    });
+
+    await setMode(folder, "private", alice.cookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${folder}/access/allowlists/read/Bob`,
+      headers: { cookie: alice.cookie },
+    });
+    const secret = "tree-secret-123";
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${folder}/access/secrets/write`,
+      payload: { secret },
+      headers: { cookie: alice.cookie },
+    });
+    await setMode(note, "public_write", alice.cookie);
+
+    const updatedRes = await getAccessTree(subfolder, alice.cookie);
+    expect(updatedRes.statusCode).toBe(200);
+    expect(updatedRes.json()).toEqual({
+      rootNodeId: treasure,
+      nodes: [
+        {
+          id: treasure,
+          name: "work",
+          displayName: "Work",
+          parentId: null,
+          isFolder: true,
+          effectiveMode: "public_read",
+          source: "default",
+        },
+        {
+          id: folder,
+          name: "research",
+          displayName: "Research",
+          parentId: treasure,
+          isFolder: true,
+          effectiveMode: "private",
+          source: "own",
+        },
+        {
+          id: subfolder,
+          name: "2026",
+          displayName: "2026",
+          parentId: folder,
+          isFolder: true,
+          effectiveMode: "private",
+          source: "inherited",
+        },
+        {
+          id: note,
+          name: "plan",
+          displayName: "Plan",
+          parentId: subfolder,
+          isFolder: true,
+          effectiveMode: "public_write",
+          source: "own",
+        },
+      ],
+    });
+
+    expect(updatedRes.body).not.toContain("Bob");
+    expect(updatedRes.body).not.toContain(secret);
+    expect(updatedRes.body).not.toContain("allowlists");
+    expect(updatedRes.body).not.toContain("secrets");
+    expect(updatedRes.body).not.toContain("hash");
+    expect(updatedRes.body).not.toContain("secretId");
+  });
+
+  it("answers Not Found for anonymous notes and unknown ids, and hides private nodes from non-owners", async () => {
+    const alice = await signUp("Alice");
+    const bob = await signUp("Bob");
+    const treasure = await created(null, "Work", alice.cookie);
+    await setMode(treasure, "private", alice.cookie);
+    expect((await getAccessTree(treasure, bob.cookie)).statusCode).toBe(404);
+
+    const opened = await app.inject({ method: "POST", url: "/api/notes/anonymous/open", payload: { path: "x/y" } });
+    const anonymousNote = opened.json<{ id: string }>().id;
+    const unknown = "00000000-0000-4000-8000-000000000000";
+
+    for (const id of [anonymousNote, unknown]) {
+      const response = await getAccessTree(id, alice.cookie);
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toMatchObject({ error: "NODE_NOT_FOUND" });
+    }
   });
 });
