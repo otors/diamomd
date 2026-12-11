@@ -25,6 +25,7 @@ import {
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { getViewerId } from "../../util/auth/viewer.js";
+import { extractGrants } from "../access/grants.js";
 import {
   addAllowlistUser,
   clearNodeMode,
@@ -84,7 +85,7 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
         return reply.code(401).send({ error: "UNAUTHENTICATED" as const, message: "Sign in to create Treasures." });
       }
 
-      const result = await createOwnedNode(fastify.db, viewerId, request.body);
+      const result = await createOwnedNode(fastify.db, viewerId, request.body, extractGrants(request));
       switch (result.status) {
         case "ok":
           return result.node;

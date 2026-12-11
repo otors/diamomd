@@ -3,7 +3,15 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
 import { nodeSecrets } from "../../db/schema.js";
-import { signGrant, verifyGrant } from "./grants.js";
+import {
+  extractGrants,
+  GRANT_COOKIE_NAME,
+  GRANT_COOKIE_SEPARATOR,
+  MAX_GRANT_COOKIE_BYTES,
+  MAX_GRANTS_PER_COOKIE,
+  signGrant,
+  verifyGrant,
+} from "./grants.js";
 import { getNodeAccess } from "./service.js";
 import type { SecretGrant } from "./types.js";
 
@@ -114,5 +122,110 @@ describe("signed grants against stored secrets", () => {
 
     expect((await getNodeAccess(app.db, nodeId, null))?.level).toBe("read");
     expect((await getNodeAccess(app.db, nodeId, null, [verifyGrant(token)!]))?.level).toBe("write");
+  });
+
+  it("allows POST /api/nodes under a private or public_read parent when holding a valid write grant cookie", async () => {
+    const { nodeId: privateFolder, setSecret: setPrivSecret, tokenFor: privTokenFor } = await aliceTreasure("private");
+    await setPrivSecret("write", "priv write secret");
+    const privWriteToken = await privTokenFor("write");
+
+    const denied = await app.inject({
+      method: "POST",
+      url: "/api/nodes",
+      payload: { parentId: privateFolder, name: "Blocked", isFolder: false },
+    });
+    expect(denied.statusCode).toBe(404);
+
+    const createdPriv = await app.inject({
+      method: "POST",
+      url: "/api/nodes",
+      payload: { parentId: privateFolder, name: "CreatedViaGrant", isFolder: false },
+      headers: { cookie: `${GRANT_COOKIE_NAME}=${privWriteToken}` },
+    });
+    expect(createdPriv.statusCode).toBe(200);
+    expect(createdPriv.json<VaultNode>().displayName).toBe("CreatedViaGrant");
+  });
+});
+
+describe("extractGrants", () => {
+  it("parses multiple valid tokens, discards invalid ones, and deduplicates", () => {
+    const second: SecretGrant = {
+      nodeId: "33333333-3333-4333-8333-333333333333",
+      level: "read",
+      secretId: "44444444-4444-4444-8444-444444444444",
+    };
+    const token1 = signGrant(GRANT);
+    const token2 = signGrant(second);
+
+    const extracted = extractGrants({
+      cookies: {
+        [GRANT_COOKIE_NAME]: [token1, "bad.token", token1, token2, ""].join(GRANT_COOKIE_SEPARATOR),
+      },
+    });
+    expect(extracted).toEqual([GRANT, second]);
+  });
+
+  it("returns empty when cookie is missing or exceeds max byte size", () => {
+    expect(extractGrants({ cookies: {} })).toEqual([]);
+    expect(extractGrants({ cookies: { [GRANT_COOKIE_NAME]: "x".repeat(MAX_GRANT_COOKIE_BYTES + 1) } })).toEqual([]);
+  });
+
+  it("caps the number of parsed grants per cookie", () => {
+    const tokens = Array.from({ length: MAX_GRANTS_PER_COOKIE + 2 }, (_, idx) =>
+      signGrant({
+        nodeId: `00000000-0000-4000-8000-${String(idx + 1).padStart(12, "0")}`,
+        level: "read",
+        secretId: GRANT.secretId,
+      }),
+    );
+    const extracted = extractGrants({ cookies: { [GRANT_COOKIE_NAME]: tokens.join(GRANT_COOKIE_SEPARATOR) } });
+    expect(extracted).toHaveLength(MAX_GRANTS_PER_COOKIE);
+  });
+});
+
+describe("trustProxy", () => {
+  it("ignores X-Forwarded-For by default when TRUST_PROXY is false", async () => {
+    const app = await buildApp();
+    const seenIps: string[] = [];
+    app.get("/test-proxy-ip", async (request) => {
+      seenIps.push(request.ip);
+      return { ip: request.ip };
+    });
+    await app.ready();
+
+    try {
+      await app.inject({ method: "GET", url: "/test-proxy-ip", headers: { "x-forwarded-for": "203.0.113.10" } });
+      await app.inject({ method: "GET", url: "/test-proxy-ip", headers: { "x-forwarded-for": "198.51.100.25" } });
+      expect(seenIps).toEqual(["127.0.0.1", "127.0.0.1"]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("resolves each real client IP while ignoring spoofed leftmost hops when trustProxy hop count is set", async () => {
+    const app = await buildApp({ trustProxy: 2 });
+    const seenIps: string[] = [];
+    app.get("/test-proxy-ip", async (request) => {
+      seenIps.push(request.ip);
+      return { ip: request.ip };
+    });
+    await app.ready();
+
+    try {
+      // Spoofed leftmost IP + real client IP (added by ngrok) + ngrok IP (added by Caddy)
+      await app.inject({
+        method: "GET",
+        url: "/test-proxy-ip",
+        headers: { "x-forwarded-for": "192.0.2.99, 203.0.113.10, 10.0.0.5" },
+      });
+      await app.inject({
+        method: "GET",
+        url: "/test-proxy-ip",
+        headers: { "x-forwarded-for": "192.0.2.99, 198.51.100.25, 10.0.0.5" },
+      });
+      expect(seenIps).toEqual(["203.0.113.10", "198.51.100.25"]);
+    } finally {
+      await app.close();
+    }
   });
 });

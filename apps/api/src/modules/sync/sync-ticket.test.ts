@@ -3,6 +3,8 @@ import type { VaultNode } from "@diamomd/shared/vaults";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
+import { nodeSecrets } from "../../db/schema.js";
+import { GRANT_COOKIE_NAME, signGrant } from "../access/grants.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 
@@ -141,7 +143,19 @@ describe("POST /notes/:id/sync-ticket", () => {
     const inheritedNote = await createOwnedNode(privateFolder.id, "Nested", false, aliceCookie);
 
     const missingId = "33333333-3333-4333-8333-333333333333";
-    for (const cookie of [undefined, carolCookie]) {
+    const invalidGrantCookie = `${GRANT_COOKIE_NAME}=invalid.token`;
+    const staleGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: secretNote.id,
+      level: "write",
+      secretId: "99999999-9999-4999-8999-999999999999",
+    })}`;
+    const otherNodeGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: missingId,
+      level: "write",
+      secretId: "88888888-8888-4888-8888-888888888888",
+    })}`;
+
+    for (const cookie of [undefined, carolCookie, invalidGrantCookie, staleGrantCookie, otherNodeGrantCookie]) {
       const missingRes = await requestTicket(missingId, cookie);
       expect(missingRes.statusCode).toBe(404);
 
@@ -154,6 +168,34 @@ describe("POST /notes/:id/sync-ticket", () => {
         expect(stableHeaders(hiddenRes.headers)).toEqual(stableHeaders(missingRes.headers));
       }
     }
+
+    // Valid write grant cookies unlock tickets for secretNote and inheritedNote under a folder with a secret.
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${privateFolder.id}/access/secrets/write`,
+      payload: { secret: "folder-write-passphrase" },
+      headers: { cookie: aliceCookie },
+    });
+    const secretRows = await app.db.select().from(nodeSecrets);
+    const noteSecretRow = secretRows.find((r) => r.nodeId === secretNote.id)!;
+    const folderSecretRow = secretRows.find((r) => r.nodeId === privateFolder.id)!;
+
+    expect(
+      (
+        await requestTicket(
+          secretNote.id,
+          `${GRANT_COOKIE_NAME}=${signGrant({ nodeId: secretNote.id, level: "write", secretId: noteSecretRow.secretId })}`,
+        )
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await requestTicket(
+          inheritedNote.id,
+          `${GRANT_COOKIE_NAME}=${signGrant({ nodeId: privateFolder.id, level: "write", secretId: folderSecretRow.secretId })}`,
+        )
+      ).statusCode,
+    ).toBe(200);
 
     // Owner and write allowlist still obtain tickets.
     expect((await requestTicket(privateNote.id, aliceCookie)).statusCode).toBe(200);

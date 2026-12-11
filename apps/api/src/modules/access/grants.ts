@@ -1,8 +1,26 @@
 import { secretLevelSchema } from "@diamomd/shared/vaults";
+import type { FastifyRequest } from "fastify";
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import env from "../../config/env.js";
 import type { SecretGrant } from "./types.js";
+
+export const GRANT_COOKIE_NAME = "diamomd_grant";
+export const MAX_GRANT_COOKIE_BYTES = 4096;
+export const MAX_GRANTS_PER_COOKIE = 16;
+export const GRANT_COOKIE_SEPARATOR = ",";
+
+/**
+ * Session cookie scoped to the governing node(s) so unlocking a folder covers
+ * its descendants and the browser sends it automatically on HTTP and WebSocket
+ * upgrade requests.
+ */
+export const GRANT_COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: "lax" as const,
+  secure: env.NODE_ENV === "production",
+  path: "/",
+};
 
 const KEY = Buffer.from(hkdfSync("sha256", env.BETTER_AUTH_SECRET, "", "diamomd secret grant", 32));
 
@@ -38,4 +56,29 @@ export function verifyGrant(token: string): SecretGrant | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Reads signed secret grants from the request cookie, discarding invalid
+ * tokens and enforcing byte/count bounds without logging token contents.
+ */
+export function extractGrants(request: Pick<FastifyRequest, "cookies">): SecretGrant[] {
+  const raw = request.cookies?.[GRANT_COOKIE_NAME];
+  if (typeof raw !== "string" || raw.length === 0 || Buffer.byteLength(raw, "utf8") > MAX_GRANT_COOKIE_BYTES) {
+    return [];
+  }
+
+  const grants: SecretGrant[] = [];
+  const seen = new Set<string>();
+  const tokens = raw.split(GRANT_COOKIE_SEPARATOR, MAX_GRANTS_PER_COOKIE);
+  for (const token of tokens) {
+    if (!token) continue;
+    const grant = verifyGrant(token);
+    if (!grant) continue;
+    const key = `${grant.nodeId}:${grant.level}:${grant.secretId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    grants.push(grant);
+  }
+  return grants;
 }

@@ -1,6 +1,7 @@
 import { userNotFoundErrorSchema, userProfileParamsSchema, userProfileResponseSchema } from "@diamomd/shared/users";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { getViewerId } from "../../util/auth/viewer.js";
+import { extractGrants } from "../access/grants.js";
 import { canCreateTreasure } from "./access.js";
 import { findUserByUsername, listTreasures } from "./service.js";
 
@@ -26,7 +27,7 @@ export const userRoutes: FastifyPluginAsyncZod = async (fastify) => {
       }
 
       const viewerId = await getViewerId(request);
-      const treasures = await listTreasures(fastify.db, user.id, viewerId);
+      const treasures = await listTreasures(fastify.db, user.id, viewerId, extractGrants(request));
 
       return {
         user: { username: user.username, displayUsername: user.displayUsername },

@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import type { DrizzleDatabase } from "../../db/client.js";
 import { nodeAccessSettings, nodeAllowlistEntries, nodeSecrets, nodes, users } from "../../db/schema.js";
 import { resolveAccess } from "../access/resolve.js";
-import type { AccessMode, StoredSecret } from "../access/types.js";
+import type { AccessMode, SecretGrant, StoredSecret } from "../access/types.js";
 
 type TreasureWithAccessRow = {
   id: string;
@@ -31,6 +31,7 @@ export async function listTreasures(
   db: DrizzleDatabase,
   ownerId: string,
   viewerId: string | null = null,
+  grants: SecretGrant[] = [],
 ): Promise<Treasure[]> {
   const result = await db.execute<TreasureWithAccessRow>(sql`
     SELECT n.id, n.name, n.display_name,
@@ -75,7 +76,7 @@ export async function listTreasures(
               }
             : null;
           const access = resolveAccess(
-            { userId: viewerId, grants: [] },
+            { userId: viewerId, grants },
             { ownerId, nodes: [{ nodeId: row.id, settings }] },
           );
           return access.level !== "none";

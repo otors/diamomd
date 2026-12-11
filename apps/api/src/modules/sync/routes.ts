@@ -10,6 +10,7 @@ import type { WebSocket } from "ws";
 import { fastifyErrorSchema } from "../../util/fastify-error-schema.js";
 import { notFound } from "../notes/routes.js";
 import { getViewerId } from "../../util/auth/viewer.js";
+import { extractGrants } from "../access/grants.js";
 import { canOpenSyncDocument, checkSyncDocumentAccess } from "./access.js";
 import { buildSyncAsyncApi } from "./asyncapi.js";
 
@@ -41,7 +42,7 @@ export const syncRoutes: FastifyPluginAsyncZod = async (fastify) => {
     },
     async (request, reply) => {
       const { id } = request.params;
-      if (!(await canOpenSyncDocument(fastify.db, id, await getViewerId(request))))
+      if (!(await canOpenSyncDocument(fastify.db, id, await getViewerId(request), extractGrants(request))))
         return reply.code(404).send(notFound);
       const { ticket, expiresAt } = fastify.syncTickets.issue(id);
       return { ticket, expiresAt: expiresAt.toISOString() };
@@ -80,7 +81,7 @@ export const syncRoutes: FastifyPluginAsyncZod = async (fastify) => {
       socket.on("message", onEarlyMessage);
       socket.on("close", onEarlyClose);
 
-      const access = await checkSyncDocumentAccess(fastify.db, id, await getViewerId(request));
+      const access = await checkSyncDocumentAccess(fastify.db, id, await getViewerId(request), extractGrants(request));
       socket.off("message", onEarlyMessage);
       socket.off("close", onEarlyClose);
 

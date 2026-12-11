@@ -3,7 +3,8 @@ import type { VaultNode } from "@diamomd/shared/vaults";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
-import { nodeContent, nodes } from "../../db/schema.js";
+import { nodeContent, nodeSecrets, nodes } from "../../db/schema.js";
+import { GRANT_COOKIE_NAME, signGrant } from "../access/grants.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 
@@ -223,8 +224,19 @@ describe("GET /notes/:id", () => {
     expect(secretRes.statusCode).toBe(204);
 
     const missingId = "00000000-0000-4000-8000-000000000000";
+    const invalidGrantCookie = `${GRANT_COOKIE_NAME}=tampered.token`;
+    const staleGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: secretNote,
+      level: "read",
+      secretId: "99999999-9999-4999-8999-999999999999",
+    })}`;
+    const otherNodeGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: missingId,
+      level: "read",
+      secretId: "88888888-8888-4888-8888-888888888888",
+    })}`;
 
-    for (const cookie of [undefined, carol.cookie]) {
+    for (const cookie of [undefined, carol.cookie, invalidGrantCookie, staleGrantCookie, otherNodeGrantCookie]) {
       const missing = await read(missingId, cookie);
       expect(missing.statusCode).toBe(404);
       expect(missing.headers["content-length"]).toBeDefined();
@@ -237,6 +249,36 @@ describe("GET /notes/:id", () => {
         expect(hidden.headers["cache-control"]).toBe(missing.headers["cache-control"]);
       }
     }
+
+    // A valid grant cookie unlocks secretNote and notes inside a folder with a secret.
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${privateFolder}/access/secrets/read`,
+      payload: { secret: "folder-secret-123" },
+      headers: { cookie: alice.cookie },
+    });
+    const secretRows = await app.db.select().from(nodeSecrets);
+    const noteSecretRow = secretRows.find((r) => r.nodeId === secretNote)!;
+    const folderSecretRow = secretRows.find((r) => r.nodeId === privateFolder)!;
+    const noteGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: secretNote,
+      level: "read",
+      secretId: noteSecretRow.secretId,
+    })}`;
+    const folderGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: privateFolder,
+      level: "read",
+      secretId: folderSecretRow.secretId,
+    })}`;
+
+    expect((await read(secretNote, noteGrantCookie)).json<NoteResponse>()).toEqual({
+      id: secretNote,
+      text: "secret content",
+    });
+    expect((await read(inheritedNote, folderGrantCookie)).json<NoteResponse>()).toEqual({
+      id: inheritedNote,
+      text: "inherited content",
+    });
 
     // Owner and allowlist reader still read normally.
     expect((await read(privateNote, alice.cookie)).json<NoteResponse>()).toEqual({

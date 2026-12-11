@@ -275,10 +275,11 @@ export async function loadVisibleNodeAccess(
   db: DrizzleDatabase,
   nodeId: string,
   viewerId: string | null,
+  grants: SecretGrant[] = [],
 ): Promise<VisibleNodeAccess | null> {
   const chain = await loadAccessChain(db, nodeId);
   if (!chain) return null;
-  const access = resolveAccess({ userId: viewerId, grants: [] }, chain);
+  const access = resolveAccess({ userId: viewerId, grants }, chain);
   if (access.level === "none") return null;
   return { chain, access };
 }

@@ -11,6 +11,7 @@ import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { getViewerId } from "../../util/auth/viewer.js";
 import { fastifyErrorSchema } from "../../util/fastify-error-schema.js";
+import { extractGrants } from "../access/grants.js";
 import { getNoteText, openAnonymousNote } from "./service.js";
 
 export const notFound = { error: "NOTE_NOT_FOUND", message: "No note has this id." } as const;
@@ -57,7 +58,7 @@ export const notesRoutes: FastifyPluginAsyncZod = async (fastify) => {
       },
     },
     async (request, reply) => {
-      const note = await getNoteText(fastify.db, request.params.id, await getViewerId(request));
+      const note = await getNoteText(fastify.db, request.params.id, await getViewerId(request), extractGrants(request));
       if (!note) return reply.code(404).send(notFound);
       return note;
     },

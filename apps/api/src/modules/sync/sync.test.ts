@@ -7,8 +7,9 @@ import WebSocket from "ws";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
 import { buildApp } from "../../app.js";
-import { nodeContent } from "../../db/schema.js";
+import { nodeContent, nodeSecrets } from "../../db/schema.js";
 import { TEST_DATABASE_URL } from "../../test/database-url.js";
+import { GRANT_COOKIE_NAME, signGrant } from "../access/grants.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 let syncUrl: string;
@@ -410,8 +411,25 @@ describe("sync WebSocket connection checks", () => {
 
     const missingId = "44444444-4444-4444-8444-444444444444";
     const targets = [missingId, privateNote.id, secretNote.id, inheritedNote.id];
+    const invalidGrantCookie = `${GRANT_COOKIE_NAME}=bad.token`;
+    const staleGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: secretNote.id,
+      level: "write",
+      secretId: "99999999-9999-4999-8999-999999999999",
+    })}`;
+    const otherNodeGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: missingId,
+      level: "write",
+      secretId: "88888888-8888-4888-8888-888888888888",
+    })}`;
 
-    for (const headers of [undefined, { cookie: carolCookie }]) {
+    for (const headers of [
+      undefined,
+      { cookie: carolCookie },
+      { cookie: invalidGrantCookie },
+      { cookie: staleGrantCookie },
+      { cookie: otherNodeGrantCookie },
+    ]) {
       const missingValid = await rejectDetails(
         `${syncUrl}/${missingId}?ticket=${app.syncTickets.issue(missingId).ticket}`,
         headers,
@@ -455,6 +473,38 @@ describe("sync WebSocket connection checks", () => {
     await vi.waitFor(() => expect(bobClient.text.toString()).toBe("hello "));
     bobClient.text.insert(6, "world");
     await vi.waitFor(() => expect(ownerClient.text.toString()).toBe("hello world"));
+
+    // Valid write grant cookies unlock WebSocket sync for secretNote and inheritedNote under a secret folder.
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${privateFolder.id}/access/secrets/write`,
+      payload: { secret: "folder-write-passphrase" },
+      headers: { cookie: aliceCookie },
+    });
+    const secretRows = await app.db.select().from(nodeSecrets);
+    const noteSecretRow = secretRows.find((r) => r.nodeId === secretNote.id)!;
+    const folderSecretRow = secretRows.find((r) => r.nodeId === privateFolder.id)!;
+
+    const secretGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: secretNote.id,
+      level: "write",
+      secretId: noteSecretRow.secretId,
+    })}`;
+    const folderGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: privateFolder.id,
+      level: "write",
+      secretId: folderSecretRow.secretId,
+    })}`;
+
+    const secretOwner = await connect(secretNote.id, aliceCookie);
+    const secretGuest = await connect(secretNote.id, secretGrantCookie);
+    secretGuest.text.insert(0, "via-secret ");
+    await vi.waitFor(() => expect(secretOwner.text.toString()).toBe("via-secret "));
+
+    const inheritedOwner = await connect(inheritedNote.id, aliceCookie);
+    const inheritedGuest = await connect(inheritedNote.id, folderGrantCookie);
+    inheritedGuest.text.insert(0, "via-folder-secret");
+    await vi.waitFor(() => expect(inheritedOwner.text.toString()).toBe("via-folder-secret"));
   });
 
   it("refuses an id that is not a UUID before the upgrade with 400", async () => {

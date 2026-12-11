@@ -3,6 +3,8 @@ import type { VaultNode } from "@diamomd/shared/vaults";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../../app.js";
+import { nodeSecrets } from "../../db/schema.js";
+import { GRANT_COOKIE_NAME, signGrant } from "../access/grants.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 
@@ -100,7 +102,19 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     });
 
     const missingVaultId = "33333333-3333-4333-8333-333333333333";
-    for (const cookie of [undefined, carolCookie]) {
+    const invalidGrantCookie = `${GRANT_COOKIE_NAME}=bad.token`;
+    const staleGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: secretVault.id,
+      level: "read",
+      secretId: "99999999-9999-4999-8999-999999999999",
+    })}`;
+    const otherNodeGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: missingVaultId,
+      level: "read",
+      secretId: "88888888-8888-4888-8888-888888888888",
+    })}`;
+
+    for (const cookie of [undefined, carolCookie, invalidGrantCookie, staleGrantCookie, otherNodeGrantCookie]) {
       const { result: missingRes, queries: missingQueries } = await captureQueries(() =>
         app.inject({
           method: "GET",
@@ -235,7 +249,19 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
       headers: { cookie: aliceCookie },
     });
 
-    for (const cookie of [undefined, carolCookie]) {
+    const invalidUserGrantCookie = `${GRANT_COOKIE_NAME}=bad.token`;
+    const staleUserGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: secretOnly.id,
+      level: "read",
+      secretId: "99999999-9999-4999-8999-999999999999",
+    })}`;
+    const otherUserGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: "33333333-3333-4333-8333-333333333333",
+      level: "read",
+      secretId: "88888888-8888-4888-8888-888888888888",
+    })}`;
+
+    for (const cookie of [undefined, carolCookie, invalidUserGrantCookie, staleUserGrantCookie, otherUserGrantCookie]) {
       const { result: emptyRes, queries: emptyQueries } = await captureQueries(() =>
         app.inject({
           method: "GET",
@@ -332,5 +358,22 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     expectIdenticalResponse(afterAnon, beforeAnon);
     expectIdenticalResponse(afterCarol, beforeCarol);
     expect(afterAnon.json<{ nodes: VaultNode[] }>().nodes.map((n) => n.name)).toEqual(["sharednote"]);
+
+    // A valid grant cookie for secretDir reveals both secretDir and its descendant HiddenInSecret.
+    const [secretDirRow] = await app.db.select().from(nodeSecrets);
+    const dirGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: secretDir.id,
+      level: "read",
+      secretId: secretDirRow!.secretId,
+    })}`;
+    const unlockedList = await app.inject({
+      method: "GET",
+      url: `/api/vaults/${vault.id}/nodes`,
+      headers: { cookie: dirGrantCookie },
+    });
+    expect(unlockedList.statusCode).toBe(200);
+    const unlockedNames = unlockedList.json<{ nodes: VaultNode[] }>().nodes.map((n) => n.name);
+    expect(unlockedNames).toHaveLength(3);
+    expect(unlockedNames).toEqual(expect.arrayContaining(["secretdir", "sharednote", "hiddeninsecret"]));
   });
 });
