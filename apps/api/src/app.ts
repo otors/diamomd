@@ -4,6 +4,7 @@ import { serializerCompiler, validatorCompiler, type ZodTypeProvider } from "@fa
 import Fastify, { type FastifyBaseLogger, type FastifyReply } from "fastify";
 import { BODY_LIMIT_BYTES } from "./config/constants.js";
 import env from "./config/env.js";
+import { ResolveLimiter } from "./modules/access/resolve-limiter.js";
 import { UnlockLimiter } from "./modules/access/unlock-limiter.js";
 import appRoutes from "./modules/routes.js";
 import dbPlugin from "./plugins/db.js";
@@ -13,7 +14,12 @@ import syncPlugin from "./plugins/sync.js";
 import { logger as loggerInstance } from "./util/logger.js";
 
 export async function buildApp(
-  options: { loggerInstance?: FastifyBaseLogger; trustProxy?: boolean | number; unlockLimiter?: UnlockLimiter } = {},
+  options: {
+    loggerInstance?: FastifyBaseLogger;
+    trustProxy?: boolean | number;
+    unlockLimiter?: UnlockLimiter;
+    resolveLimiter?: ResolveLimiter;
+  } = {},
 ) {
   const trustProxySetting = options.trustProxy ?? env.TRUST_PROXY;
   const trustProxy =
@@ -33,6 +39,7 @@ export async function buildApp(
   app.setSerializerCompiler(serializerCompiler);
 
   app.decorate("unlockLimiter", options.unlockLimiter ?? new UnlockLimiter());
+  app.decorate("resolveLimiter", options.resolveLimiter ?? new ResolveLimiter());
   await app.register(cookie);
   await app.register(openApiPlugin);
   await app.register(dbPlugin);
