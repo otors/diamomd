@@ -281,4 +281,56 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     expect(await namesFor(bobCookie)).toEqual(["publictreasure", "onlyprivate"]);
     expect(await namesFor(aliceCookie)).toEqual(["publictreasure", "withsecret", "onlyprivate"]);
   });
+
+  it("produces identical vault listings whether a private folder (with or without secret) contains hidden paths or nothing", async () => {
+    const aliceCookie = await signUp("Alice");
+    const carolCookie = await signUp("Carol");
+
+    const vault = await createOwnedNode(null, "SameVault", true, aliceCookie);
+    await createOwnedNode(vault.id, "SharedNote", false, aliceCookie);
+
+    const privateDir = await createOwnedNode(vault.id, "PrivateDir", true, aliceCookie);
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${privateDir.id}/access`,
+      payload: { mode: "private" },
+      headers: { cookie: aliceCookie },
+    });
+
+    const secretDir = await createOwnedNode(vault.id, "SecretDir", true, aliceCookie);
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${secretDir.id}/access`,
+      payload: { mode: "private" },
+      headers: { cookie: aliceCookie },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/nodes/${secretDir.id}/access/secrets/read`,
+      payload: { secret: "folder-secret" },
+      headers: { cookie: aliceCookie },
+    });
+
+    const beforeAnon = await app.inject({ method: "GET", url: `/vaults/${vault.id}/nodes` });
+    const beforeCarol = await app.inject({
+      method: "GET",
+      url: `/vaults/${vault.id}/nodes`,
+      headers: { cookie: carolCookie },
+    });
+
+    await createOwnedNode(privateDir.id, "HiddenInPrivate", false, aliceCookie);
+    await createOwnedNode(secretDir.id, "HiddenInSecret", false, aliceCookie);
+
+    const afterAnon = await app.inject({ method: "GET", url: `/vaults/${vault.id}/nodes` });
+    const afterCarol = await app.inject({
+      method: "GET",
+      url: `/vaults/${vault.id}/nodes`,
+      headers: { cookie: carolCookie },
+    });
+
+    expect(afterAnon.statusCode).toBe(200);
+    expectIdenticalResponse(afterAnon, beforeAnon);
+    expectIdenticalResponse(afterCarol, beforeCarol);
+    expect(afterAnon.json<{ nodes: VaultNode[] }>().nodes.map((n) => n.name)).toEqual(["sharednote"]);
+  });
 });

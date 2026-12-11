@@ -41,6 +41,20 @@ export async function openVault(db: DrizzleDatabase, segment: ParsedName): Promi
   });
 }
 
+function compareVaultNodes(a: VaultNodeRow, b: VaultNodeRow): number {
+  const parentCmp =
+    a.parent_id === b.parent_id
+      ? 0
+      : a.parent_id === null
+        ? -1
+        : b.parent_id === null
+          ? 1
+          : a.parent_id < b.parent_id
+            ? -1
+            : 1;
+  return parentCmp || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+}
+
 export async function listVaultNodes(
   db: DrizzleDatabase,
   vaultId: string,
@@ -103,31 +117,9 @@ export async function listVaultNodes(
       filtered.push(row);
     }
 
-    rows = filtered.sort(
-      (a, b) =>
-        (a.parent_id === b.parent_id
-          ? 0
-          : a.parent_id === null
-            ? -1
-            : b.parent_id === null
-              ? 1
-              : a.parent_id < b.parent_id
-                ? -1
-                : 1) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-    );
+    rows = filtered.sort(compareVaultNodes);
   } else {
-    rows = [...rows].sort(
-      (a, b) =>
-        (a.parent_id === b.parent_id
-          ? 0
-          : a.parent_id === null
-            ? -1
-            : b.parent_id === null
-              ? 1
-              : a.parent_id < b.parent_id
-                ? -1
-                : 1) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-    );
+    rows = [...rows].sort(compareVaultNodes);
   }
 
   return rows.map((row) => ({
