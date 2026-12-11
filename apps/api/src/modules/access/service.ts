@@ -562,3 +562,66 @@ export async function getNodeAccessTree(
     tree: { rootNodeId, nodes: treeNodes },
   };
 }
+
+/** Valid argon2id hash with the same 64 MiB cost as `password.ts`, used to keep verify work constant. */
+const DUMMY_SECRET_HASH =
+  "$argon2id$v=19$m=65536,t=2,p=1$64rNx+w0TwdazdwEa9ZQTQ$XtSwmO6tiV2QBpD2aLfW2zLEaUo09UKonnpJLJtBQAc";
+
+export type VerifyNodeSecretResult = { status: "ok"; grant: SecretGrant } | { status: "invalid" };
+
+/**
+ * Verifies a secret against the governing node's applicable secrets.
+ * Always runs the same number of DB queries (2) and argon2id verifications
+ * (1 when `level` is specified, 2 when omitted) so missing, no-secret,
+ * inapplicable-mode, and wrong-secret paths are indistinguishable.
+ */
+export async function verifyNodeSecret(
+  db: DrizzleDatabase,
+  hasher: PasswordHasher,
+  {
+    nodeId,
+    viewerId,
+    secret,
+    level,
+  }: { nodeId: string; viewerId: string | null; secret: string; level?: SecretLevel | undefined },
+): Promise<VerifyNodeSecretResult> {
+  const chain = await loadAccessChain(db, nodeId);
+  const resolved = chain ? resolveAccess({ userId: viewerId, grants: [] }, chain) : null;
+  const governingNodeId = resolved?.governingNodeId ?? null;
+  const governingSettings =
+    governingNodeId !== null ? (chain?.nodes.find((node) => node.nodeId === governingNodeId)?.settings ?? null) : null;
+
+  // Query node_secrets even when governingNodeId is null so missing and hidden nodes execute identical queries.
+  const secretRows = await db
+    .select({ level: nodeSecrets.level, hash: nodeSecrets.hash, secretId: nodeSecrets.secretId })
+    .from(nodeSecrets)
+    .where(eq(nodeSecrets.nodeId, governingNodeId ?? nodeId));
+
+  // P11: when blacklist is loaded from DB, resolveAccess sets canRaiseWithSecret=false
+  // (via mayUseSecrets) for anonymous or blocked users.
+  // TODO(P11): if governingSettings has a blacklist and viewerId === null, prompt login.
+  const secretsAllowed =
+    resolved !== null &&
+    governingNodeId !== null &&
+    governingSettings !== null &&
+    (resolved.isOwner || resolved.canRaiseWithSecret || resolved.level === "write");
+
+  const rowByLevel = new Map(secretRows.map((row) => [row.level, row]));
+  const levelsToCheck: readonly SecretLevel[] = level ? [level] : ["write", "read"];
+
+  let matchedGrant: SecretGrant | null = null;
+  for (const candidateLevel of levelsToCheck) {
+    const row = rowByLevel.get(candidateLevel);
+    const applicable =
+      secretsAllowed &&
+      governingSettings !== null &&
+      fitsMode(governingSettings.mode, candidateLevel) &&
+      row !== undefined;
+    const matched = await hasher.verify(secret, applicable ? row.hash : DUMMY_SECRET_HASH);
+    if (applicable && matched && matchedGrant === null) {
+      matchedGrant = { nodeId: governingNodeId, level: candidateLevel, secretId: row.secretId };
+    }
+  }
+
+  return matchedGrant ? { status: "ok", grant: matchedGrant } : { status: "invalid" };
+}
