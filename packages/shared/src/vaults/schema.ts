@@ -183,6 +183,9 @@ export const SECRET_WINDOW_MS_PER_NODE_IP = 15 * 60 * 1000;
 /** Provisional global-per-node limit (summed across all IPs); not specified in P5. */
 export const SECRET_MAX_ATTEMPTS_PER_NODE = 50;
 export const SECRET_WINDOW_MS_PER_NODE = 60 * 60 * 1000;
+/** Provisional global-per-IP limit (summed across all nodes); not specified in P5. */
+export const SECRET_MAX_ATTEMPTS_PER_IP = 100;
+export const SECRET_WINDOW_MS_PER_IP = 60 * 60 * 1000;
 
 export const secretLevelSchema = z
   .enum(SECRET_LEVELS)
@@ -195,6 +198,32 @@ export const nodeSecretParamsSchema = z.object({
 
 export const setNodeSecretBodySchema = z.object({
   secret: z.string().min(SECRET_MIN_LENGTH).max(SECRET_MAX_LENGTH),
+});
+
+export const unlockNodeBodySchema = z.object({
+  secret: z.string().min(1).max(SECRET_MAX_LENGTH),
+  level: secretLevelSchema.optional(),
+});
+
+export const unlockNodeResponseSchema = z.object({
+  level: secretLevelSchema,
+});
+
+export const invalidSecretErrorSchema = z.object({
+  error: z.literal("INVALID_SECRET"),
+  message: z.string(),
+  remainingAttempts: z.number().int().min(0),
+});
+
+export const rateLimitedErrorSchema = z.object({
+  error: z.literal("RATE_LIMITED"),
+  message: z.string(),
+  retryAfterSeconds: z.number().int().positive(),
+});
+
+export const serviceUnavailableErrorSchema = z.object({
+  error: z.literal("TOO_BUSY"),
+  message: z.string(),
 });
 
 export const secretConflictErrorSchema = z.object({
@@ -270,6 +299,11 @@ export type NodeAccessTreeResponse = z.infer<typeof nodeAccessTreeResponseSchema
 export type SecretLevel = z.infer<typeof secretLevelSchema>;
 export type NodeSecretParams = z.infer<typeof nodeSecretParamsSchema>;
 export type SetNodeSecretBody = z.infer<typeof setNodeSecretBodySchema>;
+export type UnlockNodeBody = z.infer<typeof unlockNodeBodySchema>;
+export type UnlockNodeResponse = z.infer<typeof unlockNodeResponseSchema>;
+export type InvalidSecretError = z.infer<typeof invalidSecretErrorSchema>;
+export type RateLimitedError = z.infer<typeof rateLimitedErrorSchema>;
+export type ServiceUnavailableError = z.infer<typeof serviceUnavailableErrorSchema>;
 export type SecretConflictError = z.infer<typeof secretConflictErrorSchema>;
 export type AllowlistLevel = z.infer<typeof allowlistLevelSchema>;
 export type NodeAllowlistParams = z.infer<typeof nodeAllowlistParamsSchema>;
