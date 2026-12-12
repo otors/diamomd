@@ -13,13 +13,15 @@ export type { ConnectionStatus, PermanentSyncError, YjsRoom };
 
 export type UseYjsRoomResult = YjsRoomState;
 
-type RoomState = { noteId: string } & YjsRoomState;
+type RoomState = { noteId: string; readOnly: boolean } & YjsRoomState;
 
 /** Connects a note's Yjs document and WebSocket provider for the active `noteId`. */
 export function useYjsRoom(
   noteId: string | null,
   requestSyncTicket: NodeSource["requestSyncTicket"],
+  options?: { readOnly?: boolean },
 ): UseYjsRoomResult {
+  const readOnly = Boolean(options?.readOnly);
   const [state, setState] = useState<RoomState | null>(null);
 
   useEffect(() => {
@@ -30,16 +32,16 @@ export function useYjsRoom(
       serverUrl: `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${API_PREFIX}/sync`,
       requestSyncTicket,
       lifecycleTarget: window,
-      onStateChange: (next) => setState({ noteId, ...next }),
+      onStateChange: (next) => setState({ noteId, readOnly, ...next }),
     });
 
     return () => {
       cleanup();
-      setState((current) => (current?.noteId === noteId ? null : current));
+      setState((current) => (current?.noteId === noteId && current.readOnly === readOnly ? null : current));
     };
-  }, [noteId, requestSyncTicket]);
+  }, [noteId, requestSyncTicket, readOnly]);
 
-  if (!noteId || state?.noteId !== noteId) {
+  if (!noteId || state?.noteId !== noteId || state.readOnly !== readOnly) {
     return {
       room: null,
       synced: false,

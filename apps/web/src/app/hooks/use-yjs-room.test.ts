@@ -328,4 +328,38 @@ describe("createYjsRoomConnection", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(requestSyncTicket).toHaveBeenCalledTimes(2);
   });
+
+  it("(g) replaces the read-only connection cleanly with a single new write connection on unlock without reconnecting the old one", async () => {
+    const requestSyncTicket = vi
+      .fn()
+      .mockResolvedValueOnce({ ticket: "read-ticket", expiresAt: new Date(Date.now() + 30_000).toISOString() })
+      .mockResolvedValueOnce({ ticket: "write-ticket", expiresAt: new Date(Date.now() + 30_000).toISOString() });
+    const providers = setupTestProvider();
+
+    const readConn = startConnection(requestSyncTicket, providers.createProvider);
+    await flushMicrotasks();
+    const readHandle = providers.latest();
+    readHandle.emitStatus("connected");
+    readHandle.emitSync(true);
+    expect(readConn.state().initialized).toBe(true);
+
+    // Unlock flips readOnly -> useYjsRoom cleans up old connection and opens a single new one.
+    readConn.cleanup();
+    expect(readHandle.destroySpy).toHaveBeenCalledTimes(1);
+
+    const writeConn = startConnection(requestSyncTicket, providers.createProvider);
+    await flushMicrotasks();
+    const writeHandle = providers.latest();
+    writeHandle.emitStatus("connected");
+    writeHandle.emitSync(true);
+
+    expect(requestSyncTicket).toHaveBeenCalledTimes(2);
+    expect(writeHandle.provider.params).toEqual({ ticket: "write-ticket" });
+    expect(writeConn.state().initialized).toBe(true);
+
+    // Old connection never schedules a reconnect.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(requestSyncTicket).toHaveBeenCalledTimes(2);
+    writeConn.cleanup();
+  });
 });
