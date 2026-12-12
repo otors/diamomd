@@ -9,8 +9,8 @@ import {
   SyncStatusBannerView,
 } from "./sync-status-banner";
 
-function renderBanner(permanentError: PermanentSyncError | null, showReconnecting: boolean): string {
-  return renderToStaticMarkup(createElement(SyncStatusBannerView, { permanentError, showReconnecting }));
+function renderBanner(permanentError: PermanentSyncError | null, showReconnecting: boolean, readOnly = false): string {
+  return renderToStaticMarkup(createElement(SyncStatusBannerView, { permanentError, showReconnecting, readOnly }));
 }
 
 describe("SyncStatusBanner", () => {
@@ -83,5 +83,19 @@ describe("SyncStatusBanner", () => {
 
   it("renders nothing when connected and without permanentError", () => {
     expect(renderBanner(null, false)).toBe("");
+  });
+
+  it("omits misleading save messages when readOnly is true", () => {
+    const reconnecting = renderBanner(null, true, true);
+    expect(reconnecting).toContain("Reconnecting… Live updates will resume once the connection is restored.");
+    expect(reconnecting).not.toContain("Your changes");
+
+    const notFound = renderBanner("not_found", false, true);
+    expect(notFound).toContain("This note no longer exists. The text remains visible.");
+    expect(notFound).not.toContain("will not be saved");
+
+    const lost = renderBanner("forbidden", false, true);
+    expect(lost).toContain("You no longer have access to this note. The text remains visible.");
+    expect(lost).not.toContain("will not be saved");
   });
 });

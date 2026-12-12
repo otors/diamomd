@@ -17,11 +17,15 @@ export function shouldShowReconnecting({
   return initialized && status !== "connected" && permanentError === null;
 }
 
-export function getPermanentErrorMessage(reason: PermanentSyncError): string {
+export function getPermanentErrorMessage(reason: PermanentSyncError, readOnly = false): string {
   if (reason === "not_found") {
-    return "This note no longer exists. The text remains visible, but your changes will not be saved.";
+    return readOnly
+      ? "This note no longer exists. The text remains visible."
+      : "This note no longer exists. The text remains visible, but your changes will not be saved.";
   }
-  return "You no longer have access to this note. The text remains visible, but your changes will not be saved.";
+  return readOnly
+    ? "You no longer have access to this note. The text remains visible."
+    : "You no longer have access to this note. The text remains visible, but your changes will not be saved.";
 }
 
 /**
@@ -64,15 +68,19 @@ export function createReconnectDelayTracker(onChange: (visible: boolean) => void
 export function SyncStatusBannerView({
   permanentError,
   showReconnecting,
+  readOnly = false,
 }: {
   permanentError: PermanentSyncError | null;
   showReconnecting: boolean;
+  readOnly?: boolean;
 }) {
   if (permanentError) {
     return (
       <Alert variant="destructive" className="rounded-none border-x-0 border-t-0 bg-destructive/10">
         <TriangleAlert aria-hidden />
-        <AlertDescription className="text-destructive">{getPermanentErrorMessage(permanentError)}</AlertDescription>
+        <AlertDescription className="text-destructive">
+          {getPermanentErrorMessage(permanentError, readOnly)}
+        </AlertDescription>
       </Alert>
     );
   }
@@ -85,7 +93,11 @@ export function SyncStatusBannerView({
         className="flex items-center justify-center gap-2 border-b border-border bg-muted/50 px-4 py-1.5 text-xs text-muted-foreground"
       >
         <WifiOff className="size-3.5 shrink-0" aria-hidden />
-        <span>Reconnecting… Your changes will sync once the connection is restored.</span>
+        <span>
+          {readOnly
+            ? "Reconnecting… Live updates will resume once the connection is restored."
+            : "Reconnecting… Your changes will sync once the connection is restored."}
+        </span>
       </div>
     );
   }
@@ -97,10 +109,12 @@ export function SyncStatusBanner({
   initialized,
   status,
   permanentError,
+  readOnly = false,
 }: {
   initialized: boolean;
   status: ConnectionStatus;
   permanentError: PermanentSyncError | null;
+  readOnly?: boolean;
 }) {
   const active = shouldShowReconnecting({ initialized, status, permanentError });
   const [delayedVisible, setDelayedVisible] = useState(false);
@@ -113,5 +127,11 @@ export function SyncStatusBanner({
     };
   }, [active]);
 
-  return <SyncStatusBannerView permanentError={permanentError} showReconnecting={active && delayedVisible} />;
+  return (
+    <SyncStatusBannerView
+      permanentError={permanentError}
+      showReconnecting={active && delayedVisible}
+      readOnly={readOnly}
+    />
+  );
 }

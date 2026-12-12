@@ -120,4 +120,23 @@ describe("MarkdownEditor", () => {
     expect(lockedState.readOnly).toBe(true);
     expect(lockedState.doc.toString()).toBe("unsaved local text");
   });
+
+  it("creates read-only EditorState that preserves cursor/selection and generates no Yjs updates", () => {
+    const room = createFakeRoom();
+    room.ytext.insert(0, "hello world");
+    const updates: Uint8Array[] = [];
+    room.ytext.doc?.on("update", (u: Uint8Array) => updates.push(u));
+
+    const compartment = new Compartment();
+    const state = createMarkdownEditorState(room, compartment, true);
+    expect(state.readOnly).toBe(true);
+    expect(state.doc.toString()).toBe("hello world");
+
+    // Selection still works in read-only mode without mutating Y.Doc.
+    const selected = state.update({ selection: { anchor: 0, head: 5 } }).state;
+    expect(selected.selection.main.from).toBe(0);
+    expect(selected.selection.main.to).toBe(5);
+    expect(selected.sliceDoc(selected.selection.main.from, selected.selection.main.to)).toBe("hello");
+    expect(updates).toEqual([]);
+  });
 });

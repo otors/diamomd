@@ -107,12 +107,14 @@ export function MarkdownEditor({
   noteId,
   yjsRoom,
   requestSyncTicket,
+  readOnly = false,
   onTextChange,
   className,
 }: {
   noteId: string | null;
   yjsRoom?: UseYjsRoomResult;
   requestSyncTicket: NodeSource["requestSyncTicket"];
+  readOnly?: boolean;
   onTextChange?: (text: string) => void;
   className?: string;
 }) {
@@ -120,20 +122,21 @@ export function MarkdownEditor({
   const viewRef = useRef<EditorView | null>(null);
   const readOnlyCompartmentRef = useRef(new Compartment());
   const onTextChangeRef = useRef(onTextChange);
-  const internalRoom = useYjsRoom(yjsRoom ? null : noteId, requestSyncTicket);
+  const internalRoom = useYjsRoom(yjsRoom ? null : noteId, requestSyncTicket, { readOnly });
   const { room, initialized, permanentError, error } = yjsRoom ?? internalRoom;
-  const permanentErrorRef = useRef(permanentError);
+  const effectiveReadOnly = Boolean(readOnly || permanentError);
+  const effectiveReadOnlyRef = useRef(effectiveReadOnly);
 
   useEffect(() => {
     onTextChangeRef.current = onTextChange;
   }, [onTextChange]);
 
   useEffect(() => {
-    permanentErrorRef.current = permanentError;
+    effectiveReadOnlyRef.current = effectiveReadOnly;
     viewRef.current?.dispatch({
-      effects: readOnlyCompartmentRef.current.reconfigure(EditorState.readOnly.of(Boolean(permanentError))),
+      effects: readOnlyCompartmentRef.current.reconfigure(EditorState.readOnly.of(effectiveReadOnly)),
     });
-  }, [permanentError]);
+  }, [effectiveReadOnly]);
 
   // Cria a view uma única vez após o primeiro sync (`initialized`); quedas posteriores não a destroem.
   useEffect(() => {
@@ -142,7 +145,7 @@ export function MarkdownEditor({
 
     const view = new EditorView({
       parent: host,
-      state: createMarkdownEditorState(room, readOnlyCompartmentRef.current, Boolean(permanentErrorRef.current)),
+      state: createMarkdownEditorState(room, readOnlyCompartmentRef.current, effectiveReadOnlyRef.current),
     });
     viewRef.current = view;
 
