@@ -4,7 +4,7 @@ import {
   syncQuerySchema,
   syncTicketResponseSchema,
 } from "@diamomd/shared/notes";
-import { Forbidden, NotFound, Unauthorized } from "@diamomd/sync";
+import { NotFound, Unauthorized } from "@diamomd/sync";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import type { WebSocket } from "ws";
 import { fastifyErrorSchema } from "../../util/fastify-error-schema.js";
@@ -90,20 +90,17 @@ export const syncRoutes: FastifyPluginAsyncZod = async (fastify) => {
         rejectSocket(socket, NotFound.code, NotFound.reason);
         return;
       }
-      if (access === "forbidden") {
-        rejectSocket(socket, Forbidden.code, Forbidden.reason);
-        return;
-      }
 
-      const connection = fastify.sync.handleConnection(
-        {
-          send: (data) => {
-            if (socket.readyState === socket.OPEN) socket.send(data);
-          },
-          close: (code, reason) => socket.close(code, reason),
+      const syncSocket = {
+        send: (data: Uint8Array) => {
+          if (socket.readyState === socket.OPEN) socket.send(data);
         },
-        id,
-      );
+        close: (code?: number, reason?: string) => socket.close(code, reason),
+      };
+      const connection =
+        access === "read"
+          ? fastify.sync.handleConnection(syncSocket, id, { readOnly: true })
+          : fastify.sync.handleConnection(syncSocket, id);
       socket.on("message", (data) => {
         if (Buffer.isBuffer(data)) connection.handleMessage(data);
       });

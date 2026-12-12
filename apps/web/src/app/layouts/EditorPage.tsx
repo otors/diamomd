@@ -406,9 +406,8 @@ function EditorPage({
   const canEdit = source.canEditNote ?? vault.canEdit;
   const isOwner = Boolean(source.isOwner);
   const readyNote = note.load.status === "ready" ? note.load.note : undefined;
-  // TODO(R8): once the sync server supports read-only connections, connect sync even when `canEdit` is false.
-  const syncNoteId = canEdit ? (readyNote?.id ?? null) : null;
-  const yjsRoom = useYjsRoom(syncNoteId, source.requestSyncTicket);
+  const syncNoteId = readyNote?.id ?? null;
+  const yjsRoom = useYjsRoom(syncNoteId, source.requestSyncTicket, { readOnly: !canEdit });
 
   const [readOnlyNoteId, setReadOnlyNoteId] = useState<string | null>(null);
   if (!canEdit && readyNote?.id && readOnlyNoteId !== readyNote.id) {
@@ -417,6 +416,7 @@ function EditorPage({
     setReadOnlyNoteId(null);
   }
   const keepPreviewDuringSyncUnlock = canEdit && !yjsRoom.initialized && readyNote?.id === readOnlyNoteId;
+  const showReadOnlyInitialPreview = !canEdit && !yjsRoom.initialized;
 
   const handledSyncLossRef = useRef<string | null>(null);
   useEffect(() => {
@@ -938,25 +938,28 @@ function EditorPage({
                   />
                 ) : (
                   <>
-                    {onUnlockEditing && (
+                    {(!canEdit || onUnlockEditing) && (
                       <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
-                        <span className="text-sm text-muted-foreground">Public · Read only</span>
-                        <Button type="button" size="sm" onClick={onUnlockEditing}>
-                          Unlock editing
-                        </Button>
+                        <span className="text-sm text-muted-foreground">
+                          {onUnlockEditing ? "Public · Read only" : "Read only"}
+                        </span>
+                        {onUnlockEditing && (
+                          <Button type="button" size="sm" onClick={onUnlockEditing}>
+                            Unlock editing
+                          </Button>
+                        )}
                       </div>
                     )}
-                    {canEdit && (
-                      <SyncStatusBanner
-                        initialized={yjsRoom.initialized}
-                        status={yjsRoom.status}
-                        permanentError={yjsRoom.permanentError}
-                      />
-                    )}
+                    <SyncStatusBanner
+                      initialized={yjsRoom.initialized}
+                      status={yjsRoom.status}
+                      permanentError={yjsRoom.permanentError}
+                      readOnly={!canEdit}
+                    />
                     <div className="relative flex min-h-0 flex-1 flex-col">
                       {/* Flutua no canto do painel (fora do fluxo) para a área de escrita ficar colada nas abas.
                         Em painéis estreitos a coluna de texto encosta na borda; aí o switch sai da frente da barra de rolagem. */}
-                      {canEdit && (
+                      {(canEdit || yjsRoom.initialized) && (
                         <div className="absolute top-2.5 right-4 z-10 flex items-center gap-1.5 @max-[920px]:right-[calc((100cqw-min(760px,100cqw-64px))/2+1.25rem)]">
                           {previewing && (
                             <TooltipProvider>
@@ -990,23 +993,22 @@ function EditorPage({
                           <ViewModeSwitch previewing={previewing} onPreviewingChange={setPreviewing} />
                         </div>
                       )}
-                      {canEdit && (
-                        /* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
-                        O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */
-                        <MarkdownEditor
-                          key={readyNote ? readyNote.id : activeTab}
-                          noteId={readyNote?.id ?? null}
-                          yjsRoom={yjsRoom}
-                          requestSyncTicket={source.requestSyncTicket}
-                          onTextChange={readyNote ? (text) => setLiveText({ noteId: readyNote.id, text }) : undefined}
-                          className={cn(
-                            "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
-                            (previewing || keepPreviewDuringSyncUnlock) && "hidden",
-                          )}
-                        />
-                      )}
+                      {/* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
+                      O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */}
+                      <MarkdownEditor
+                        key={readyNote ? readyNote.id : activeTab}
+                        noteId={readyNote?.id ?? null}
+                        yjsRoom={yjsRoom}
+                        requestSyncTicket={source.requestSyncTicket}
+                        readOnly={!canEdit}
+                        onTextChange={readyNote ? (text) => setLiveText({ noteId: readyNote.id, text }) : undefined}
+                        className={cn(
+                          "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
+                          (previewing || keepPreviewDuringSyncUnlock || showReadOnlyInitialPreview) && "hidden",
+                        )}
+                      />
                       {/* Mesma rolagem nativa do editor: a barra fica na borda da coluna de escrita, não do painel. */}
-                      {(!canEdit || previewing || keepPreviewDuringSyncUnlock) && (
+                      {(previewing || keepPreviewDuringSyncUnlock || showReadOnlyInitialPreview) && (
                         <div
                           tabIndex={0}
                           aria-label="Viewer"

@@ -15,6 +15,10 @@ export interface SyncServerOptions {
   shutdownFlushTimeoutMs?: number;
 }
 
+export interface HandleConnectionOptions {
+  readOnly?: boolean;
+}
+
 const closedConnection: SyncConnection = { handleMessage() {}, handleClose() {} };
 
 export class SyncServer {
@@ -48,7 +52,7 @@ export class SyncServer {
   }
 
   /** The caller must have checked access to `documentName` already. */
-  handleConnection(socket: SyncSocket, documentName: string): SyncConnection {
+  handleConnection(socket: SyncSocket, documentName: string, options?: HandleConnectionOptions): SyncConnection {
     // An upgrade whose access check was still running when shutdown began can arrive after destroy().
     if (this.#destroyed) {
       socket.close(ServerShutdown.code, ServerShutdown.reason);
@@ -56,8 +60,12 @@ export class SyncServer {
     }
 
     const document = this.#getOrCreateDocument(documentName);
-    const connection = new Connection(socket, document, this.#idleTimeoutMs, (closed) =>
-      this.#removeConnection(document, closed),
+    const connection = new Connection(
+      socket,
+      document,
+      this.#idleTimeoutMs,
+      (closed) => this.#removeConnection(document, closed),
+      options?.readOnly ?? false,
     );
     if (document.loading) document.addWaitingConnection(connection);
     else connection.attach();

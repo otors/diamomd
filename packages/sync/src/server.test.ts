@@ -1,14 +1,14 @@
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { applyAwarenessUpdate, Awareness } from "y-protocols/awareness";
-import { readSyncMessage } from "y-protocols/sync";
+import { readSyncMessage, writeSyncStep2 } from "y-protocols/sync";
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import * as Y from "yjs";
 import { ConnectionTimeout, InternalError, ResetConnection, ServerShutdown } from "./close-events.js";
 import type { SyncConnection } from "./connection.js";
 import { awarenessMessage, MessageType, syncStep1Message, updateMessage } from "./messages.js";
 import type { PersistenceErrorContext, SyncPersistence } from "./persistence.js";
-import { SyncServer, type SyncServerOptions } from "./server.js";
+import { SyncServer, type HandleConnectionOptions, type SyncServerOptions } from "./server.js";
 
 interface AwarenessChanges {
   added: number[];
@@ -28,7 +28,7 @@ class TestClient {
   readonly #toServer: Uint8Array[] = [];
   readonly connection: SyncConnection;
 
-  constructor(server: SyncServer, documentName: string) {
+  constructor(server: SyncServer, documentName: string, options?: HandleConnectionOptions) {
     this.awareness.setLocalState(null);
     this.connection = server.handleConnection(
       {
@@ -38,6 +38,7 @@ class TestClient {
         },
       },
       documentName,
+      options,
     );
     this.doc.on("update", (update: Uint8Array, origin: unknown) => {
       if (origin !== this) this.#toServer.push(updateMessage(update));
@@ -156,8 +157,8 @@ class MemoryPersistence implements SyncPersistence {
 let server: SyncServer;
 const clients: TestClient[] = [];
 
-function connect(documentName = "note") {
-  const client = new TestClient(server, documentName);
+function connect(documentName = "note", options?: HandleConnectionOptions) {
+  const client = new TestClient(server, documentName, options);
   clients.push(client);
   return client;
 }
@@ -596,5 +597,179 @@ describe("SyncServer saving documents", () => {
     const b = connect();
     await flush();
     expect(b.text.toString()).toBe("survives");
+  });
+});
+
+describe("read-only connections", () => {
+  function syncStep2Message(doc: Y.Doc): Uint8Array {
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, MessageType.Sync);
+    writeSyncStep2(encoder, doc);
+    return encoding.toUint8Array(encoder);
+  }
+
+  function spoofedAwarenessMessage(clientId: number, clock: number, state: Record<string, unknown> | null): Uint8Array {
+    const inner = encoding.createEncoder();
+    encoding.writeVarUint(inner, 1);
+    encoding.writeVarUint(inner, clientId);
+    encoding.writeVarUint(inner, clock);
+    encoding.writeVarString(inner, JSON.stringify(state));
+
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, MessageType.Awareness);
+    encoding.writeVarUint8Array(encoder, encoding.toUint8Array(inner));
+    return encoding.toUint8Array(encoder);
+  }
+
+  it("silently discards SyncStep2 and Update from a tampered read-only client without touching doc, peers, or persistence", async () => {
+    vi.useFakeTimers();
+    const persistence = new MemoryPersistence();
+    persistence.storeText("note", "original");
+    server = new SyncServer({ persistence, saveDebounceMs: 100 });
+
+    const writer = connect("note");
+    const reader = connect("note", { readOnly: true });
+    await vi.advanceTimersByTimeAsync(0);
+    settle();
+
+    expect(reader.text.toString()).toBe("original");
+    expect(writer.text.toString()).toBe("original");
+
+    // Tampered read-only client mutates its local doc (generates Update) and also sends a forged SyncStep2.
+    reader.text.insert(0, "tampered ");
+    const forgedDoc = new Y.Doc();
+    forgedDoc.getText("content").insert(0, "forged-step2 ");
+    reader.connection.handleMessage(syncStep2Message(forgedDoc));
+    forgedDoc.destroy();
+    settle();
+
+    // Connection stays open (silent discard), writer never receives tampered/forged edits, persistence is untouched.
+    expect(reader.closedWith).toBeUndefined();
+    expect(writer.text.toString()).toBe("original");
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(persistence.stores).toEqual([]);
+
+    // Reconnecting as a writer still loads the original content.
+    reader.leave();
+    writer.leave();
+    const writer2 = connect("note");
+    await vi.advanceTimersByTimeAsync(0);
+    settle();
+    expect(writer2.text.toString()).toBe("original");
+  });
+
+  it("discards SyncStep2 and Update queued during document loading and immediately after attach", async () => {
+    const persistence = new MemoryPersistence();
+    persistence.storeText("note", "loaded");
+    persistence.hold();
+    server = new SyncServer({ persistence });
+
+    const reader = connect("note", { readOnly: true });
+    reader.text.insert(0, "queued-update ");
+    const forgedDoc = new Y.Doc();
+    forgedDoc.getText("content").insert(0, "queued-step2 ");
+    // Both queued-update (from doc.on('update')) and forged SyncStep2 arrive before load finishes.
+    reader.connection.handleMessage(syncStep2Message(forgedDoc));
+    forgedDoc.destroy();
+    reader.pump();
+
+    persistence.release();
+    await flush();
+
+    // First message right after attach is also filtered.
+    const postAttachDoc = new Y.Doc();
+    postAttachDoc.getText("content").insert(0, "post-attach ");
+    reader.connection.handleMessage(syncStep2Message(postAttachDoc));
+    postAttachDoc.destroy();
+    settle();
+
+    expect(reader.closedWith).toBeUndefined();
+    const writer = connect("note");
+    settle();
+    expect(writer.text.toString()).toBe("loaded");
+    expect(persistence.stores).toEqual([]);
+  });
+
+  it("delivers writer changes to read-only clients and lets them answer SyncStep1 without closing", () => {
+    server = new SyncServer();
+    const writer = connect("note");
+    const reader = connect("note", { readOnly: true });
+    settle();
+
+    // Reader received server's SyncStep1 and replied with SyncStep2 during settle(), staying open.
+    expect(reader.closedWith).toBeUndefined();
+
+    writer.text.insert(0, "hello world");
+    settle();
+
+    expect(reader.text.toString()).toBe("hello world");
+    expect(reader.closedWith).toBeUndefined();
+  });
+
+  it("allows read-only clients to share their own awareness and QueryAwareness, but ignores updates targeting other clientIDs", () => {
+    server = new SyncServer();
+    const writer = connect("note");
+    const reader = connect("note", { readOnly: true });
+    settle();
+
+    writer.setPresence({ name: "Alice", cursor: 1 });
+    reader.setPresence({ name: "Bob", cursor: 2 });
+    settle();
+
+    expect(writer.awareness.getStates().get(reader.doc.clientID)).toEqual({ name: "Bob", cursor: 2 });
+    expect(reader.awareness.getStates().get(writer.doc.clientID)).toEqual({ name: "Alice", cursor: 1 });
+
+    // Tampered read-only client tries to overwrite and then delete writer's awareness state.
+    reader.connection.handleMessage(spoofedAwarenessMessage(writer.doc.clientID, 999, { name: "Hijacked" }));
+    reader.connection.handleMessage(spoofedAwarenessMessage(writer.doc.clientID, 1000, null));
+    settle();
+
+    expect(writer.awareness.getStates().get(writer.doc.clientID)).toEqual({ name: "Alice", cursor: 1 });
+    expect(reader.closedWith).toBeUndefined();
+
+    // Mixed awareness update: own clientID is accepted while other's clientID is dropped.
+    const mixed = encoding.createEncoder();
+    encoding.writeVarUint(mixed, 2);
+    encoding.writeVarUint(mixed, reader.doc.clientID);
+    encoding.writeVarUint(mixed, 10);
+    encoding.writeVarString(mixed, JSON.stringify({ name: "Bob", cursor: 5 }));
+    encoding.writeVarUint(mixed, writer.doc.clientID);
+    encoding.writeVarUint(mixed, 1001);
+    encoding.writeVarString(mixed, JSON.stringify({ name: "Hijacked2" }));
+    const msg = encoding.createEncoder();
+    encoding.writeVarUint(msg, MessageType.Awareness);
+    encoding.writeVarUint8Array(msg, encoding.toUint8Array(mixed));
+    reader.connection.handleMessage(encoding.toUint8Array(msg));
+    settle();
+
+    expect(writer.awareness.getStates().get(reader.doc.clientID)).toEqual({ name: "Bob", cursor: 5 });
+    expect(writer.awareness.getStates().get(writer.doc.clientID)).toEqual({ name: "Alice", cursor: 1 });
+
+    // QueryAwareness still works for read-only.
+    const beforeCount = reader.receivedTypes.filter((t) => t === MessageType.Awareness).length;
+    const query = encoding.createEncoder();
+    encoding.writeVarUint(query, MessageType.QueryAwareness);
+    reader.connection.handleMessage(encoding.toUint8Array(query));
+    settle();
+    const afterCount = reader.receivedTypes.filter((t) => t === MessageType.Awareness).length;
+    expect(afterCount).toBeGreaterThan(beforeCount);
+  });
+
+  it("closes a read-only connection with ResetConnection on unknown sync subtype or malformed message", () => {
+    server = new SyncServer();
+    const reader = connect("note", { readOnly: true });
+    settle();
+
+    const unknownSync = encoding.createEncoder();
+    encoding.writeVarUint(unknownSync, MessageType.Sync);
+    encoding.writeVarUint(unknownSync, 99);
+    reader.connection.handleMessage(encoding.toUint8Array(unknownSync));
+    expect(reader.closedWith).toEqual(ResetConnection);
+
+    const reader2 = connect("note", { readOnly: true });
+    settle();
+    reader2.connection.handleMessage(new Uint8Array([MessageType.Awareness, 0xff]));
+    expect(reader2.closedWith).toEqual(ResetConnection);
   });
 });

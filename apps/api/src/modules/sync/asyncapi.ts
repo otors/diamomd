@@ -24,8 +24,7 @@ upgrade and close the socket without loading the note:
 | Code | Reason | Cause |
 |---|---|---|
 | 4401 | \`unauthorized\` | The ticket is missing, already used, expired or for another note. Same answer for every id. |
-| 4403 | \`forbidden\` | The ticket is valid, but the viewer does not have write access to the note. |
-| 4404 | \`note_not_found\` | The ticket is valid, but the note no longer exists. |
+| 4404 | \`note_not_found\` | The ticket is valid, but the note no longer exists or is not visible to the viewer. |
 
 ## Close codes
 | Code | Meaning |

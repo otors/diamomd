@@ -151,7 +151,7 @@ describe("P6 end-to-end secret unlock over real HTTP and WebSocket", () => {
       expect(await readUnlockRes.json()).toEqual({ level: "read" });
       const readCookie = cookiePair(readUnlockRes.headers.get("set-cookie"));
 
-      // 4. Read grant opens folderA and childA, but NOT sibling folderB/childB, and NOT sync-ticket/WS.
+      // 4. Read grant opens folderA and childA (read-only sync), but NOT sibling folderB/childB.
       expect((await fetch(`${baseUrl}/notes/${childA.id}`, { headers: { cookie: readCookie } })).status).toBe(200);
       expect((await fetch(`${baseUrl}/notes/${childB.id}`, { headers: { cookie: readCookie } })).status).toBe(404);
       expect(
@@ -165,10 +165,14 @@ describe("P6 end-to-end secret unlock over real HTTP and WebSocket", () => {
       expect(
         (await fetch(`${baseUrl}/notes/${childA.id}/sync-ticket`, { method: "POST", headers: { cookie: readCookie } }))
           .status,
+      ).toBe(200);
+      expect(
+        (await fetch(`${baseUrl}/notes/${childB.id}/sync-ticket`, { method: "POST", headers: { cookie: readCookie } }))
+          .status,
       ).toBe(404);
       expect(
-        await wsRejectDetails(`${syncUrl}/${childA.id}?ticket=${app.syncTickets.issue(childA.id).ticket}`, readCookie),
-      ).toEqual({ code: 4403, reason: "forbidden" });
+        await wsRejectDetails(`${syncUrl}/${childB.id}?ticket=${app.syncTickets.issue(childB.id).ticket}`, readCookie),
+      ).toEqual({ code: 4404, reason: "note_not_found" });
 
       // 5. Unlock with write secret -> sync-ticket & real WebSocket sync work.
       const writeUnlockRes = await fetch(`${baseUrl}/users/Alice/treasures/Work/unlock`, {

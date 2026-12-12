@@ -47,6 +47,17 @@ export class SyncDocument {
     this.#connections.set(connection, new Set());
   }
 
+  hasAwarenessClient(connection: Connection, clientId: number): boolean {
+    return this.#connections.get(connection)?.has(clientId) ?? false;
+  }
+
+  isAwarenessClientOwnedByOther(clientId: number, connection: Connection): boolean {
+    for (const [owner, clients] of this.#connections) {
+      if (owner !== connection && clients.has(clientId)) return true;
+    }
+    return false;
+  }
+
   removeConnection(connection: Connection): void {
     this.#waiting.delete(connection);
     const clients = this.#connections.get(connection);

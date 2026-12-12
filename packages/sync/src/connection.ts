@@ -1,7 +1,13 @@
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { applyAwarenessUpdate } from "y-protocols/awareness";
-import { readSyncMessage } from "y-protocols/sync";
+import {
+  messageYjsSyncStep1,
+  messageYjsSyncStep2,
+  messageYjsUpdate,
+  readSyncMessage,
+  readSyncStep1,
+} from "y-protocols/sync";
 import { ConnectionTimeout, ResetConnection, type CloseEvent } from "./close-events.js";
 import type { SyncDocument } from "./document.js";
 import { awarenessMessage, MessageType, syncStep1Message } from "./messages.js";
@@ -21,11 +27,43 @@ export interface SyncConnection {
 const MAX_QUEUED_MESSAGES = 1000;
 const MAX_QUEUED_BYTES = 5 * 1024 * 1024;
 
+function filterAwarenessUpdate(
+  update: Uint8Array,
+  isAllowed: (clientId: number, isRemoval: boolean) => boolean,
+): Uint8Array | null {
+  const decoder = decoding.createDecoder(update);
+  const len = decoding.readVarUint(decoder);
+  const kept: { clientId: number; clock: number; rawState: string }[] = [];
+
+  for (let i = 0; i < len; i++) {
+    const clientId = decoding.readVarUint(decoder);
+    const clock = decoding.readVarUint(decoder);
+    const rawState = decoding.readVarString(decoder);
+    const parsed: unknown = JSON.parse(rawState);
+    if (isAllowed(clientId, parsed === null)) {
+      kept.push({ clientId, clock, rawState });
+    }
+  }
+
+  if (kept.length === 0) return null;
+  if (kept.length === len) return update;
+
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, kept.length);
+  for (const entry of kept) {
+    encoding.writeVarUint(encoder, entry.clientId);
+    encoding.writeVarUint(encoder, entry.clock);
+    encoding.writeVarString(encoder, entry.rawState);
+  }
+  return encoding.toUint8Array(encoder);
+}
+
 export class Connection implements SyncConnection {
   readonly #socket: SyncSocket;
   readonly #document: SyncDocument;
   readonly #idleTimeoutMs: number;
   readonly #onClosed: (connection: Connection) => void;
+  readonly #readOnly: boolean;
   #closed = false;
   #idleTimer: ReturnType<typeof setTimeout> | undefined;
   #queue: Uint8Array[] | undefined = [];
@@ -36,11 +74,13 @@ export class Connection implements SyncConnection {
     document: SyncDocument,
     idleTimeoutMs: number,
     onClosed: (connection: Connection) => void,
+    readOnly = false,
   ) {
     this.#socket = socket;
     this.#document = document;
     this.#idleTimeoutMs = idleTimeoutMs;
     this.#onClosed = onClosed;
+    this.#readOnly = readOnly;
     this.#resetIdleTimer();
   }
 
@@ -104,16 +144,42 @@ export class Connection implements SyncConnection {
       case MessageType.Sync: {
         const encoder = encoding.createEncoder();
         encoding.writeVarUint(encoder, MessageType.Sync);
-        // Without the handler, y-protocols logs a bad update to the console and keeps the sender connected.
-        readSyncMessage(decoder, encoder, this.#document.doc, this, (error) => {
-          throw error;
-        });
+        if (this.#readOnly) {
+          const syncType = decoding.readVarUint(decoder);
+          switch (syncType) {
+            case messageYjsSyncStep1:
+              readSyncStep1(decoder, encoder, this.#document.doc);
+              break;
+            case messageYjsSyncStep2:
+            case messageYjsUpdate:
+              // Discard document mutations silently: legitimate read-only clients reply with SyncStep2 to our SyncStep1.
+              break;
+            default:
+              throw new Error("Unknown message type");
+          }
+        } else {
+          // Without the handler, y-protocols logs a bad update to the console and keeps the sender connected.
+          readSyncMessage(decoder, encoder, this.#document.doc, this, (error) => {
+            throw error;
+          });
+        }
         if (encoding.length(encoder) > 1) this.send(encoding.toUint8Array(encoder));
         break;
       }
-      case MessageType.Awareness:
-        applyAwarenessUpdate(this.#document.awareness, decoding.readVarUint8Array(decoder), this);
+      case MessageType.Awareness: {
+        const update = decoding.readVarUint8Array(decoder);
+        if (!this.#readOnly) {
+          applyAwarenessUpdate(this.#document.awareness, update, this);
+          break;
+        }
+        const filtered = filterAwarenessUpdate(update, (clientId, isRemoval) => {
+          if (this.#document.hasAwarenessClient(this, clientId)) return true;
+          if (isRemoval) return false;
+          return !this.#document.isAwarenessClientOwnedByOther(clientId, this);
+        });
+        if (filtered) applyAwarenessUpdate(this.#document.awareness, filtered, this);
         break;
+      }
       case MessageType.QueryAwareness:
         this.send(awarenessMessage(this.#document.awareness, [...this.#document.awareness.getStates().keys()]));
         break;

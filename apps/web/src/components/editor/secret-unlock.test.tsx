@@ -214,7 +214,7 @@ describe("EditorPage read-only vs unlocked editing and 404 parity", () => {
     ...overrides,
   });
 
-  it("renders read-only preview with Unlock editing button and never calls requestSyncTicket when canEditNote is false", () => {
+  it("renders Public · Read only with Unlock editing button when canEditNote is false and onUnlockEditing is provided", () => {
     const requestSyncTicket = vi.fn();
     const html = renderToStaticMarkup(
       createElement(EditorPage, {
@@ -230,10 +230,26 @@ describe("EditorPage read-only vs unlocked editing and 404 parity", () => {
     expect(html).toContain("Public · Read only");
     expect(html).toContain("Unlock editing");
     expect(html).toContain("Read-only body text");
-    expect(requestSyncTicket).not.toHaveBeenCalled();
   });
 
-  it("renders live MarkdownEditor without Public Read-only bar after unlock (canEditNote: true)", () => {
+  it("renders Read only without Unlock editing button for read-only notes without a write secret", () => {
+    const html = renderToStaticMarkup(
+      createElement(EditorPage, {
+        username: "alice",
+        notePath: "Work/Doc",
+        activeFilePath: "Doc",
+        onNavigateNote: noop,
+        source: baseSource({ canEditNote: false }),
+      }),
+    );
+
+    expect(html).toContain("Read only");
+    expect(html).not.toContain("Public · Read only");
+    expect(html).not.toContain("Unlock editing");
+    expect(html).toContain("Read-only body text");
+  });
+
+  it("renders live MarkdownEditor without Read only bar when canEditNote is true", () => {
     const html = renderToStaticMarkup(
       createElement(EditorPage, {
         username: "alice",
@@ -245,6 +261,7 @@ describe("EditorPage read-only vs unlocked editing and 404 parity", () => {
     );
 
     expect(html).not.toContain("Public · Read only");
+    expect(html).not.toContain(">Read only<");
     expect(html).toContain("Loading…");
   });
 
