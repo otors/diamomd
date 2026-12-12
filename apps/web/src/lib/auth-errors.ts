@@ -29,6 +29,14 @@ const BY_CODE: Record<string, (error: AuthErrorLike) => DescribedAuthError> = {
       "The username may only contain letters, numbers and single hyphens, and cannot start or end with a hyphen.",
   }),
   INVALID_DISPLAY_USERNAME: () => ({ field: "username", message: "This username is not valid." }),
+  USERNAME_IS_IMMUTABLE: () => ({
+    field: "username",
+    message: "Your username has already been set and cannot be changed.",
+  }),
+  DISPLAY_USERNAME_IS_IMMUTABLE: () => ({
+    field: "username",
+    message: "Your username has already been set and cannot be changed.",
+  }),
   USERNAME_TOO_SHORT: () => ({ field: "username", message: "Choose a username." }),
   USERNAME_TOO_LONG: () => ({
     field: "username",
@@ -71,6 +79,26 @@ const WRONG_CREDENTIALS_CODES = new Set([
 export function describeSignInError(error: AuthErrorLike): string {
   if (error.code && WRONG_CREDENTIALS_CODES.has(error.code)) return "Incorrect username or password.";
   return describeAuthError(error).message;
+}
+
+export function describeOAuthCallbackError(code: string): string {
+  switch (code) {
+    case "access_denied":
+    case "cancelled":
+      return "Sign-in was cancelled. Try again when you're ready.";
+    case "oauth_account_not_linked":
+    case "account_not_linked":
+      return "An account with this email already exists. Sign in with your original method.";
+    case "state_mismatch":
+    case "invalid_callback":
+    case "invalid_code":
+      return "Your sign-in session expired. Please try again.";
+    case "unable_to_create_user":
+    case "signup_disabled":
+      return "Could not create your account right now. Please try again.";
+    default:
+      return "Could not complete social sign-in. Please try again.";
+  }
 }
 
 export const NETWORK_ERROR_MESSAGE = "Could not reach the server. Check your connection and try again.";

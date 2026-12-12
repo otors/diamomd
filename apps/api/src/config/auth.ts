@@ -9,7 +9,7 @@ import {
 } from "@diamomd/shared/auth";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { openAPI, username } from "better-auth/plugins";
 import { db } from "../db/client.js";
 import schema from "../db/schema.js";
@@ -37,20 +37,11 @@ function assertStrongPassword(password: unknown) {
   }
 }
 
-function assertDisplayUsername(path: string, body: Record<string, unknown>) {
-  const { username, displayUsername } = body;
-  if (displayUsername === undefined) return;
-  if (path === "/update-user") {
-    throw APIError.from("BAD_REQUEST", {
-      code: "DISPLAY_USERNAME_IS_IMMUTABLE",
-      message: "Display username cannot be changed",
-    });
-  }
+function assertDisplayUsernameMatches(username: unknown, displayUsername: unknown) {
   if (
-    path === "/sign-up/email" &&
-    (typeof displayUsername !== "string" ||
-      typeof username !== "string" ||
-      normalizeUsername(displayUsername) !== normalizeUsername(username))
+    typeof displayUsername !== "string" ||
+    typeof username !== "string" ||
+    normalizeUsername(displayUsername) !== normalizeUsername(username)
   ) {
     throw APIError.from("BAD_REQUEST", {
       code: "INVALID_DISPLAY_USERNAME",
@@ -59,11 +50,35 @@ function assertDisplayUsername(path: string, body: Record<string, unknown>) {
   }
 }
 
+async function assertDisplayUsername(
+  ctx: Parameters<Parameters<typeof createAuthMiddleware>[0]>[0],
+  body: Record<string, unknown>,
+) {
+  const { username, displayUsername } = body;
+  if (displayUsername === undefined) return;
+  if (ctx.path === "/update-user") {
+    const session = await getSessionFromCtx(ctx);
+    const user = session?.user as { username?: string | null; displayUsername?: string | null } | undefined;
+    const hasUsername = Boolean(user?.username || user?.displayUsername);
+    if (!session || hasUsername) {
+      throw APIError.from("BAD_REQUEST", {
+        code: "DISPLAY_USERNAME_IS_IMMUTABLE",
+        message: "Display username cannot be changed",
+      });
+    }
+    assertDisplayUsernameMatches(username, displayUsername);
+    return;
+  }
+  if (ctx.path === "/sign-up/email") {
+    assertDisplayUsernameMatches(username, displayUsername);
+  }
+}
+
 const enforceAccountRules = createAuthMiddleware(async (ctx) => {
   const body = (ctx.body ?? {}) as Record<string, unknown>;
   const passwordField = PASSWORD_FIELD_BY_PATH[ctx.path];
   if (passwordField) assertStrongPassword(body[passwordField]);
-  assertDisplayUsername(ctx.path, body);
+  await assertDisplayUsername(ctx, body);
 });
 
 export const auth = betterAuth({
