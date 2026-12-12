@@ -384,12 +384,14 @@ function EditorPage({
   notePath,
   activeFilePath,
   onNavigateNote,
+  onUnlockEditing,
   source,
 }: {
   username?: string;
   notePath: string;
   activeFilePath?: string;
   onNavigateNote: (subPath: string, options?: { replace?: boolean }) => void | Promise<void>;
+  onUnlockEditing?: () => void;
   source: NodeSource;
 }) {
   const { theme, setTheme } = useTheme();
@@ -909,6 +911,14 @@ function EditorPage({
                   />
                 ) : (
                   <>
+                    {onUnlockEditing && (
+                      <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+                        <span className="text-sm text-muted-foreground">Public · Read only</span>
+                        <Button type="button" size="sm" onClick={onUnlockEditing}>
+                          Unlock editing
+                        </Button>
+                      </div>
+                    )}
                     <SyncStatusBanner
                       initialized={yjsRoom.initialized}
                       status={yjsRoom.status}
