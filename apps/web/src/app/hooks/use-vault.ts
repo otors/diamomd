@@ -8,14 +8,18 @@ export type VaultInfo = {
   displayName: string;
 };
 
-export type OpenVault = (signal: AbortSignal) => Promise<{ vault: VaultInfo; canEdit: boolean; isOwner?: boolean }>;
+export type OpenVaultResult =
+  { status?: "ready"; vault: VaultInfo; canEdit: boolean; isOwner?: boolean } | { status: "locked" };
+
+export type OpenVault = (signal: AbortSignal) => Promise<OpenVaultResult>;
 
 export type VaultLoad =
   | { status: "ready"; vault: VaultInfo; canEdit: boolean; isOwner?: boolean; nodes: VaultNode[] }
+  | { status: "locked" }
   | { status: "error"; message: string };
 
 export type VaultState = {
-  status: "loading" | "ready" | "error" | "not_found";
+  status: "loading" | "ready" | "locked" | "error" | "not_found";
   vault: VaultInfo | null;
   canEdit: boolean;
   isOwner: boolean;
@@ -35,7 +39,9 @@ function describeVaultError(error: unknown): string {
 /** Rethrows a 404 `ApiError` so the caller can treat it as not found; any other failure becomes an error result. */
 export async function fetchVault(open: OpenVault, signal: AbortSignal): Promise<VaultLoad> {
   try {
-    const { vault, canEdit, isOwner } = await open(signal);
+    const opened = await open(signal);
+    if (opened.status === "locked") return { status: "locked" };
+    const { vault, canEdit, isOwner } = opened;
     const { nodes } = await listVaultNodes(vault.id, signal);
     return {
       status: "ready",
@@ -96,6 +102,8 @@ export function useVaultState(load: VaultLoad | null, retry: () => void): VaultS
   const actions = { retry, addNodes, updateNode, removeNodes };
   if (!load)
     return { status: "loading", vault: null, canEdit: false, isOwner: false, nodes: [], error: null, ...actions };
+  if (load.status === "locked")
+    return { status: "locked", vault: null, canEdit: false, isOwner: false, nodes: [], error: null, ...actions };
   if (load.status === "error") {
     return { status: "error", vault: null, canEdit: false, isOwner: false, nodes: [], error: load.message, ...actions };
   }
