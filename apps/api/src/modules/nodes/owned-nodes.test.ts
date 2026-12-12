@@ -193,12 +193,17 @@ describe("owned vaults (Treasures)", () => {
     expect(response.json()).toEqual({ id: note.id, text: "Hello" });
   });
 
-  it("gives a sync ticket for an owned note only to its owner", async () => {
-    const { alice, note } = await aliceWorkspace();
+  it("gives a sync ticket for a public_read note to readers and hides private notes", async () => {
+    const { alice, treasure, note } = await aliceWorkspace();
     const bob = await signUp("Bob");
     const ticketFor = (cookie?: string) =>
       app.inject({ method: "POST", url: `/api/notes/${note.id}/sync-ticket`, headers: cookie ? { cookie } : {} });
 
+    expect((await ticketFor(alice.cookie)).statusCode).toBe(200);
+    expect((await ticketFor(bob.cookie)).statusCode).toBe(200);
+    expect((await ticketFor()).statusCode).toBe(200);
+
+    await app.db.insert(nodeAccessSettings).values({ nodeId: treasure.id, mode: "private" });
     expect((await ticketFor(alice.cookie)).statusCode).toBe(200);
     expect((await ticketFor(bob.cookie)).statusCode).toBe(404);
     expect((await ticketFor()).statusCode).toBe(404);

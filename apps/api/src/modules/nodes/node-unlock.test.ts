@@ -131,13 +131,13 @@ describe("POST /api/nodes/:nodeId/unlock", () => {
     });
     expect(noteRes.statusCode).toBe(200);
 
-    // Read secret does NOT grant write.
+    // Read secret allows reading and a read-only sync-ticket, but does NOT grant write.
     const ticketRes = await app.inject({
       method: "POST",
       url: `/api/notes/${childNote.id}/sync-ticket`,
       headers: { cookie: grantCookie },
     });
-    expect(ticketRes.statusCode).toBe(404);
+    expect(ticketRes.statusCode).toBe(200);
 
     const createRes = await app.inject({
       method: "POST",
@@ -186,7 +186,7 @@ describe("POST /api/nodes/:nodeId/unlock", () => {
     await setSecret(app, note.id, "write", "edit-passphrase", aliceCookie);
 
     const beforeTicket = await app.inject({ method: "POST", url: `/api/notes/${note.id}/sync-ticket` });
-    expect(beforeTicket.statusCode).toBe(404);
+    expect(beforeTicket.statusCode).toBe(200);
 
     const readAttempt = await app.inject({
       method: "POST",

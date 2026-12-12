@@ -304,7 +304,7 @@ describe("sync WebSocket connection checks", () => {
     expect(app.sync.hasDocument(note.id)).toBe(false);
   });
 
-  it("closes with 4403 for read-only and 4404 for none when a valid ticket loses write permission, without loading it", async () => {
+  it("enforces downgraded permissions at WebSocket connect time (read-only for public_read, 4404 for private without loading)", async () => {
     const aliceCookie = await signUp("Alice");
     const treasureRes = await app.inject({
       method: "POST",
@@ -331,18 +331,36 @@ describe("sync WebSocket connection checks", () => {
     const readTicket = await ticketFor(noteId);
     const noneTicket = await ticketFor(noteId);
 
+    // Downgrade to public_read before the first ticket connects -> connects as read-only (writes discarded).
     await app.inject({
       method: "PUT",
       url: `/api/nodes/${treasureId}/access`,
       payload: { mode: "public_read" },
       headers: { cookie: aliceCookie },
     });
-    expect(await rejectDetails(`${syncUrl}/${noteId}?ticket=${readTicket}`)).toEqual({
-      code: 4403,
-      reason: "forbidden",
-      messages: 0,
+    const owner = await connect(noteId, aliceCookie);
+    owner.text.insert(0, "initial");
+
+    const guestDoc = new Y.Doc();
+    const guestProvider = new WebsocketProvider(syncUrl, noteId, guestDoc, {
+      params: { ticket: readTicket },
+      WebSocketPolyfill: WebSocket as unknown as typeof globalThis.WebSocket,
+      disableBc: true,
     });
-    expect(app.sync.hasDocument(noteId)).toBe(false);
+    clients.push({ doc: guestDoc, provider: guestProvider });
+    await new Promise<void>((resolve) => {
+      if (guestProvider.synced) return resolve();
+      guestProvider.on("sync", (synced) => synced && resolve());
+    });
+    expect(guestDoc.getText("content").toString()).toBe("initial");
+    guestDoc.getText("content").insert(0, "tampered ");
+    await new Promise((r) => setTimeout(r, 80));
+    expect(owner.text.toString()).toBe("initial");
+
+    // Downgrade to private before the second ticket connects -> closes with 4404 without loading.
+    owner.provider.destroy();
+    guestProvider.destroy();
+    await new Promise((r) => setTimeout(r, 50));
 
     await app.inject({
       method: "PUT",
@@ -506,7 +524,7 @@ describe("sync WebSocket connection checks", () => {
     inheritedGuest.text.insert(0, "via-folder-secret");
     await vi.waitFor(() => expect(inheritedOwner.text.toString()).toBe("via-folder-secret"));
 
-    // Read grant on a private note does NOT unlock sync-ticket (404) or WebSocket (4403 forbidden).
+    // Read grant on a private note unlocks sync-ticket (200) and WebSocket in read-only mode.
     await app.inject({
       method: "PUT",
       url: `/api/nodes/${privateNote.id}/access/secrets/read`,
@@ -527,12 +545,15 @@ describe("sync WebSocket connection checks", () => {
       url: `/api/notes/${privateNote.id}/sync-ticket`,
       headers: { cookie: readGrantCookie },
     });
-    expect(readTicketRes.statusCode).toBe(404);
-    expect(
-      await rejectDetails(`${syncUrl}/${privateNote.id}?ticket=${app.syncTickets.issue(privateNote.id).ticket}`, {
-        cookie: readGrantCookie,
-      }),
-    ).toEqual({ code: 4403, reason: "forbidden", messages: 0 });
+    expect(readTicketRes.statusCode).toBe(200);
+    const privateOwner = await connect(privateNote.id, aliceCookie);
+    privateOwner.text.insert(0, "owner-only ");
+    const expectedText = privateOwner.text.toString();
+    const privateReader = await connect(privateNote.id, readGrantCookie);
+    await vi.waitFor(() => expect(privateReader.text.toString()).toBe(expectedText));
+    privateReader.text.insert(0, "tampered-");
+    await new Promise((r) => setTimeout(r, 80));
+    expect(privateOwner.text.toString()).toBe(expectedText);
 
     // Write grant on node A (secretNote) does NOT grant access to node B (privateNote).
     expect(
@@ -595,6 +616,255 @@ describe("sync WebSocket connection checks", () => {
       });
     });
     expect(status).toBe(400);
+  });
+});
+
+describe("R8 read-only enforcement over WebSocket", () => {
+  function encodeVarUint(n: number): number[] {
+    const bytes: number[] = [];
+    let v = n >>> 0;
+    while (v > 0x7f) {
+      bytes.push(0x80 | (v & 0x7f));
+      v >>>= 7;
+    }
+    bytes.push(v);
+    return bytes;
+  }
+
+  function encodeFrame(prefix: number[], payload: Uint8Array): Uint8Array {
+    const len = encodeVarUint(payload.length);
+    const out = new Uint8Array(prefix.length + len.length + payload.length);
+    out.set(prefix, 0);
+    out.set(len, prefix.length);
+    out.set(payload, prefix.length + len.length);
+    return out;
+  }
+
+  function forgedSyncStep2(text: string): Uint8Array {
+    const doc = new Y.Doc();
+    doc.getText("content").insert(0, text);
+    const frame = encodeFrame([0, 1], Y.encodeStateAsUpdate(doc));
+    doc.destroy();
+    return frame;
+  }
+
+  function forgedUpdate(text: string): Uint8Array {
+    const doc = new Y.Doc();
+    doc.getText("content").insert(0, text);
+    const frame = encodeFrame([0, 2], Y.encodeStateAsUpdate(doc));
+    doc.destroy();
+    return frame;
+  }
+
+  function spoofedAwareness(clientId: number, clock: number, state: Record<string, unknown> | null): Uint8Array {
+    const stateBytes = Buffer.from(JSON.stringify(state));
+    const inner = encodeFrame([1, ...encodeVarUint(clientId), ...encodeVarUint(clock)], stateBytes);
+    return encodeFrame([1], inner);
+  }
+
+  async function signUpUser(username: string) {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/auth/sign-up/email",
+      payload: { email: `${username.toLowerCase()}@example.com`, username, name: username, password: "abcdefg1" },
+    });
+    expect(res.statusCode).toBe(200);
+    return String(res.headers["set-cookie"]).split(";")[0]!;
+  }
+
+  async function createOwnedNote(name: string, cookie: string) {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/nodes",
+      payload: { parentId: null, name, isFolder: false },
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    return res.json<VaultNode>();
+  }
+
+  async function assertReadOnlyTamperRejected(noteId: string, ownerCookie: string, readerCookie?: string) {
+    const owner = await connect(noteId, ownerCookie);
+    owner.text.insert(0, "trusted");
+    owner.provider.awareness.setLocalState({ name: "Owner", cursor: 1 });
+
+    const reader = await connect(noteId, readerCookie);
+    await vi.waitFor(() => expect(reader.text.toString()).toBe("trusted"));
+
+    // Read-only client shares its own awareness and receives owner's awareness.
+    reader.provider.awareness.setLocalState({ name: "Reader", cursor: 2 });
+    await vi.waitFor(() => {
+      expect(owner.provider.awareness.getStates().get(reader.doc.clientID)).toEqual({ name: "Reader", cursor: 2 });
+    });
+
+    // Tampered client sends real SyncStep2 + Update + spoofed Awareness targeting owner's clientID.
+    const ws = (reader.provider as unknown as { ws: WebSocket }).ws;
+    ws.send(forgedSyncStep2("forged-step2 "));
+    ws.send(forgedUpdate("forged-update "));
+    reader.text.insert(0, "client-edit ");
+    ws.send(spoofedAwareness(owner.doc.clientID, 999, { name: "Hijacked" }));
+    ws.send(spoofedAwareness(owner.doc.clientID, 1000, null));
+
+    await new Promise((r) => setTimeout(r, 80));
+
+    // Owner's doc and awareness are untouched, and owner still propagates real edits to reader.
+    expect(owner.text.toString()).toBe("trusted");
+    expect(owner.provider.awareness.getStates().get(owner.doc.clientID)).toEqual({ name: "Owner", cursor: 1 });
+
+    owner.text.insert(owner.text.length, "!");
+    await vi.waitFor(() => expect(reader.text.toString()).toContain("trusted!"));
+
+    // Disconnect everyone so SyncServer flushes to Postgres, then verify persisted plain_text has no tampered edits.
+    reader.provider.destroy();
+    owner.provider.destroy();
+    await vi.waitFor(() => expect(app.sync.hasDocument(noteId)).toBe(false));
+
+    const [row] = await app.db
+      .select({ plainText: nodeContent.plainText })
+      .from(nodeContent)
+      .where(eq(nodeContent.nodeId, noteId));
+    expect(row?.plainText).toBe("trusted!");
+  }
+
+  it("rejects tampered writes from public_read (anonymous and signed-in), read allowlist, and private read secret grant", async () => {
+    const aliceCookie = await signUpUser("Alice");
+    const bobCookie = await signUpUser("Bob");
+
+    // 1. public_read + anonymous
+    const pubAnon = await createOwnedNote("PubAnon", aliceCookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${pubAnon.id}/access`,
+      payload: { mode: "public_read" },
+      headers: { cookie: aliceCookie },
+    });
+    await assertReadOnlyTamperRejected(pubAnon.id, aliceCookie);
+
+    // 2. public_read + signed-in user without extra permission
+    const pubUser = await createOwnedNote("PubUser", aliceCookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${pubUser.id}/access`,
+      payload: { mode: "public_read" },
+      headers: { cookie: aliceCookie },
+    });
+    await assertReadOnlyTamperRejected(pubUser.id, aliceCookie, bobCookie);
+
+    // 3. private + read allowlist
+    const allowRead = await createOwnedNote("AllowRead", aliceCookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${allowRead.id}/access`,
+      payload: { mode: "private" },
+      headers: { cookie: aliceCookie },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${allowRead.id}/access/allowlists/read/Bob`,
+      headers: { cookie: aliceCookie },
+    });
+    await assertReadOnlyTamperRejected(allowRead.id, aliceCookie, bobCookie);
+
+    // 4. private + read secret grant (via cookie in WebSocket handshake)
+    const secretRead = await createOwnedNote("SecretRead", aliceCookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${secretRead.id}/access`,
+      payload: { mode: "private" },
+      headers: { cookie: aliceCookie },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${secretRead.id}/access/secrets/read`,
+      payload: { secret: "read-passphrase" },
+      headers: { cookie: aliceCookie },
+    });
+    const [readSecretRow] = await app.db
+      .select()
+      .from(nodeSecrets)
+      .where(sql`${nodeSecrets.nodeId} = ${secretRead.id} AND ${nodeSecrets.level} = 'read'`);
+    const readGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: secretRead.id,
+      level: "read",
+      secretId: readSecretRow!.secretId,
+    })}`;
+    await assertReadOnlyTamperRejected(secretRead.id, aliceCookie, readGrantCookie);
+  });
+
+  it("allows editing for public_write, write allowlist, write secret grants, and anonymous notes, and keeps 404/4404 for none", async () => {
+    const aliceCookie = await signUpUser("Alice");
+    const bobCookie = await signUpUser("Bob");
+
+    // public_write
+    const pubWrite = await createOwnedNote("PubWrite", aliceCookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${pubWrite.id}/access`,
+      payload: { mode: "public_write" },
+      headers: { cookie: aliceCookie },
+    });
+    const pubOwner = await connect(pubWrite.id, aliceCookie);
+    const pubAnon = await connect(pubWrite.id);
+    pubAnon.text.insert(0, "anon-write");
+    await vi.waitFor(() => expect(pubOwner.text.toString()).toBe("anon-write"));
+
+    // write allowlist
+    const allowWrite = await createOwnedNote("AllowWrite", aliceCookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${allowWrite.id}/access`,
+      payload: { mode: "private" },
+      headers: { cookie: aliceCookie },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${allowWrite.id}/access/allowlists/write/Bob`,
+      headers: { cookie: aliceCookie },
+    });
+    const allowOwner = await connect(allowWrite.id, aliceCookie);
+    const allowBob = await connect(allowWrite.id, bobCookie);
+    allowBob.text.insert(0, "bob-write");
+    await vi.waitFor(() => expect(allowOwner.text.toString()).toBe("bob-write"));
+
+    // write grant on node A does NOT grant access to node B
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${allowWrite.id}/access/secrets/write`,
+      payload: { secret: "node-a-secret" },
+      headers: { cookie: aliceCookie },
+    });
+    const [nodeASecret] = await app.db
+      .select()
+      .from(nodeSecrets)
+      .where(sql`${nodeSecrets.nodeId} = ${allowWrite.id}`);
+    const nodeAGrant = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: allowWrite.id,
+      level: "write",
+      secretId: nodeASecret!.secretId,
+    })}`;
+
+    const privateB = await createOwnedNote("PrivateB", aliceCookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${privateB.id}/access`,
+      payload: { mode: "private" },
+      headers: { cookie: aliceCookie },
+    });
+
+    const missingId = "33333333-3333-4333-8333-333333333333";
+    for (const targetId of [missingId, privateB.id]) {
+      const ticketRes = await app.inject({
+        method: "POST",
+        url: `/api/notes/${targetId}/sync-ticket`,
+        headers: { cookie: nodeAGrant },
+      });
+      expect(ticketRes.statusCode).toBe(404);
+      expect(
+        await rejectDetails(`${syncUrl}/${targetId}?ticket=${app.syncTickets.issue(targetId).ticket}`, {
+          cookie: nodeAGrant,
+        }),
+      ).toEqual({ code: 4404, reason: "note_not_found", messages: 0 });
+    }
   });
 });
 
