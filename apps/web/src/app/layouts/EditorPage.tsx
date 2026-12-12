@@ -10,10 +10,13 @@ import {
   Loader2,
   Search,
   Settings,
+  Shield,
+  ShieldOff,
   TriangleAlert,
 } from "lucide-react";
 import { canonicalize, validateName } from "@diamomd/shared/names";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { useExternalEmbedsPreference } from "@/app/hooks/use-external-embeds-preference";
 import { useYjsRoom } from "@/app/hooks/use-yjs-room";
 import type { NodeSource } from "@/app/node-source";
 import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
@@ -431,6 +434,7 @@ function EditorPage({
   const [activeTab, setActiveTab] = useState(() => initialTabKey);
   const [syncedFilePath, setSyncedFilePath] = useState(activeFilePath);
   const [previewing, setPreviewing] = useState(false);
+  const { embedsEnabled, setEmbedsEnabled, toggleEmbedsEnabled } = useExternalEmbedsPreference();
   const [activePanel, setActivePanel] = useState<"explorer" | "search">("explorer");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsCategory, setSettingsCategory] = useState<"appearance" | "editor" | "access" | "about">("appearance");
@@ -953,11 +957,38 @@ function EditorPage({
                       {/* Flutua no canto do painel (fora do fluxo) para a área de escrita ficar colada nas abas.
                         Em painéis estreitos a coluna de texto encosta na borda; aí o switch sai da frente da barra de rolagem. */}
                       {canEdit && (
-                        <ViewModeSwitch
-                          className="absolute top-2.5 right-4 z-10 flex @max-[920px]:right-[calc((100cqw-min(760px,100cqw-64px))/2+1.25rem)]"
-                          previewing={previewing}
-                          onPreviewingChange={setPreviewing}
-                        />
+                        <div className="absolute top-2.5 right-4 z-10 flex items-center gap-1.5 @max-[920px]:right-[calc((100cqw-min(760px,100cqw-64px))/2+1.25rem)]">
+                          {previewing && (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger
+                                  render={
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      onClick={toggleEmbedsEnabled}
+                                      aria-label={embedsEnabled ? "Hide external embeds" : "Show external embeds"}
+                                      aria-pressed={embedsEnabled}
+                                    />
+                                  }
+                                >
+                                  {embedsEnabled ? (
+                                    <Shield className="size-4" />
+                                  ) : (
+                                    <ShieldOff className="size-4 text-muted-foreground" />
+                                  )}
+                                </TooltipTrigger>
+                                <TooltipContent side="bottom">
+                                  {embedsEnabled
+                                    ? "External embeds enabled (click to hide)"
+                                    : "External embeds hidden (click to show)"}
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          )}
+                          <ViewModeSwitch previewing={previewing} onPreviewingChange={setPreviewing} />
+                        </div>
                       )}
                       {canEdit && (
                         /* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
@@ -982,7 +1013,11 @@ function EditorPage({
                           className="mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 overflow-y-scroll border-x border-border px-18 pt-13 pb-40 outline-none [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
                         >
                           {currentMarkdown.trim() ? (
-                            <MarkdownPreview value={currentMarkdown} />
+                            <MarkdownPreview
+                              value={currentMarkdown}
+                              externalEmbedsEnabled={embedsEnabled}
+                              onEnableExternalEmbeds={() => setEmbedsEnabled(true)}
+                            />
                           ) : (
                             <p className="text-muted-foreground">Nothing to preview yet.</p>
                           )}
