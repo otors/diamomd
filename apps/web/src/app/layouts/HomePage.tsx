@@ -23,16 +23,23 @@ function HomePage() {
   function onGoToPath(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
+    const trimmedPath = path.trim();
     if (pathPrefix === "a") {
-      navigate({ to: "/a/$", params: { _splat: path } });
+      if (!trimmedPath) return;
+      void navigate({ to: "/a/$", params: { _splat: trimmedPath } });
+      return;
     }
 
-    if (pathPrefix === "u") {
-      const { root: treasure, subPath } = splitVaultPath(path);
-      if (!treasure) navigate({ to: "/u/$username", params: { username } });
-      else if (!subPath) navigate({ to: "/u/$username/$treasure", params: { username, treasure } });
-      else navigate({ to: "/u/$username/$treasure/$", params: { username, treasure, _splat: subPath } });
-    }
+    const trimmedUsername = username.trim();
+    if (!trimmedUsername) return;
+    const { root: treasure, subPath } = splitVaultPath(trimmedPath);
+    if (!treasure) void navigate({ to: "/u/$username", params: { username: trimmedUsername } });
+    else if (!subPath) void navigate({ to: "/u/$username/$treasure", params: { username: trimmedUsername, treasure } });
+    else
+      void navigate({
+        to: "/u/$username/$treasure/$",
+        params: { username: trimmedUsername, treasure, _splat: subPath },
+      });
   }
 
   return (
@@ -89,6 +96,7 @@ function HomePage() {
                 aria-label="Path"
                 placeholder="your-secret-gem"
                 value={path}
+                required={pathPrefix === "a"}
                 spellCheck={false}
                 onChange={(e) => setPath(e.target.value)}
                 className="h-11 px-3 text-lg md:text-lg"
