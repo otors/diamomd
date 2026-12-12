@@ -154,6 +154,8 @@ export function useOwnedSource(
       }
     : null;
 
+  const canEditNote = Boolean(vault.isOwner) || (pathAccess ? pathAccess.level === "write" : vault.canEdit);
+
   async function create(parentPath: string | undefined, name: string, isFolder: boolean) {
     if (!vaultId) throw new Error("The Treasure is still loading.");
     const parsed = validateName(name);
@@ -174,6 +176,7 @@ export function useOwnedSource(
   return {
     vault,
     isOwner: vault.isOwner,
+    canEditNote,
     note,
     locked,
     pathAccess,
