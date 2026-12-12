@@ -4,6 +4,7 @@ import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { DrizzleDatabase } from "../../db/client.js";
 import { nodes } from "../../db/schema.js";
 import { loadVisibleNodeAccess } from "../access/service.js";
+import type { SecretGrant } from "../access/types.js";
 
 const UNIQUE_VIOLATION = "23505";
 
@@ -45,6 +46,7 @@ export async function createOwnedNode(
   db: DrizzleDatabase,
   viewerId: string | null,
   { parentId, name: rawName, isFolder }: CreateNodeBody,
+  grants: SecretGrant[] = [],
 ): Promise<CreateOwnedNodeResult> {
   const parsed = validateName(rawName);
   if (!parsed.ok) throw new Error(`Invalid node name passed to createOwnedNode: ${parsed.error.message}`);
@@ -54,7 +56,7 @@ export async function createOwnedNode(
     if (viewerId === null) return { status: "forbidden" };
     ownerId = viewerId;
   } else {
-    const visible = await loadVisibleNodeAccess(db, parentId, viewerId);
+    const visible = await loadVisibleNodeAccess(db, parentId, viewerId, grants);
     if (!visible) return { status: "parent_not_found" };
     if (visible.access.level !== "write") return { status: "forbidden" };
     if (visible.chain.nodes.length >= MAX_SEGMENTS) return { status: "too_deep" };

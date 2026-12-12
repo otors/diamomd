@@ -5,6 +5,7 @@ import type { DrizzleDatabase } from "../../db/client.js";
 import { nodeContent, nodes } from "../../db/schema.js";
 import { resolveAccess } from "../access/resolve.js";
 import { loadNoteAccessState } from "../access/service.js";
+import type { SecretGrant } from "../access/types.js";
 import { openSegmentPath, type Transaction } from "../nodes/segments.js";
 
 type Executor = DrizzleDatabase | Transaction;
@@ -42,11 +43,12 @@ export async function getNoteText(
   db: DrizzleDatabase,
   id: string,
   viewerId: string | null,
+  grants: SecretGrant[] = [],
 ): Promise<NoteResponse | undefined> {
   const state = await loadNoteAccessState(db, id);
   if (state.kind === "missing") return undefined;
   if (state.kind === "owned") {
-    const access = resolveAccess({ userId: viewerId, grants: [] }, state.chain);
+    const access = resolveAccess({ userId: viewerId, grants }, state.chain);
     if (access.level === "none") return undefined;
   }
   return readNoteText(db, id);

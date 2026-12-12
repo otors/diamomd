@@ -6,7 +6,7 @@ import type { DrizzleDatabase } from "../../db/client.js";
 import { nodes } from "../../db/schema.js";
 import { resolveAccess } from "../access/resolve.js";
 import { loadNodeSettingsByNodeIds, loadVaultRootAccessState } from "../access/service.js";
-import type { AccessChain } from "../access/types.js";
+import type { AccessChain, SecretGrant } from "../access/types.js";
 import { findOrCreateSegment, openSegmentPath, type Transaction } from "../nodes/segments.js";
 import { readNoteText } from "../notes/service.js";
 
@@ -59,6 +59,7 @@ export async function listVaultNodes(
   db: DrizzleDatabase,
   vaultId: string,
   viewerId: string | null = null,
+  grants: SecretGrant[] = [],
 ): Promise<VaultNode[] | null> {
   const rootState = await loadVaultRootAccessState(db, vaultId);
   if (rootState.kind === "missing") return null;
@@ -67,7 +68,7 @@ export async function listVaultNodes(
   let rootChainNodes: AccessChain["nodes"] | null = null;
   if (rootState.kind === "owned") {
     const access = resolveAccess(
-      { userId: viewerId, grants: [] },
+      { userId: viewerId, grants },
       { ownerId: rootState.ownerId, nodes: rootState.chainNodes },
     );
     if (access.level === "none") return null;
@@ -110,7 +111,7 @@ export async function listVaultNodes(
         { nodeId: row.id, settings: settingsMap.get(row.id) ?? null },
         ...parentChain,
       ];
-      const access = resolveAccess({ userId: viewerId, grants: [] }, { ownerId, nodes: nodeChain });
+      const access = resolveAccess({ userId: viewerId, grants }, { ownerId, nodes: nodeChain });
       if (access.level === "none") continue;
       visibleIds.add(row.id);
       chainNodesById.set(row.id, nodeChain);

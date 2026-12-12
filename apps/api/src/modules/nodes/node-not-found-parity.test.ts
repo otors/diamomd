@@ -1,7 +1,9 @@
 import type { VaultNode } from "@diamomd/shared/vaults";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../../app.js";
+import { nodeSecrets } from "../../db/schema.js";
+import { GRANT_COOKIE_NAME, signGrant } from "../access/grants.js";
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 
@@ -152,8 +154,20 @@ describe("Etapa 4: node and access routes indistinguishable Not Found", () => {
     const countBefore = await app.db.execute<{ count: string }>(sql`SELECT count(*)::text AS count FROM nodes`);
 
     const missingRequests = requestsFor(missingId);
+    const invalidGrantCookie = `${GRANT_COOKIE_NAME}=invalid.token`;
+    const staleGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: secretFolder.id,
+      level: "write",
+      secretId: "99999999-9999-4999-8999-999999999999",
+    })}`;
+    const otherNodeGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: missingId,
+      level: "write",
+      secretId: "88888888-8888-4888-8888-888888888888",
+    })}`;
 
-    for (const cookie of [undefined, carolCookie]) {
+    for (const cookie of [undefined, carolCookie, invalidGrantCookie, staleGrantCookie, otherNodeGrantCookie]) {
+      const hasAuthCookie = cookie === carolCookie;
       for (const [index, spec] of missingRequests.entries()) {
         const { result: baseline, queries: baselineQueries } = await captureQueries(() =>
           app.inject({
@@ -164,7 +178,7 @@ describe("Etapa 4: node and access routes indistinguishable Not Found", () => {
           }),
         );
         // Unauthenticated requests on /access* return 401 before looking up the node.
-        if (!cookie && spec.url.includes("/access") && spec.expectedStatus === 404) {
+        if (!hasAuthCookie && spec.url.includes("/access") && spec.expectedStatus === 404) {
           expect(baseline.statusCode).toBe(401);
         } else {
           expect(baseline.statusCode).toBe(spec.expectedStatus);
@@ -211,6 +225,22 @@ describe("Etapa 4: node and access routes indistinguishable Not Found", () => {
     // Nothing was created or deleted by any rejected call.
     const countAfter = await app.db.execute<{ count: string }>(sql`SELECT count(*)::text AS count FROM nodes`);
     expect(countAfter.rows[0]?.count).toBe(countBefore.rows[0]?.count);
+
+    // A valid write grant cookie allows POST /api/nodes under secretFolder.
+    const [secretRow] = await app.db.select().from(nodeSecrets).where(eq(nodeSecrets.nodeId, secretFolder.id));
+    const secretWriteCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: secretFolder.id,
+      level: "write",
+      secretId: secretRow!.secretId,
+    })}`;
+    const createdViaGrant = await app.inject({
+      method: "POST",
+      url: "/api/nodes",
+      payload: { parentId: secretFolder.id, name: "GrantedChild", isFolder: false },
+      headers: { cookie: secretWriteCookie },
+    });
+    expect(createdViaGrant.statusCode).toBe(200);
+    expect(createdViaGrant.json<VaultNode>().parentId).toBe(secretFolder.id);
 
     // Owner (Alice) still succeeds.
     const createdByOwner = await createOwnedNode(privateFolder.id, "OwnerNote", false, aliceCookie);

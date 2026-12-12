@@ -423,6 +423,36 @@ describe("access endpoints security: non-owners never read or modify rules", () 
       }
     }
   });
+
+  it("gives a write-grant holder on public_read the exact same 403 responses as any non-owner without a grant", async () => {
+    const alice = await signUp("Alice");
+    const bob = await signUp("Bob");
+    const carol = await signUp("Carol");
+    await signUp("Dave");
+    const treasure = await created(null, "Work", alice.cookie);
+    await setMode(treasure, "public_read", alice.cookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${treasure}/access/secrets/write`,
+      payload: { secret: "write-secret-123" },
+      headers: { cookie: alice.cookie },
+    });
+
+    const [secretRow] = await app.db.select().from(nodeSecrets).where(eq(nodeSecrets.nodeId, treasure));
+    const grantToken = signGrant({ nodeId: treasure, level: "write", secretId: secretRow!.secretId });
+
+    const withoutGrant = await attemptAllAccessEndpoints(treasure, { cookie: carol.cookie });
+    const withGrant = await attemptAllAccessEndpoints(treasure, {
+      cookie: `${bob.cookie}; diamomd_grant=${grantToken}`,
+    });
+
+    expect(withGrant.map((r) => ({ status: r.statusCode, body: r.body }))).toEqual(
+      withoutGrant.map((r) => ({ status: r.statusCode, body: r.body })),
+    );
+    for (const res of withGrant) {
+      expect(res.statusCode).toBe(403);
+    }
+  });
 });
 
 describe("GET /nodes/:nodeId/access/tree", () => {

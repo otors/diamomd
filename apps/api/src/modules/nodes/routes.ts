@@ -6,6 +6,7 @@ import {
   createNodeBodySchema,
   forbiddenErrorSchema,
   invalidPathErrorSchema,
+  invalidSecretErrorSchema,
   nameConflictErrorSchema,
   nodeAccessResponseSchema,
   nodeAccessSettingsResponseSchema,
@@ -14,17 +15,22 @@ import {
   nodeNotFoundErrorSchema,
   nodeParamsSchema,
   nodeSecretParamsSchema,
+  rateLimitedErrorSchema,
   renameNodeBodySchema,
   renameNodeResponseSchema,
   secretConflictErrorSchema,
+  serviceUnavailableErrorSchema,
   setNodeAccessBodySchema,
   setNodeSecretBodySchema,
   unauthenticatedErrorSchema,
+  unlockNodeBodySchema,
+  unlockNodeResponseSchema,
   vaultNodeSchema,
 } from "@diamomd/shared/vaults";
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { getViewerId } from "../../util/auth/viewer.js";
+import { buildGrantsCookieValue, extractGrants, GRANT_COOKIE_NAME, GRANT_COOKIE_OPTIONS } from "../access/grants.js";
 import {
   addAllowlistUser,
   clearNodeMode,
@@ -34,6 +40,7 @@ import {
   removeNodeSecret,
   setNodeMode,
   setNodeSecret,
+  verifyNodeSecret,
 } from "../access/service.js";
 import { createOwnedNode, deleteNode, renameNode } from "./service.js";
 
@@ -84,7 +91,7 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
         return reply.code(401).send({ error: "UNAUTHENTICATED" as const, message: "Sign in to create Treasures." });
       }
 
-      const result = await createOwnedNode(fastify.db, viewerId, request.body);
+      const result = await createOwnedNode(fastify.db, viewerId, request.body, extractGrants(request));
       switch (result.status) {
         case "ok":
           return result.node;
@@ -430,6 +437,75 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
         });
       }
       return result.node;
+    },
+  );
+
+  fastify.post(
+    "/nodes/:nodeId/unlock",
+    {
+      schema: {
+        tags: ["Nodes"],
+        summary: "Verify a secret to unlock a node (and its descendants)",
+        description:
+          "Checks the secret against the governing node's applicable secrets and sets an HttpOnly session " +
+          "grant cookie on success. Missing nodes, nodes without secrets, inapplicable levels, and wrong " +
+          "secrets all return the same 401 response with remaining attempts.",
+        params: nodeParamsSchema,
+        body: unlockNodeBodySchema,
+        response: {
+          200: unlockNodeResponseSchema,
+          400: fastifyErrorSchema,
+          401: invalidSecretErrorSchema,
+          429: rateLimitedErrorSchema,
+          503: serviceUnavailableErrorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { nodeId } = request.params;
+      const clientIp = request.ip;
+      const limitCheck = fastify.unlockLimiter.check(nodeId, clientIp);
+      if (!limitCheck.allowed) {
+        reply.header("retry-after", String(limitCheck.retryAfterSeconds));
+        return reply.code(429).send({
+          error: "RATE_LIMITED" as const,
+          message: "Too many incorrect secret attempts. Try again later.",
+          retryAfterSeconds: limitCheck.retryAfterSeconds,
+        });
+      }
+
+      const releaseSlot = fastify.unlockLimiter.tryAcquireSlot();
+      if (!releaseSlot) {
+        reply.header("retry-after", "1");
+        return reply.code(503).send({
+          error: "TOO_BUSY" as const,
+          message: "Too many secret checks in progress. Try again shortly.",
+        });
+      }
+
+      try {
+        const viewerId = await getViewerId(request);
+        const result = await verifyNodeSecret(fastify.db, fastify.password, {
+          nodeId,
+          viewerId,
+          secret: request.body.secret,
+          level: request.body.level,
+        });
+        if (result.status === "invalid") {
+          const remainingAttempts = fastify.unlockLimiter.recordFailure(nodeId, clientIp);
+          return reply.code(401).send({
+            error: "INVALID_SECRET" as const,
+            message: "The secret is incorrect.",
+            remainingAttempts,
+          });
+        }
+
+        const cookieValue = buildGrantsCookieValue(extractGrants(request), result.grant);
+        reply.setCookie(GRANT_COOKIE_NAME, cookieValue, GRANT_COOKIE_OPTIONS);
+        return { level: result.grant.level };
+      } finally {
+        releaseSlot();
+      }
     },
   );
 

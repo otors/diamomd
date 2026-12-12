@@ -19,6 +19,14 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1024).max(65535).default(3333),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   APP_ENV: z.enum(["development", "staging", "production"]).default("development"),
+  TRUST_PROXY: z
+    .union([z.literal("false"), z.literal("true"), z.coerce.number().int().min(0)])
+    .default("false")
+    .transform((value) => {
+      if (value === "false" || value === 0) return false;
+      if (value === "true") return true;
+      return value;
+    }),
   PINO_LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 

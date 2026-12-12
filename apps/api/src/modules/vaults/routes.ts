@@ -16,6 +16,7 @@ import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import type { FastifyReply } from "fastify";
 import { z } from "zod";
 import { getViewerId } from "../../util/auth/viewer.js";
+import { extractGrants } from "../access/grants.js";
 import { createVaultFolder, listVaultNodes, openVault, openVaultNote } from "./service.js";
 
 const fastifyErrorSchema = z.object({
@@ -94,7 +95,12 @@ export const vaultRoutes: FastifyPluginAsyncZod = async (fastify) => {
       },
     },
     async (request, reply) => {
-      const nodes = await listVaultNodes(fastify.db, request.params.vaultId, await getViewerId(request));
+      const nodes = await listVaultNodes(
+        fastify.db,
+        request.params.vaultId,
+        await getViewerId(request),
+        extractGrants(request),
+      );
       if (!nodes) return reply.code(404).send(vaultNotFound);
       return { nodes };
     },

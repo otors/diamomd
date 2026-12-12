@@ -1,9 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { NotFoundPage } from "@/app/layouts/NotFoundPage";
 
 export const Route = createFileRoute("/(app)/a/")({
-  component: RouteComponent,
+  component: NotFoundPage,
 });
-
-function RouteComponent() {
-  return <div>Hello "/(app)/a/"!</div>;
-}

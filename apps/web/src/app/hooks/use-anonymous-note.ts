@@ -6,7 +6,7 @@ export type NoteLoadState =
   | { status: "loading" }
   | { status: "error"; message: string; fallbackSubPath?: string }
   | { status: "not_found" }
-  | { status: "ready"; note: { id: string } };
+  | { status: "ready"; note: { id: string; text: string } };
 
 export type AnonymousNoteController = {
   load: NoteLoadState;
@@ -15,7 +15,7 @@ export type AnonymousNoteController = {
 };
 
 type LoadedState =
-  | { key: string; status: "ready"; note: { id: string } }
+  | { key: string; status: "ready"; note: { id: string; text: string } }
   | { key: string; status: "error"; message: string }
   | { key: string; status: "not_found" };
 
@@ -41,7 +41,7 @@ export function useAnonymousNote({ noteId }: { noteId: string | null }): Anonymo
     getNote(noteId, controller.signal)
       .then((note) => {
         if (controller.signal.aborted) return;
-        setLoaded({ key, status: "ready", note: { id: note.id } });
+        setLoaded({ key, status: "ready", note: { id: note.id, text: note.text } });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;

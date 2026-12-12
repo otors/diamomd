@@ -122,7 +122,10 @@ ngrok handles HTTPS itself, so Caddy only needs plain HTTP for that domain. In `
 ```sh
 SITE_ADDRESS=http://your-name.ngrok-free.app
 BETTER_AUTH_URL=https://your-name.ngrok-free.app
+TRUST_PROXY=2
 ```
+
+(`TRUST_PROXY=2` trusts the two hops in front of the API — Caddy and ngrok — so rate limiting sees each visitor's real IP without trusting client-spoofed `X-Forwarded-For` headers. Use `1` behind Caddy alone, or `false` when hitting the API directly.)
 
 Then:
 

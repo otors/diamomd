@@ -2,12 +2,18 @@ import type { FastifyBaseLogger } from "fastify";
 import pino, { type LoggerOptions } from "pino";
 import env from "../config/env.js";
 
+const REDACT_OPTIONS = {
+  paths: ["req.headers.cookie", "req.headers.authorization", "res.headers['set-cookie']"],
+  censor: "[REDACTED]",
+};
+
 function envToLogger(): LoggerOptions {
   if (env.APP_ENV === "development" || env.APP_ENV === "staging") {
     return {
       level: env.PINO_LOG_LEVEL,
       name: "api",
       base: { service: "Fastify" },
+      redact: REDACT_OPTIONS,
       transport: {
         target: "pino-pretty",
         options: {
@@ -18,7 +24,7 @@ function envToLogger(): LoggerOptions {
       },
     };
   } else {
-    return { level: env.PINO_LOG_LEVEL, name: "api", base: { service: "Fastify" } };
+    return { level: env.PINO_LOG_LEVEL, name: "api", base: { service: "Fastify" }, redact: REDACT_OPTIONS };
   }
 }
 
