@@ -505,6 +505,78 @@ describe("sync WebSocket connection checks", () => {
     const inheritedGuest = await connect(inheritedNote.id, folderGrantCookie);
     inheritedGuest.text.insert(0, "via-folder-secret");
     await vi.waitFor(() => expect(inheritedOwner.text.toString()).toBe("via-folder-secret"));
+
+    // Read grant on a private note does NOT unlock sync-ticket (404) or WebSocket (4403 forbidden).
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${privateNote.id}/access/secrets/read`,
+      payload: { secret: "private-read-secret" },
+      headers: { cookie: aliceCookie },
+    });
+    const [readSecretRow] = await app.db
+      .select()
+      .from(nodeSecrets)
+      .where(sql`${nodeSecrets.nodeId} = ${privateNote.id} AND ${nodeSecrets.level} = 'read'`);
+    const readGrantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: privateNote.id,
+      level: "read",
+      secretId: readSecretRow!.secretId,
+    })}`;
+    const readTicketRes = await app.inject({
+      method: "POST",
+      url: `/api/notes/${privateNote.id}/sync-ticket`,
+      headers: { cookie: readGrantCookie },
+    });
+    expect(readTicketRes.statusCode).toBe(404);
+    expect(
+      await rejectDetails(`${syncUrl}/${privateNote.id}?ticket=${app.syncTickets.issue(privateNote.id).ticket}`, {
+        cookie: readGrantCookie,
+      }),
+    ).toEqual({ code: 4403, reason: "forbidden", messages: 0 });
+
+    // Write grant on node A (secretNote) does NOT grant access to node B (privateNote).
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: `/api/notes/${privateNote.id}/sync-ticket`,
+          headers: { cookie: secretGrantCookie },
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      await rejectDetails(`${syncUrl}/${privateNote.id}?ticket=${app.syncTickets.issue(privateNote.id).ticket}`, {
+        cookie: secretGrantCookie,
+      }),
+    ).toEqual({ code: 4404, reason: "note_not_found", messages: 0 });
+
+    // Write grant on a public_read note unlocks sync-ticket and WebSocket editing.
+    const publicReadNote = await createNode(null, "PublicReadNote", false);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${publicReadNote.id}/access`,
+      payload: { mode: "public_read" },
+      headers: { cookie: aliceCookie },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${publicReadNote.id}/access/secrets/write`,
+      payload: { secret: "pub-write-secret" },
+      headers: { cookie: aliceCookie },
+    });
+    const [pubWriteRow] = await app.db
+      .select()
+      .from(nodeSecrets)
+      .where(sql`${nodeSecrets.nodeId} = ${publicReadNote.id}`);
+    const pubWriteCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: publicReadNote.id,
+      level: "write",
+      secretId: pubWriteRow!.secretId,
+    })}`;
+    const pubOwner = await connect(publicReadNote.id, aliceCookie);
+    const pubGuest = await connect(publicReadNote.id, pubWriteCookie);
+    pubGuest.text.insert(0, "unlocked-public-edit");
+    await vi.waitFor(() => expect(pubOwner.text.toString()).toBe("unlocked-public-edit"));
   });
 
   it("refuses an id that is not a UUID before the upgrade with 400", async () => {
