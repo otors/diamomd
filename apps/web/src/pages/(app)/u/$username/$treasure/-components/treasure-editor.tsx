@@ -83,6 +83,7 @@ export function TreasureEditor() {
             : navigate({ to: "/u/$username/$treasure", params: { username, treasure }, replace: options?.replace });
         }}
         onUnlockEditing={canUnlockEditing ? () => setUnlockDialogOpen(true) : undefined}
+        onSyncAccessLost={!source.isOwner ? source.refreshPath : undefined}
         source={source}
       />
 
@@ -94,7 +95,6 @@ export function TreasureEditor() {
           onSuccess={() => {
             setNotice("editing_unlocked");
             source.refreshPath();
-            // TODO(Etapa 6): reconnect WebSocket without full reload once R8/sync unlock is wired.
           }}
         />
       )}

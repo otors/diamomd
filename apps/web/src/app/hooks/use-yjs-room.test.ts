@@ -303,4 +303,29 @@ describe("createYjsRoomConnection", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(requestSyncTicket).toHaveBeenCalledTimes(2);
   });
+
+  it("(f) stops without reconnect loop when a previously valid grant is invalidated (404 on reconnect ticket)", async () => {
+    const requestSyncTicket = vi
+      .fn()
+      .mockResolvedValueOnce({ ticket: "ticket-1", expiresAt: new Date(Date.now() + 30_000).toISOString() })
+      .mockRejectedValueOnce(new ApiError("No note has this id.", 404, "NOTE_NOT_FOUND"));
+    const providers = setupTestProvider();
+
+    const conn = startConnection(requestSyncTicket, providers.createProvider);
+    await flushMicrotasks();
+    providers.latest().emitStatus("connected");
+    providers.latest().emitSync(true);
+
+    // Simulate drop after secret rotation, then reconnect ticket returns 404.
+    providers.latest().emitClose(1006);
+    await vi.advanceTimersByTimeAsync(200);
+    await flushMicrotasks();
+
+    expect(conn.state().permanentError).toBe("not_found");
+    expect(conn.state().status).toBe("disconnected");
+
+    // Advance well past MAX_BACKOFF_MS: must never retry again.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(requestSyncTicket).toHaveBeenCalledTimes(2);
+  });
 });

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { FocusEvent, FormEvent, ReactNode } from "react";
 import { getEntryContextMenuFlags, type ContextTarget } from "../../types/editor";
 import {
@@ -385,6 +385,7 @@ function EditorPage({
   activeFilePath,
   onNavigateNote,
   onUnlockEditing,
+  onSyncAccessLost,
   source,
 }: {
   username?: string;
@@ -392,16 +393,38 @@ function EditorPage({
   activeFilePath?: string;
   onNavigateNote: (subPath: string, options?: { replace?: boolean }) => void | Promise<void>;
   onUnlockEditing?: () => void;
+  onSyncAccessLost?: () => void;
   source: NodeSource;
 }) {
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const { vault, note } = source;
-  const canEdit = vault.canEdit;
+  const canEdit = source.canEditNote ?? vault.canEdit;
   const isOwner = Boolean(source.isOwner);
   const readyNote = note.load.status === "ready" ? note.load.note : undefined;
-  const yjsRoom = useYjsRoom(readyNote?.id ?? null, source.requestSyncTicket);
+  // TODO(R8): once the sync server supports read-only connections, connect sync even when `canEdit` is false.
+  const syncNoteId = canEdit ? (readyNote?.id ?? null) : null;
+  const yjsRoom = useYjsRoom(syncNoteId, source.requestSyncTicket);
+
+  const [readOnlyNoteId, setReadOnlyNoteId] = useState<string | null>(null);
+  if (!canEdit && readyNote?.id && readOnlyNoteId !== readyNote.id) {
+    setReadOnlyNoteId(readyNote.id);
+  } else if (canEdit && yjsRoom.initialized && readOnlyNoteId !== null) {
+    setReadOnlyNoteId(null);
+  }
+  const keepPreviewDuringSyncUnlock = canEdit && !yjsRoom.initialized && readyNote?.id === readOnlyNoteId;
+
+  const handledSyncLossRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!yjsRoom.permanentError || !onSyncAccessLost || !syncNoteId) {
+      if (!yjsRoom.permanentError) handledSyncLossRef.current = null;
+      return;
+    }
+    if (handledSyncLossRef.current === syncNoteId) return;
+    handledSyncLossRef.current = syncNoteId;
+    onSyncAccessLost();
+  }, [yjsRoom.permanentError, onSyncAccessLost, syncNoteId]);
   const initialTabKey = activeFilePath ? toTabKey(activeFilePath) : "";
   const [liveText, setLiveText] = useState<{ noteId: string; text: string } | null>(null);
   const [openTabs, setOpenTabs] = useState<string[]>(() => (initialTabKey ? [initialTabKey] : []));
@@ -450,7 +473,7 @@ function EditorPage({
   }
 
   const prefix = username ? ["u", username] : ["a"];
-  const currentMarkdown = readyNote && liveText?.noteId === readyNote.id ? liveText.text : "";
+  const currentMarkdown = readyNote && liveText?.noteId === readyNote.id ? liveText.text : (readyNote?.text ?? "");
   const vaultTree = vault.status === "ready" && vault.vault ? buildTree(vault.nodes, vault.vault.id) : [];
 
   const showError = (error: unknown, fallback: string) =>
@@ -919,34 +942,40 @@ function EditorPage({
                         </Button>
                       </div>
                     )}
-                    <SyncStatusBanner
-                      initialized={yjsRoom.initialized}
-                      status={yjsRoom.status}
-                      permanentError={yjsRoom.permanentError}
-                    />
+                    {canEdit && (
+                      <SyncStatusBanner
+                        initialized={yjsRoom.initialized}
+                        status={yjsRoom.status}
+                        permanentError={yjsRoom.permanentError}
+                      />
+                    )}
                     <div className="relative flex min-h-0 flex-1 flex-col">
                       {/* Flutua no canto do painel (fora do fluxo) para a área de escrita ficar colada nas abas.
                         Em painéis estreitos a coluna de texto encosta na borda; aí o switch sai da frente da barra de rolagem. */}
-                      <ViewModeSwitch
-                        className="absolute top-2.5 right-4 z-10 flex @max-[920px]:right-[calc((100cqw-min(760px,100cqw-64px))/2+1.25rem)]"
-                        previewing={previewing}
-                        onPreviewingChange={setPreviewing}
-                      />
-                      {/* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
-                    O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */}
-                      <MarkdownEditor
-                        key={readyNote ? readyNote.id : activeTab}
-                        noteId={readyNote?.id ?? null}
-                        yjsRoom={yjsRoom}
-                        requestSyncTicket={source.requestSyncTicket}
-                        onTextChange={readyNote ? (text) => setLiveText({ noteId: readyNote.id, text }) : undefined}
-                        className={cn(
-                          "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
-                          previewing && "hidden",
-                        )}
-                      />
+                      {canEdit && (
+                        <ViewModeSwitch
+                          className="absolute top-2.5 right-4 z-10 flex @max-[920px]:right-[calc((100cqw-min(760px,100cqw-64px))/2+1.25rem)]"
+                          previewing={previewing}
+                          onPreviewingChange={setPreviewing}
+                        />
+                      )}
+                      {canEdit && (
+                        /* O editor continua montado (só escondido) para manter o desfazer, o cursor e o texto.
+                        O `key` recria o editor a cada aba, então cada arquivo tem seu próprio histórico de desfazer. */
+                        <MarkdownEditor
+                          key={readyNote ? readyNote.id : activeTab}
+                          noteId={readyNote?.id ?? null}
+                          yjsRoom={yjsRoom}
+                          requestSyncTicket={source.requestSyncTicket}
+                          onTextChange={readyNote ? (text) => setLiveText({ noteId: readyNote.id, text }) : undefined}
+                          className={cn(
+                            "mx-auto min-h-0 w-[min(760px,calc(100%-64px))] flex-1 border-x border-border",
+                            (previewing || keepPreviewDuringSyncUnlock) && "hidden",
+                          )}
+                        />
+                      )}
                       {/* Mesma rolagem nativa do editor: a barra fica na borda da coluna de escrita, não do painel. */}
-                      {previewing && (
+                      {(!canEdit || previewing || keepPreviewDuringSyncUnlock) && (
                         <div
                           tabIndex={0}
                           aria-label="Viewer"

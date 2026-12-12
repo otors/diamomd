@@ -1,12 +1,25 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import EditorPage from "@/app/layouts/EditorPage";
+import { NotFoundPage } from "@/app/layouts/NotFoundPage";
+import type { NodeSource } from "@/app/node-source";
 import { Dialog } from "@/components/ui/dialog";
 import { SecretPromptView } from "./secret-prompt";
 import { UnlockEditingView } from "./unlock-editing-dialog";
 
 vi.mock("@/components/main-header", () => ({
   MainHeader: () => createElement("header", null, "Header"),
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children?: React.ReactNode }) => createElement("a", null, children),
+  useNavigate: () => vi.fn(),
+  useLocation: () => ({ pathname: "/u/alice/work/doc" }),
+}));
+
+vi.mock("@/components/theme-provider", () => ({
+  useTheme: () => ({ theme: "dark", setTheme: vi.fn() }),
 }));
 
 const noop = () => {};
@@ -161,5 +174,82 @@ describe("UnlockEditingView", () => {
     expect(lockedOut).toContain("Try again later");
     expect(lockedOut).toContain("30s");
     expect(lockedOut).toContain("Keep reading");
+  });
+});
+
+describe("EditorPage read-only vs unlocked editing and 404 parity", () => {
+  const baseSource = (overrides: Partial<NodeSource>): NodeSource => ({
+    vault: {
+      status: "ready",
+      vault: { id: "11111111-1111-4111-8111-111111111111", displayName: "Work" },
+      canEdit: false,
+      isOwner: false,
+      nodes: [
+        {
+          id: "22222222-2222-4222-8222-222222222222",
+          name: "doc",
+          displayName: "Doc",
+          extension: "md",
+          parentId: "11111111-1111-4111-8111-111111111111",
+          isFolder: false,
+        },
+      ],
+      error: null,
+      retry: noop,
+      addNodes: noop,
+      updateNode: noop,
+      removeNodes: noop,
+    },
+    isOwner: false,
+    canEditNote: false,
+    note: {
+      load: { status: "ready", note: { id: "22222222-2222-4222-8222-222222222222", text: "Read-only body text" } },
+      retry: noop,
+    },
+    createNote: async () => "doc",
+    createFolder: async () => "dir",
+    rename: async () => ({ displayName: "doc", commit: noop }),
+    remove: async () => {},
+    requestSyncTicket: vi.fn(),
+    ...overrides,
+  });
+
+  it("renders read-only preview with Unlock editing button and never calls requestSyncTicket when canEditNote is false", () => {
+    const requestSyncTicket = vi.fn();
+    const html = renderToStaticMarkup(
+      createElement(EditorPage, {
+        username: "alice",
+        notePath: "Work/Doc",
+        activeFilePath: "Doc",
+        onNavigateNote: noop,
+        onUnlockEditing: noop,
+        source: baseSource({ canEditNote: false, requestSyncTicket }),
+      }),
+    );
+
+    expect(html).toContain("Public · Read only");
+    expect(html).toContain("Unlock editing");
+    expect(html).toContain("Read-only body text");
+    expect(requestSyncTicket).not.toHaveBeenCalled();
+  });
+
+  it("renders live MarkdownEditor without Public Read-only bar after unlock (canEditNote: true)", () => {
+    const html = renderToStaticMarkup(
+      createElement(EditorPage, {
+        username: "alice",
+        notePath: "Work/Doc",
+        activeFilePath: "Doc",
+        onNavigateNote: noop,
+        source: baseSource({ canEditNote: true }),
+      }),
+    );
+
+    expect(html).not.toContain("Public · Read only");
+    expect(html).toContain("Loading…");
+  });
+
+  it("renders standard NotFoundPage unchanged", () => {
+    const html = renderToStaticMarkup(createElement(NotFoundPage));
+    expect(html).toContain("This is not the page you are looking for.");
   });
 });
