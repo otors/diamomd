@@ -3,9 +3,13 @@ import { GitHub } from "@/components/icons/github";
 import { Google } from "@/components/icons/google";
 import { Button } from "@/components/ui/button";
 import { FieldSeparator } from "@/components/ui/field";
+import { authClient } from "@/lib/auth-client";
+import { describeAuthError, NETWORK_ERROR_MESSAGE } from "@/lib/auth-errors";
 import { ChevronUp, Ellipsis, KeyRound } from "lucide-react";
 import type React from "react";
 import { useId, useState } from "react";
+import { FormError } from "./form-error";
+import { buildGoogleAuthPath, isLocalPath } from "./form-helpers";
 
 const PROVIDERS: Record<string, { label: string; icon: React.ComponentType }> = {
   github: { label: "GitHub", icon: () => <GitHub size={24} /> },
@@ -20,17 +24,44 @@ const FULL_MAX = 2;
 const ROW_MAX = 5;
 const COLLAPSED_COUNT = ROW_MAX - 1;
 
-export function SocialLogin({ mode }: { mode: "sign-in" | "sign-up" }) {
+interface SocialLoginProps {
+  mode: "sign-in" | "sign-up";
+  redirectTo?: string | undefined;
+}
+
+export function SocialLogin({ mode, redirectTo }: SocialLoginProps) {
   const providers = useSocialProviders() ?? [];
   const [expanded, setExpanded] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
   const gridId = useId();
 
-  function handleClick(provider: string) {
-    // TODO: Wire better-auth flow here
+  async function handleClick(provider: string) {
     setPending(provider);
-    console.log(provider);
-    setPending(null);
+    setErrorMessage(undefined);
+
+    const origin = window.location.origin;
+    const safeRedirect = isLocalPath(redirectTo) ? redirectTo : "/";
+    const callbackURL = `${origin}${safeRedirect}`;
+    const newUserCallbackURL = `${origin}${buildGoogleAuthPath(isLocalPath(redirectTo) ? redirectTo : undefined)}`;
+    const errorCallbackURL = `${origin}${mode === "sign-in" ? "/signin" : "/signup"}`;
+
+    try {
+      const { error } = await authClient.signIn.social({
+        provider,
+        callbackURL,
+        newUserCallbackURL,
+        errorCallbackURL,
+      });
+
+      if (error) {
+        setErrorMessage(describeAuthError(error).message);
+        setPending(null);
+      }
+    } catch {
+      setErrorMessage(NETWORK_ERROR_MESSAGE);
+      setPending(null);
+    }
   }
 
   const verb = mode === "sign-in" ? "Sign in" : "Sign up";
@@ -42,19 +73,21 @@ export function SocialLogin({ mode }: { mode: "sign-in" | "sign-up" }) {
     return (
       <>
         {separator}
+        <FormError message={errorMessage} />
         <div className="flex flex-col gap-3">
           {providers.map((id) => {
             const { label, icon: Icon } = getMeta(id);
+            const isLoading = pending === id;
             return (
               <Button
                 key={id}
                 variant="outline"
                 type="button"
                 disabled={pending !== null}
-                onClick={() => handleClick(id)}
+                onClick={() => void handleClick(id)}
               >
                 <Icon />
-                {verb} with {label}
+                {isLoading ? "Redirecting…" : `${verb} with ${label}`}
               </Button>
             );
           })}
@@ -70,6 +103,7 @@ export function SocialLogin({ mode }: { mode: "sign-in" | "sign-up" }) {
   return (
     <>
       {separator}
+      <FormError message={errorMessage} />
       <div
         id={gridId}
         className="grid gap-3"
@@ -87,7 +121,7 @@ export function SocialLogin({ mode }: { mode: "sign-in" | "sign-up" }) {
               aria-label={`${verb} with ${label}`}
               title={label}
               disabled={pending !== null}
-              onClick={() => handleClick(id)}
+              onClick={() => void handleClick(id)}
             >
               <Icon />
             </Button>

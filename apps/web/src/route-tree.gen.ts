@@ -14,6 +14,7 @@ import { Route as authenticatedLayoutRouteImport } from "./pages/(authenticated)
 import { Route as appIndexRouteImport } from "./pages/(app)/index"
 import { Route as appCommunityRouteImport } from "./pages/(app)/community"
 import { Route as appHelpRouteImport } from "./pages/(app)/help"
+import { Route as authGoogleauthRouteImport } from "./pages/(auth)/googleauth"
 import { Route as authPasswordResetRouteImport } from "./pages/(auth)/password-reset"
 import { Route as authSigninRouteImport } from "./pages/(auth)/signin"
 import { Route as authSignupRouteImport } from "./pages/(auth)/signup"
@@ -48,6 +49,11 @@ const appHelpRoute = appHelpRouteImport.update({
   id: "/(app)/help",
   path: "/help",
   getParentRoute: () => rootRouteImport,
+} as any)
+const authGoogleauthRoute = authGoogleauthRouteImport.update({
+  id: "/googleauth",
+  path: "/googleauth",
+  getParentRoute: () => authLayoutRoute,
 } as any)
 const authPasswordResetRoute = authPasswordResetRouteImport.update({
   id: "/password-reset",
@@ -112,6 +118,7 @@ export interface FileRoutesByFullPath {
   "/": typeof appIndexRoute
   "/community": typeof appCommunityRoute
   "/help": typeof appHelpRoute
+  "/googleauth": typeof authGoogleauthRoute
   "/password-reset": typeof authPasswordResetRoute
   "/signin": typeof authSigninRoute
   "/signup": typeof authSignupRoute
@@ -128,6 +135,7 @@ export interface FileRoutesByTo {
   "/": typeof appIndexRoute
   "/community": typeof appCommunityRoute
   "/help": typeof appHelpRoute
+  "/googleauth": typeof authGoogleauthRoute
   "/password-reset": typeof authPasswordResetRoute
   "/signin": typeof authSigninRoute
   "/signup": typeof authSignupRoute
@@ -145,6 +153,7 @@ export interface FileRoutesById {
   "/(authenticated)": typeof authenticatedLayoutRouteWithChildren
   "/(app)/community": typeof appCommunityRoute
   "/(app)/help": typeof appHelpRoute
+  "/(auth)/googleauth": typeof authGoogleauthRoute
   "/(auth)/password-reset": typeof authPasswordResetRoute
   "/(auth)/signin": typeof authSigninRoute
   "/(auth)/signup": typeof authSignupRoute
@@ -164,6 +173,7 @@ export interface FileRouteTypes {
     | "/"
     | "/community"
     | "/help"
+    | "/googleauth"
     | "/password-reset"
     | "/signin"
     | "/signup"
@@ -180,6 +190,7 @@ export interface FileRouteTypes {
     | "/"
     | "/community"
     | "/help"
+    | "/googleauth"
     | "/password-reset"
     | "/signin"
     | "/signup"
@@ -196,6 +207,7 @@ export interface FileRouteTypes {
     | "/(authenticated)"
     | "/(app)/community"
     | "/(app)/help"
+    | "/(auth)/googleauth"
     | "/(auth)/password-reset"
     | "/(auth)/signin"
     | "/(auth)/signup"
@@ -259,6 +271,13 @@ declare module "@tanstack/react-router" {
       fullPath: "/help"
       preLoaderRoute: typeof appHelpRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    "/(auth)/googleauth": {
+      id: "/(auth)/googleauth"
+      path: "/googleauth"
+      fullPath: "/googleauth"
+      preLoaderRoute: typeof authGoogleauthRouteImport
+      parentRoute: typeof authLayoutRoute
     }
     "/(auth)/password-reset": {
       id: "/(auth)/password-reset"
@@ -341,12 +360,14 @@ declare module "@tanstack/react-router" {
 }
 
 interface authLayoutRouteChildren {
+  authGoogleauthRoute: typeof authGoogleauthRoute
   authPasswordResetRoute: typeof authPasswordResetRoute
   authSigninRoute: typeof authSigninRoute
   authSignupRoute: typeof authSignupRoute
 }
 
 const authLayoutRouteChildren: authLayoutRouteChildren = {
+  authGoogleauthRoute: authGoogleauthRoute,
   authPasswordResetRoute: authPasswordResetRoute,
   authSigninRoute: authSigninRoute,
   authSignupRoute: authSignupRoute,
