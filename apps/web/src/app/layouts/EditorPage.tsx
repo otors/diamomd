@@ -1,15 +1,18 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FocusEvent, FormEvent, ReactNode } from "react";
 import { getEntryContextMenuFlags, type ContextTarget } from "../../types/editor";
 import { FileText, Files, Loader2, Search, Settings, Shield, ShieldOff, TriangleAlert } from "lucide-react";
 import { canonicalize, validateName } from "@diamomd/shared/names";
 import { EXPLORER_MAX_DEPTH } from "@diamomd/shared/vaults";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { useExplorerLive } from "@/app/hooks/use-explorer-live";
 import { useExternalEmbedsPreference } from "@/app/hooks/use-external-embeds-preference";
 import { useVisitorExplorer } from "@/app/hooks/use-visitor-explorer";
 import { useYjsRoom } from "@/app/hooks/use-yjs-room";
 import type { NodeSource } from "@/app/node-source";
 import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
+import { listNodeChildren } from "@/lib/nodes-api";
+import { ApiError } from "@/lib/notes-api";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
 import {
@@ -327,6 +330,7 @@ function EditorPage({
     enabled: isVisitorMode && vault.status === "ready",
     vaultId: vault.vault?.id,
     addNodes: vault.addNodes,
+    replaceChildren: vault.replaceChildren,
     resetKey: vault.treeVersion,
   });
 
@@ -370,6 +374,102 @@ function EditorPage({
     checkOpen(vaultTree, 0);
   }, [isVisitorMode, vault.status, openFolders, vaultTree, visitorExplorer]);
 
+  const subscribedIds = useMemo(() => {
+    if (!username || vault.status !== "ready" || !vault.vault) return [];
+    if (isVisitorMode && vault.hasTree === false) {
+      if (!standaloneNode?.isFolder) return [];
+      const standalonePath = activeFilePath || standaloneNode.displayName;
+      return openFolders.includes(standalonePath) ? [standaloneNode.id] : [];
+    }
+
+    const ids: string[] = [vault.vault.id];
+    function collectOpen(nodes: readonly VaultTreeNode[], depth: number) {
+      if (depth >= EXPLORER_MAX_DEPTH) return;
+      for (const node of nodes) {
+        if (!node.isFolder) continue;
+        if (openFolders.includes(node.path)) {
+          ids.push(node.id);
+          if (node.children.length > 0) collectOpen(node.children, depth + 1);
+        }
+      }
+    }
+    collectOpen(vaultTree, 0);
+    return ids;
+  }, [
+    username,
+    vault.status,
+    vault.vault,
+    vault.hasTree,
+    isVisitorMode,
+    standaloneNode,
+    activeFilePath,
+    openFolders,
+    vaultTree,
+  ]);
+
+  const [directFetchControllers] = useState(() => new Map<string, AbortController>());
+  useEffect(() => {
+    return () => {
+      for (const controller of directFetchControllers.values()) controller.abort();
+      directFetchControllers.clear();
+    };
+  }, [directFetchControllers]);
+
+  const refreshDirectChildren = useCallback(
+    (nodeId: string) => {
+      directFetchControllers.get(nodeId)?.abort();
+      const controller = new AbortController();
+      directFetchControllers.set(nodeId, controller);
+
+      void listNodeChildren(nodeId, controller.signal)
+        .then(({ nodes }) => {
+          if (!controller.signal.aborted) vault.replaceChildren?.(nodeId, nodes);
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          if (error instanceof ApiError && error.status === 404) {
+            vault.replaceChildren?.(nodeId, []);
+          }
+        })
+        .finally(() => {
+          if (directFetchControllers.get(nodeId) === controller) {
+            directFetchControllers.delete(nodeId);
+          }
+        });
+    },
+    [directFetchControllers, vault],
+  );
+
+  const handleLiveChildrenChanged = useCallback(
+    (nodeId: string) => {
+      if (isVisitorMode && nodeId !== vault.vault?.id) {
+        if (visitorExplorer.getFolderState(nodeId).status === "ready") {
+          void visitorExplorer.reloadFolder(nodeId);
+        }
+        return;
+      }
+      refreshDirectChildren(nodeId);
+    },
+    [isVisitorMode, vault.vault?.id, visitorExplorer, refreshDirectChildren],
+  );
+
+  const handleLiveReconnect = useCallback(
+    (nodeIds: string[]) => {
+      for (const nodeId of nodeIds) {
+        handleLiveChildrenChanged(nodeId);
+      }
+    },
+    [handleLiveChildrenChanged],
+  );
+
+  const explorerLive = useExplorerLive({
+    enabled: Boolean(username) && vault.status === "ready" && hasSidebarTree,
+    connectionKey: `${username ?? ""}:${vault.vault?.id ?? ""}:${vault.treeVersion ?? 0}`,
+    subscribedIds,
+    onChildrenChanged: handleLiveChildrenChanged,
+    onReconnect: handleLiveReconnect,
+  });
+
   const showError = (error: unknown, fallback: string) =>
     setSidebarError(error instanceof Error ? error.message : fallback);
 
@@ -407,6 +507,7 @@ function EditorPage({
     for (let n = 1; rootNames.has(canonicalize(candidate)); n++) candidate = `Untitled ${n}`;
     const parentPath = vault.hasTree !== false ? undefined : activeFilePath || standaloneNode?.displayName;
     try {
+      if (targetParentId) explorerLive.markLocalMutation(targetParentId);
       openVaultFile(await source.createNote(parentPath, candidate, targetParentId), true);
       if (isVisitorMode && targetParentId) void visitorExplorer.reloadFolder(targetParentId);
     } catch (error) {
@@ -571,6 +672,7 @@ function EditorPage({
     setNewFileName("");
     setNewFolderName("");
     try {
+      if (parentId) explorerLive.markLocalMutation(parentId);
       openVaultFile(await source.createNote(folderName, name, parentId), true);
       if (isVisitorMode && parentId) void visitorExplorer.reloadFolder(parentId);
     } catch (error) {
@@ -596,6 +698,7 @@ function EditorPage({
     setCreatingFolderParentId(undefined);
 
     try {
+      if (parentId) explorerLive.markLocalMutation(parentId);
       const folderPath = await source.createFolder(parentPath, name, parentId);
       if (isVisitorMode && parentId) void visitorExplorer.reloadFolder(parentId);
       const toOpen = [...ancestorPaths(folderPath), folderPath];

@@ -3,6 +3,7 @@ import websocket from "@fastify/websocket";
 import type { FastifyInstance } from "fastify";
 import fp from "fastify-plugin";
 import { BODY_LIMIT_BYTES } from "../config/constants.js";
+import type { ExplorerLiveHub } from "../modules/explorer/hub.js";
 import { createNotePersistence } from "../modules/sync/persistence.js";
 import { SyncTicketStore } from "../modules/sync/tickets.js";
 
@@ -10,6 +11,7 @@ declare module "fastify" {
   interface FastifyInstance {
     sync: SyncServer;
     syncTickets: SyncTicketStore;
+    explorerLive: ExplorerLiveHub;
   }
 }
 
@@ -27,6 +29,7 @@ async function syncPlugin(fastify: FastifyInstance) {
     options: { maxPayload: BODY_LIMIT_BYTES },
     // preClose runs before every onClose hook, so live documents are saved while the database is still open.
     preClose: async () => {
+      fastify.explorerLive?.destroy();
       await sync.destroy();
       const server = fastify.websocketServer;
       for (const client of server.clients) client.close();

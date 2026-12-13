@@ -6,6 +6,7 @@ import { BODY_LIMIT_BYTES } from "./config/constants.js";
 import env from "./config/env.js";
 import { ResolveLimiter } from "./modules/access/resolve-limiter.js";
 import { UnlockLimiter } from "./modules/access/unlock-limiter.js";
+import { ExplorerLiveHub } from "./modules/explorer/hub.js";
 import appRoutes from "./modules/routes.js";
 import dbPlugin from "./plugins/db.js";
 import openApiPlugin from "./plugins/openapi.js";
@@ -19,6 +20,7 @@ export async function buildApp(
     trustProxy?: boolean | number;
     unlockLimiter?: UnlockLimiter;
     resolveLimiter?: ResolveLimiter;
+    explorerLive?: ExplorerLiveHub;
   } = {},
 ) {
   const trustProxySetting = options.trustProxy ?? env.TRUST_PROXY;
@@ -40,6 +42,7 @@ export async function buildApp(
 
   app.decorate("unlockLimiter", options.unlockLimiter ?? new UnlockLimiter());
   app.decorate("resolveLimiter", options.resolveLimiter ?? new ResolveLimiter());
+  app.decorate("explorerLive", options.explorerLive ?? new ExplorerLiveHub());
   await app.register(cookie);
   await app.register(openApiPlugin);
   await app.register(dbPlugin);

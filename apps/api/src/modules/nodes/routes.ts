@@ -32,6 +32,7 @@ import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { z } from "zod";
 import { getViewerId } from "../../util/auth/viewer.js";
 import { buildGrantsCookieValue, extractGrants, GRANT_COOKIE_NAME, GRANT_COOKIE_OPTIONS } from "../access/grants.js";
+import { notifyAccessChangedSafe, notifyChildrenChangedSafe } from "../explorer/notify.js";
 import {
   addAllowlistUser,
   clearNodeMode,
@@ -95,6 +96,7 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
       const result = await createOwnedNode(fastify.db, viewerId, request.body, extractGrants(request));
       switch (result.status) {
         case "ok":
+          notifyChildrenChangedSafe(fastify, result.node.parentId, request.log);
           return result.node;
         case "parent_not_found":
           return reply.code(404).send(ownedNodeNotFound);
@@ -232,6 +234,7 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
       const result = await setNodeMode(fastify.db, viewerId, nodeId, mode);
       if (result.status === "not_found") return reply.code(404).send(ownedNodeNotFound);
       if (result.status === "forbidden") return reply.code(403).send(notOwner);
+      await notifyAccessChangedSafe(fastify, nodeId, request.log);
       return { nodeId, mode };
     },
   );
@@ -261,6 +264,7 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
       const result = await clearNodeMode(fastify.db, viewerId, request.params.nodeId);
       if (result.status === "not_found") return reply.code(404).send(ownedNodeNotFound);
       if (result.status === "forbidden") return reply.code(403).send(notOwner);
+      await notifyAccessChangedSafe(fastify, request.params.nodeId, request.log);
       return reply.code(204).send(null);
     },
   );
@@ -296,6 +300,7 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
       const result = await setNodeSecret(fastify.db, fastify.password, viewerId, nodeId, level, request.body.secret);
       switch (result.status) {
         case "ok":
+          await notifyAccessChangedSafe(fastify, nodeId, request.log);
           return reply.code(204).send(null);
         case "not_found":
           return reply.code(404).send(ownedNodeNotFound);
@@ -346,6 +351,7 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
       const result = await removeNodeSecret(fastify.db, viewerId, nodeId, level);
       if (result.status === "not_found") return reply.code(404).send(ownedNodeNotFound);
       if (result.status === "forbidden") return reply.code(403).send(notOwner);
+      await notifyAccessChangedSafe(fastify, nodeId, request.log);
       return reply.code(204).send(null);
     },
   );
@@ -381,6 +387,7 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
       const result = await addAllowlistUser(fastify.db, viewerId, nodeId, level, username);
       switch (result.status) {
         case "ok":
+          await notifyAccessChangedSafe(fastify, nodeId, request.log);
           return reply.code(204).send(null);
         case "not_found":
           return reply.code(404).send(ownedNodeNotFound);
@@ -429,6 +436,7 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
       const result = await removeAllowlistUser(fastify.db, viewerId, nodeId, level, username);
       switch (result.status) {
         case "ok":
+          await notifyAccessChangedSafe(fastify, nodeId, request.log);
           return reply.code(204).send(null);
         case "not_found":
           return reply.code(404).send(ownedNodeNotFound);
