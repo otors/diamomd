@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { openTreasure } from "./use-owned-source";
 import { findNodeByPath } from "./use-resolve-note";
 import { formatCountdown } from "./use-secret-unlock";
+import { fetchVault } from "./use-vault";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -120,5 +121,96 @@ describe("P7 front-end Not Found parity for hidden vs missing paths", () => {
     expect(findNodeByPath(visibleNodesFromApi, vaultId, "PrivateFolder/DoesNotExist")).toBeNull();
     expect(findNodeByPath(visibleNodesFromApi, vaultId, "SecretFolder/HiddenNote")).toBeNull();
     expect(findNodeByPath(visibleNodesFromApi, vaultId, "SecretFolder/DoesNotExist")).toBeNull();
+  });
+
+  it("openTreasure with subPath opens a public note inside a private treasure without listing vault nodes", async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url.includes("/resolve?path=PrivateDir%2FPublicLeaf")) {
+          return new Response(
+            JSON.stringify({
+              status: "ok",
+              node: {
+                id: "44444444-4444-4444-8444-444444444444",
+                name: "publicleaf",
+                displayName: "PublicLeaf",
+                extension: "md",
+                parentId: "55555555-5555-4555-8555-555555555555",
+                isFolder: false,
+              },
+              access: { level: "read", isOwner: false, canRaiseWithSecret: false },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (url.includes("/resolve")) {
+          return new Response(JSON.stringify({ error: "NODE_NOT_FOUND", message: "No owned node has this path." }), {
+            status: 404,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            user: { username: "alice", displayUsername: "Alice" },
+            treasures: [],
+            canCreateTreasure: false,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }),
+    );
+
+    const signal = new AbortController().signal;
+    const loaded = await fetchVault(openTreasure("alice", "PrivateTreasure", "PrivateDir/PublicLeaf"), signal);
+
+    expect(loaded).toEqual({
+      status: "ready",
+      vault: { id: "44444444-4444-4444-8444-444444444444", displayName: "PrivateTreasure" },
+      canEdit: false,
+      isOwner: false,
+      hasTree: false,
+      nodes: [],
+    });
+    expect(requestedUrls).toEqual([
+      "/api/users/alice",
+      "/api/users/alice/treasures/PrivateTreasure/resolve?path=PrivateDir%2FPublicLeaf",
+    ]);
+
+    const missingErr = await openTreasure(
+      "alice",
+      "PrivateTreasure",
+      "PrivateDir/DoesNotExist",
+    )(signal).catch((e: unknown) => e);
+    expect(missingErr).toMatchObject({ status: 404, code: "VAULT_NOT_FOUND" });
+  });
+
+  it("openTreasure with subPath returns locked for a secret-protected path inside a private treasure", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes("/resolve?path=SecretFolder%2FNote")) {
+          return new Response(JSON.stringify({ status: "locked" }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            user: { username: "alice", displayUsername: "Alice" },
+            treasures: [],
+            canCreateTreasure: false,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }),
+    );
+
+    const signal = new AbortController().signal;
+    expect(await openTreasure("alice", "SecretTreasure", "SecretFolder/Note")(signal)).toEqual({ status: "locked" });
   });
 });

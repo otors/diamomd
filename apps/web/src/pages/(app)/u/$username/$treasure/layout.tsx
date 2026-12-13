@@ -4,10 +4,26 @@ import { fetchVault } from "@/app/hooks/use-vault";
 import { ApiError } from "@/lib/notes-api";
 import { TreasureEditor } from "./-components/treasure-editor";
 
+function extractTreasureSubPath(pathname: string): string | undefined {
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.length <= 3) return undefined;
+  return segments
+    .slice(3)
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    })
+    .join("/");
+}
+
 export const Route = createFileRoute("/(app)/u/$username/$treasure")({
-  loader: async ({ params, abortController }) => {
+  loader: async ({ params, location, abortController }) => {
     try {
-      return await fetchVault(openTreasure(params.username, params.treasure), abortController.signal);
+      const subPath = extractTreasureSubPath(location.pathname);
+      return await fetchVault(openTreasure(params.username, params.treasure, subPath), abortController.signal);
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) throw notFound();
       throw error;

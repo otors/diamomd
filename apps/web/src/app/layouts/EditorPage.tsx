@@ -796,116 +796,120 @@ function EditorPage({
         <OnlineAvatarList awareness={yjsRoom.room?.provider.awareness ?? null} />
       </header>
       <div className="flex h-[calc(100vh-72px)] min-h-125 items-center p-1">
-        <aside className="relative flex h-full max-h-[982px] w-[355px] rounded-2xl border border-border p-1 max-[900px]:w-[230px]">
-          <TooltipProvider>
-            <div className="flex w-11 flex-col gap-3 rounded-l-xl border-r border-border bg-background p-1.5">
-              <RailButton
-                label="Explorer"
-                active={activePanel === "explorer"}
-                onClick={() => setActivePanel("explorer")}
-              >
-                <Files />
-              </RailButton>
-              <RailButton label="Search" active={activePanel === "search"} onClick={() => setActivePanel("search")}>
-                <Search />
-              </RailButton>
-              <span className="flex-1" />
-              <RailButton label="Settings" active={settingsOpen} onClick={() => setSettingsOpen(true)}>
-                <Settings />
-              </RailButton>
-            </div>
-          </TooltipProvider>
-          <EntryContextMenu
-            target={{ kind: "root", name: "" }}
-            actions={entryActions}
-            className="flex w-[300px] min-w-0 flex-col rounded-r-xl bg-background max-[900px]:w-[175px]"
-          >
-            <h2 className="border-b border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground">
-              {activePanel === "explorer" ? "Explorer" : "Search"}
-            </h2>
-            {sidebarError && (
-              <div
-                role="alert"
-                className="flex items-center gap-1.5 border-b border-border bg-destructive/10 px-3 py-1.5 text-xs text-destructive"
-              >
-                <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-                <span className="truncate">{sidebarError}</span>
+        {vault.hasTree !== false && (
+          <aside className="relative flex h-full max-h-[982px] w-[355px] rounded-2xl border border-border p-1 max-[900px]:w-[230px]">
+            <TooltipProvider>
+              <div className="flex w-11 flex-col gap-3 rounded-l-xl border-r border-border bg-background p-1.5">
+                <RailButton
+                  label="Explorer"
+                  active={activePanel === "explorer"}
+                  onClick={() => setActivePanel("explorer")}
+                >
+                  <Files />
+                </RailButton>
+                <RailButton label="Search" active={activePanel === "search"} onClick={() => setActivePanel("search")}>
+                  <Search />
+                </RailButton>
+                <span className="flex-1" />
+                <RailButton label="Settings" active={settingsOpen} onClick={() => setSettingsOpen(true)}>
+                  <Settings />
+                </RailButton>
               </div>
-            )}
-            <ScrollArea className="min-h-0 flex-1">
-              <div className="min-h-full p-3">
-                {activePanel === "explorer" ? (
-                  <div className="flex flex-col gap-px">
-                    {vaultTree.map((node) => (
-                      <TreeNode
-                        key={node.id}
-                        node={node}
-                        activeCanonicalPath={canonicalPath(activeFilePath ?? "")}
-                        openFolders={openFolders}
-                        onToggleFolder={(path, open) =>
-                          setOpenFolders((current) =>
-                            open
-                              ? current.includes(path)
-                                ? current
-                                : [...current, path]
-                              : current.filter((item) => item !== path),
-                          )
-                        }
-                        onOpenFile={(path) => openVaultFile(path)}
-                        actions={entryActions}
-                        editingTarget={editingTarget}
-                        editingValue={editingValue}
-                        onEditingValueChange={setEditingValue}
-                        onCommitRename={commitRename}
-                        creatingFileFolder={creatingFileFolder}
-                        inlineFileForm={inlineFileForm}
-                        creatingFolderParent={creatingFolderParent}
-                        inlineFolderForm={inlineFolderForm}
-                      />
-                    ))}
-                    {!creatingFileFolder && newFileName !== "" && inlineFileForm}
-                    {!creatingFolderParent && newFolderName !== "" && inlineFolderForm}
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-3">
-                    <InputGroup className="h-8">
-                      <InputGroupAddon>
-                        <Search />
-                      </InputGroupAddon>
-                      <InputGroupInput
-                        value={searchQuery}
-                        onChange={(event) => setSearchQuery(event.target.value)}
-                        placeholder="Search files"
-                        aria-label="Search files"
-                      />
-                    </InputGroup>
-                    {query && (
-                      <div className="flex flex-col gap-px">
-                        {vaultSearchResults.map((node) => (
-                          <Button
-                            key={node.id}
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground"
-                            onClick={() => openVaultFile(node.path)}
-                          >
-                            <FileText />
-                            <span className="truncate">{node.path.split("/").join(" / ")}.md</span>
-                          </Button>
-                        ))}
-                        {vaultSearchResults.length === 0 && (
-                          <span className="px-2 py-1 text-sm text-muted-foreground italic">No files found</span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </ScrollArea>
-          </EntryContextMenu>
-        </aside>
+            </TooltipProvider>
+            <EntryContextMenu
+              target={{ kind: "root", name: "" }}
+              actions={entryActions}
+              className="flex w-[300px] min-w-0 flex-col rounded-r-xl bg-background max-[900px]:w-[175px]"
+            >
+              <h2 className="border-b border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground">
+                {activePanel === "explorer" ? "Explorer" : "Search"}
+              </h2>
+              {sidebarError && (
+                <div
+                  role="alert"
+                  className="flex items-center gap-1.5 border-b border-border bg-destructive/10 px-3 py-1.5 text-xs text-destructive"
+                >
+                  <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+                  <span className="truncate">{sidebarError}</span>
+                </div>
+              )}
+              <ScrollArea className="min-h-0 flex-1">
+                <div className="min-h-full p-3">
+                  {activePanel === "explorer" ? (
+                    <div className="flex flex-col gap-px">
+                      {vaultTree.map((node) => (
+                        <TreeNode
+                          key={node.id}
+                          node={node}
+                          activeCanonicalPath={canonicalPath(activeFilePath ?? "")}
+                          openFolders={openFolders}
+                          onToggleFolder={(path, open) =>
+                            setOpenFolders((current) =>
+                              open
+                                ? current.includes(path)
+                                  ? current
+                                  : [...current, path]
+                                : current.filter((item) => item !== path),
+                            )
+                          }
+                          onOpenFile={(path) => openVaultFile(path)}
+                          actions={entryActions}
+                          editingTarget={editingTarget}
+                          editingValue={editingValue}
+                          onEditingValueChange={setEditingValue}
+                          onCommitRename={commitRename}
+                          creatingFileFolder={creatingFileFolder}
+                          inlineFileForm={inlineFileForm}
+                          creatingFolderParent={creatingFolderParent}
+                          inlineFolderForm={inlineFolderForm}
+                        />
+                      ))}
+                      {!creatingFileFolder && newFileName !== "" && inlineFileForm}
+                      {!creatingFolderParent && newFolderName !== "" && inlineFolderForm}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-3">
+                      <InputGroup className="h-8">
+                        <InputGroupAddon>
+                          <Search />
+                        </InputGroupAddon>
+                        <InputGroupInput
+                          value={searchQuery}
+                          onChange={(event) => setSearchQuery(event.target.value)}
+                          placeholder="Search files"
+                          aria-label="Search files"
+                        />
+                      </InputGroup>
+                      {query && (
+                        <div className="flex flex-col gap-px">
+                          {vaultSearchResults.map((node) => (
+                            <Button
+                              key={node.id}
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground"
+                              onClick={() => openVaultFile(node.path)}
+                            >
+                              <FileText />
+                              <span className="truncate">{node.path.split("/").join(" / ")}.md</span>
+                            </Button>
+                          ))}
+                          {vaultSearchResults.length === 0 && (
+                            <span className="px-2 py-1 text-sm text-muted-foreground italic">No files found</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </ScrollArea>
+            </EntryContextMenu>
+          </aside>
+        )}
         <section
-          className="relative flex h-full max-h-[982px] w-[calc(100%-355px)] min-w-0 flex-col items-stretch justify-center overflow-hidden p-1 [scrollbar-width:none] max-[900px]:w-[calc(100%-230px)] [&::-webkit-scrollbar]:hidden"
+          className={`relative flex h-full max-h-[982px] min-w-0 flex-col items-stretch justify-center overflow-hidden p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+            vault.hasTree !== false ? "w-[calc(100%-355px)] max-[900px]:w-[calc(100%-230px)]" : "w-full"
+          }`}
           aria-label="Editor markdown"
         >
           <Tabs
@@ -918,7 +922,7 @@ function EditorPage({
                 tabs={openTabs}
                 activeTab={activeTab}
                 onClose={closeTab}
-                onNew={canEdit ? () => void createUntitledFile() : undefined}
+                onNew={canEdit && vault.hasTree !== false ? () => void createUntitledFile() : undefined}
                 canClose={(tab) => openTabs.length > 1 || tab !== activeTab}
               />
             )}

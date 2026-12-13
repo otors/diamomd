@@ -24,7 +24,7 @@ const notYet = async (): Promise<never> => {
   throw new Error("Renaming and deleting Treasures and Gems is coming soon.");
 };
 
-export function openTreasure(username: string, treasureName: string): OpenVault {
+export function openTreasure(username: string, treasureName: string, subPath?: string): OpenVault {
   return async (signal) => {
     const profile = await getUserProfile(username, signal);
     const treasure = profile.treasures.find((candidate) => candidate.name === canonicalize(treasureName));
@@ -36,10 +36,20 @@ export function openTreasure(username: string, treasureName: string): OpenVault 
       };
     }
 
-    // Private treasures are filtered from getUserProfile; resolve empty path to distinguish locked vs 404.
-    const resolved = await resolveTreasurePath(username, treasureName, undefined, signal);
+    // Private treasures are filtered from getUserProfile; when a subpath is provided, resolve it directly
+    // so a public note inside a private treasure can still open without exposing the treasure root.
+    const resolved = await resolveTreasurePath(username, treasureName, subPath || undefined, signal);
     if (!resolved) throw new ApiError("This Treasure doesn't exist.", 404, "VAULT_NOT_FOUND");
     if (resolved.status === "locked") return { status: "locked" };
+
+    if (subPath) {
+      return {
+        vault: { id: resolved.node.id, displayName: treasureName },
+        canEdit: resolved.access.level === "write",
+        isOwner: resolved.access.isOwner,
+        hasTree: false,
+      };
+    }
 
     return {
       vault: { id: resolved.node.id, displayName: resolved.node.displayName },
@@ -158,6 +168,7 @@ export function useOwnedSource(
 
   async function create(parentPath: string | undefined, name: string, isFolder: boolean) {
     if (!vaultId) throw new Error("The Treasure is still loading.");
+    if (vault.hasTree === false) throw new Error("Creating items is unavailable without the Treasure tree.");
     const parsed = validateName(name);
     if (!parsed.ok) throw new Error(parsed.error.message);
 
