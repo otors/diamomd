@@ -9,12 +9,12 @@ export type VaultInfo = {
 };
 
 export type OpenVaultResult =
-  { status?: "ready"; vault: VaultInfo; canEdit: boolean; isOwner?: boolean } | { status: "locked" };
+  { status?: "ready"; vault: VaultInfo; canEdit: boolean; isOwner?: boolean; hasTree?: boolean } | { status: "locked" };
 
 export type OpenVault = (signal: AbortSignal) => Promise<OpenVaultResult>;
 
 export type VaultLoad =
-  | { status: "ready"; vault: VaultInfo; canEdit: boolean; isOwner?: boolean; nodes: VaultNode[] }
+  | { status: "ready"; vault: VaultInfo; canEdit: boolean; isOwner?: boolean; hasTree?: boolean; nodes: VaultNode[] }
   | { status: "locked" }
   | { status: "error"; message: string };
 
@@ -23,6 +23,7 @@ export type VaultState = {
   vault: VaultInfo | null;
   canEdit: boolean;
   isOwner: boolean;
+  hasTree?: boolean;
   nodes: VaultNode[];
   error: string | null;
   retry: () => void;
@@ -42,12 +43,14 @@ export async function fetchVault(open: OpenVault, signal: AbortSignal): Promise<
     const opened = await open(signal);
     if (opened.status === "locked") return { status: "locked" };
     const { vault, canEdit, isOwner } = opened;
-    const { nodes } = await listVaultNodes(vault.id, signal);
+    const hasTree = opened.hasTree ?? true;
+    const nodes = hasTree ? (await listVaultNodes(vault.id, signal)).nodes : [];
     return {
       status: "ready",
       vault: { id: vault.id, displayName: vault.displayName },
       canEdit,
       isOwner: Boolean(isOwner),
+      hasTree,
       nodes,
     };
   } catch (error) {
@@ -101,17 +104,45 @@ export function useVaultState(load: VaultLoad | null, retry: () => void): VaultS
 
   const actions = { retry, addNodes, updateNode, removeNodes };
   if (!load)
-    return { status: "loading", vault: null, canEdit: false, isOwner: false, nodes: [], error: null, ...actions };
+    return {
+      status: "loading",
+      vault: null,
+      canEdit: false,
+      isOwner: false,
+      hasTree: false,
+      nodes: [],
+      error: null,
+      ...actions,
+    };
   if (load.status === "locked")
-    return { status: "locked", vault: null, canEdit: false, isOwner: false, nodes: [], error: null, ...actions };
+    return {
+      status: "locked",
+      vault: null,
+      canEdit: false,
+      isOwner: false,
+      hasTree: false,
+      nodes: [],
+      error: null,
+      ...actions,
+    };
   if (load.status === "error") {
-    return { status: "error", vault: null, canEdit: false, isOwner: false, nodes: [], error: load.message, ...actions };
+    return {
+      status: "error",
+      vault: null,
+      canEdit: false,
+      isOwner: false,
+      hasTree: false,
+      nodes: [],
+      error: load.message,
+      ...actions,
+    };
   }
   return {
     status: "ready",
     vault: load.vault,
     canEdit: load.canEdit,
     isOwner: Boolean(load.isOwner),
+    hasTree: load.hasTree ?? true,
     nodes,
     error: null,
     ...actions,

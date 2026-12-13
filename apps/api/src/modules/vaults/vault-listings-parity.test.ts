@@ -376,4 +376,111 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     expect(unlockedNames).toHaveLength(3);
     expect(unlockedNames).toEqual(expect.arrayContaining(["secretdir", "sharednote", "hiddeninsecret"]));
   });
+
+  it("P8: omits inaccessible/secret nodes and hidden-ancestor public notes, keeps owner full view, and uses O(1) queries", async () => {
+    const aliceCookie = await signUp("Alice");
+    const bobCookie = await signUp("Bob");
+
+    const vault = await createOwnedNode(null, "TreeVault", true, aliceCookie);
+    const firstChild = await createOwnedNode(vault.id, "Child0", false, aliceCookie);
+
+    const { result: baselineRes, queries: baselineQueries } = await captureQueries(() =>
+      app.inject({
+        method: "GET",
+        url: `/api/vaults/${vault.id}/nodes`,
+        headers: { cookie: bobCookie },
+      }),
+    );
+    expect(baselineRes.statusCode).toBe(200);
+    expect(baselineRes.json<{ nodes: VaultNode[] }>().nodes.map((n) => n.id)).toEqual([firstChild.id]);
+
+    // Add many more children, a private folder with a public_read child, and a secret folder with mixed children.
+    for (let i = 1; i <= 10; i++) {
+      await createOwnedNode(vault.id, `Child${i}`, false, aliceCookie);
+    }
+
+    const privateFolder = await createOwnedNode(vault.id, "PrivateFolder", true, aliceCookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${privateFolder.id}/access`,
+      payload: { mode: "private" },
+      headers: { cookie: aliceCookie },
+    });
+    const publicInPrivate = await createOwnedNode(privateFolder.id, "PublicInPrivate", false, aliceCookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${publicInPrivate.id}/access`,
+      payload: { mode: "public_read" },
+      headers: { cookie: aliceCookie },
+    });
+
+    const secretFolder = await createOwnedNode(vault.id, "SecretFolder", true, aliceCookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${secretFolder.id}/access`,
+      payload: { mode: "private" },
+      headers: { cookie: aliceCookie },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${secretFolder.id}/access/secrets/read`,
+      payload: { secret: "tree-secret" },
+      headers: { cookie: aliceCookie },
+    });
+    const accessibleInSecret = await createOwnedNode(secretFolder.id, "AccessibleInSecret", false, aliceCookie);
+    const privateInSecret = await createOwnedNode(secretFolder.id, "PrivateInSecret", false, aliceCookie);
+    await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${privateInSecret.id}/access`,
+      payload: { mode: "private" },
+      headers: { cookie: aliceCookie },
+    });
+
+    // Visitor without grant: sees only the 11 public root children, with the exact same query count as 1 child.
+    const { result: visitorRes, queries: visitorQueries } = await captureQueries(() =>
+      app.inject({
+        method: "GET",
+        url: `/api/vaults/${vault.id}/nodes`,
+        headers: { cookie: bobCookie },
+      }),
+    );
+    expect(visitorRes.statusCode).toBe(200);
+    expect(visitorQueries).toHaveLength(baselineQueries.length);
+    const visitorNames = visitorRes.json<{ nodes: VaultNode[] }>().nodes.map((n) => n.name);
+    expect(visitorNames).toHaveLength(11);
+    expect(visitorNames).not.toContain("privatefolder");
+    expect(visitorNames).not.toContain("publicinprivate");
+    expect(visitorNames).not.toContain("secretfolder");
+    expect(visitorNames).not.toContain("accessibleinsecret");
+    expect(visitorNames).not.toContain("privateinsecret");
+
+    // Visitor with grant on secretFolder: sees secretFolder and accessibleInSecret, still not privateInSecret or publicInPrivate.
+    const secretRows = await app.db.select().from(nodeSecrets);
+    const secretRow = secretRows.find((r) => r.nodeId === secretFolder.id)!;
+    const grantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
+      nodeId: secretFolder.id,
+      level: "read",
+      secretId: secretRow.secretId,
+    })}`;
+    const unlockedRes = await app.inject({
+      method: "GET",
+      url: `/api/vaults/${vault.id}/nodes`,
+      headers: { cookie: `${bobCookie}; ${grantCookie}` },
+    });
+    expect(unlockedRes.statusCode).toBe(200);
+    const unlockedIds = unlockedRes.json<{ nodes: VaultNode[] }>().nodes.map((n) => n.id);
+    expect(unlockedIds).toContain(secretFolder.id);
+    expect(unlockedIds).toContain(accessibleInSecret.id);
+    expect(unlockedIds).not.toContain(privateInSecret.id);
+    expect(unlockedIds).not.toContain(publicInPrivate.id);
+
+    // Owner sees all 16 nodes.
+    const ownerRes = await app.inject({
+      method: "GET",
+      url: `/api/vaults/${vault.id}/nodes`,
+      headers: { cookie: aliceCookie },
+    });
+    expect(ownerRes.statusCode).toBe(200);
+    expect(ownerRes.json<{ nodes: VaultNode[] }>().nodes).toHaveLength(16);
+  });
 });

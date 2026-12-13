@@ -397,4 +397,160 @@ describe("GET /api/users/:username/treasures/:treasure/resolve and path unlock",
     expect(Number(blocked.headers["retry-after"])).toBeGreaterThan(0);
     expect(queries).toHaveLength(0);
   });
+
+  it("resolves public notes inside private folders/treasures while keeping P7 parity and owner/grant access", async () => {
+    const aliceCookie = await signUp(app, "Alice");
+    const bobCookie = await signUp(app, "Bob");
+
+    const publicRoot = await createNode(app, null, "PublicRoot", true, aliceCookie);
+    const privateDir = await createNode(app, publicRoot.id, "PrivateDir", true, aliceCookie);
+    await setMode(app, privateDir.id, "private", aliceCookie);
+
+    const publicInPrivateDir = await createNode(app, privateDir.id, "OpenInPrivate", false, aliceCookie);
+    await setMode(app, publicInPrivateDir.id, "public_read", aliceCookie);
+
+    const privateInPrivateDir = await createNode(app, privateDir.id, "ClosedInPrivate", false, aliceCookie);
+    await setMode(app, privateInPrivateDir.id, "private", aliceCookie);
+
+    const secretDir = await createNode(app, publicRoot.id, "SecretDir", true, aliceCookie);
+    await setMode(app, secretDir.id, "private", aliceCookie);
+    await setSecret(app, secretDir.id, "read", "secret-dir-pass", aliceCookie);
+    const inheritedInSecretDir = await createNode(app, secretDir.id, "InheritedSecret", false, aliceCookie);
+
+    const privateTreasure = await createNode(app, null, "PrivateTreasure", true, aliceCookie);
+    await setMode(app, privateTreasure.id, "private", aliceCookie);
+    const publicInPrivateTreasure = await createNode(app, privateTreasure.id, "PublicLeaf", false, aliceCookie);
+    await setMode(app, publicInPrivateTreasure.id, "public_read", aliceCookie);
+
+    for (const [idx, cookie] of ([undefined, bobCookie] as const).entries()) {
+      const headers = { "x-forwarded-for": `198.51.100.${90 + idx}`, ...(cookie ? { cookie } : {}) };
+
+      // 1. public_read note inside private folder -> 200 ok, no ancestor metadata leaked
+      const okInPrivateDir = await captureQueries(() =>
+        app.inject({
+          method: "GET",
+          url: "/api/users/Alice/treasures/PublicRoot/resolve?path=PrivateDir/OpenInPrivate",
+          headers,
+        }),
+      );
+      expect(okInPrivateDir.result.statusCode).toBe(200);
+      expect(okInPrivateDir.result.json<ResolvePathResponse>()).toEqual({
+        status: "ok",
+        node: publicInPrivateDir,
+        access: { level: "read", isOwner: false, canRaiseWithSecret: false },
+      });
+      expect(okInPrivateDir.result.body).not.toContain("PrivateDir");
+      expect(okInPrivateDir.result.body).not.toContain(privateDir.displayName);
+
+      // 2. public_read note inside private treasure -> 200 ok, no treasure metadata leaked
+      const okInPrivateTreasure = await captureQueries(() =>
+        app.inject({
+          method: "GET",
+          url: "/api/users/Alice/treasures/PrivateTreasure/resolve?path=PublicLeaf",
+          headers,
+        }),
+      );
+      expect(okInPrivateTreasure.result.statusCode).toBe(200);
+      expect(okInPrivateTreasure.result.json<ResolvePathResponse>()).toEqual({
+        status: "ok",
+        node: publicInPrivateTreasure,
+        access: { level: "read", isOwner: false, canRaiseWithSecret: false },
+      });
+      expect(okInPrivateTreasure.result.body).not.toContain("PrivateTreasure");
+
+      // 3. private note inside private folder === missing note inside private folder -> 404 + P7 parity
+      const privateChild = await captureQueries(() =>
+        app.inject({
+          method: "GET",
+          url: "/api/users/Alice/treasures/PublicRoot/resolve?path=PrivateDir/ClosedInPrivate",
+          headers,
+        }),
+      );
+      const missingChild = await captureQueries(() =>
+        app.inject({
+          method: "GET",
+          url: "/api/users/Alice/treasures/PublicRoot/resolve?path=PrivateDir/DoesNotExist",
+          headers,
+        }),
+      );
+      const ancestorDir = await captureQueries(() =>
+        app.inject({
+          method: "GET",
+          url: "/api/users/Alice/treasures/PublicRoot/resolve?path=PrivateDir",
+          headers,
+        }),
+      );
+      expect(privateChild.result.statusCode).toBe(404);
+      expect(privateChild.result.body).toBe(missingChild.result.body);
+      expect(stableHeaders(privateChild.result.headers)).toEqual(stableHeaders(missingChild.result.headers));
+      expect(privateChild.queries).toHaveLength(missingChild.queries.length);
+      expect(ancestorDir.result.statusCode).toBe(404);
+      expect(ancestorDir.result.body).toBe(missingChild.result.body);
+      expect(ancestorDir.queries).toHaveLength(missingChild.queries.length);
+      expect(okInPrivateDir.queries).toHaveLength(missingChild.queries.length);
+
+      // 4. inherited note inside secret folder === missing note inside secret folder -> locked + P7 parity
+      const lockedChild = await captureQueries(() =>
+        app.inject({
+          method: "GET",
+          url: "/api/users/Alice/treasures/PublicRoot/resolve?path=SecretDir/InheritedSecret",
+          headers,
+        }),
+      );
+      const lockedMissing = await captureQueries(() =>
+        app.inject({
+          method: "GET",
+          url: "/api/users/Alice/treasures/PublicRoot/resolve?path=SecretDir/DoesNotExist",
+          headers,
+        }),
+      );
+      expect(lockedChild.result.statusCode).toBe(200);
+      expect(lockedChild.result.json()).toEqual({ status: "locked" });
+      expect(lockedChild.result.body).toBe(lockedMissing.result.body);
+      expect(stableHeaders(lockedChild.result.headers)).toEqual(stableHeaders(lockedMissing.result.headers));
+      expect(lockedChild.queries).toHaveLength(lockedMissing.queries.length);
+    }
+
+    // 5. Owner still sees everything
+    for (const [path, expectedNode] of [
+      ["PrivateDir", privateDir],
+      ["PrivateDir/OpenInPrivate", publicInPrivateDir],
+      ["PrivateDir/ClosedInPrivate", privateInPrivateDir],
+      ["SecretDir/InheritedSecret", inheritedInSecretDir],
+    ] as const) {
+      const ownerRes = await app.inject({
+        method: "GET",
+        url: `/api/users/Alice/treasures/PublicRoot/resolve?path=${path}`,
+        headers: { cookie: aliceCookie, "x-forwarded-for": "198.51.100.95" },
+      });
+      expect(ownerRes.statusCode).toBe(200);
+      expect(ownerRes.json<ResolvePathResponse>()).toEqual({
+        status: "ok",
+        node: expectedNode,
+        access: { level: "write", isOwner: true, canRaiseWithSecret: false },
+      });
+    }
+
+    // 6. Valid grant for an ancestor still unlocks inherited descendants
+    const unlockRes = await app.inject({
+      method: "POST",
+      url: "/api/users/Alice/treasures/PublicRoot/unlock",
+      payload: { secret: "secret-dir-pass", path: "SecretDir/InheritedSecret" },
+      headers: { "x-forwarded-for": "198.51.100.96" },
+    });
+    expect(unlockRes.statusCode).toBe(200);
+    const grantCookie = String(unlockRes.headers["set-cookie"]).split(";")[0]!;
+
+    const unlockedChild = await app.inject({
+      method: "GET",
+      url: "/api/users/Alice/treasures/PublicRoot/resolve?path=SecretDir/InheritedSecret",
+      headers: { cookie: grantCookie, "x-forwarded-for": "198.51.100.96" },
+    });
+    expect(unlockedChild.statusCode).toBe(200);
+    expect(unlockedChild.json<ResolvePathResponse>()).toEqual({
+      status: "ok",
+      node: inheritedInSecretDir,
+      access: { level: "read", isOwner: false, canRaiseWithSecret: false },
+    });
+  });
 });
