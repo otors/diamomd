@@ -278,6 +278,15 @@ export class ExplorerLiveHub {
     }
   }
 
+  /** Re-evaluates subscribers across a set of subtree node IDs, skipping nodes with no active subscribers. */
+  async reauthorizeSubtree(nodeIds: readonly string[], authorize: ExplorerAuthorizeFn): Promise<void> {
+    for (const nodeId of nodeIds) {
+      if (this.#destroyed) return;
+      if (!this.#byNodeId.has(nodeId)) continue;
+      await this.reauthorizeNode(nodeId, authorize);
+    }
+  }
+
   destroy(): void {
     this.#destroyed = true;
     for (const timer of this.#pendingCoalesce.values()) {
