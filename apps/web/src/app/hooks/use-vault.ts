@@ -46,6 +46,7 @@ export type VaultState = {
   error: string | null;
   retry: () => void;
   addNodes: (newNodes: readonly VaultNode[]) => void;
+  replaceChildren?: (parentId: string, newChildren: readonly VaultNode[]) => void;
   updateNode: (id: string, patch: { name: string; displayName: string }) => void;
   removeNodes: (rootId: string) => void;
 };
@@ -100,6 +101,14 @@ export function useVaultState(load: VaultLoad | null, retry: () => void): VaultS
     });
   }, []);
 
+  const replaceChildren = useCallback((parentId: string, newChildren: readonly VaultNode[]) => {
+    setNodes((current) => {
+      const newChildIds = new Set(newChildren.map((node) => node.id));
+      const kept = current.filter((node) => node.parentId !== parentId && !newChildIds.has(node.id));
+      return [...kept, ...newChildren];
+    });
+  }, []);
+
   const updateNode = useCallback((id: string, patch: { name: string; displayName: string }) => {
     setNodes((current) =>
       current.map((node) => (node.id === id ? { ...node, name: patch.name, displayName: patch.displayName } : node)),
@@ -123,7 +132,7 @@ export function useVaultState(load: VaultLoad | null, retry: () => void): VaultS
     });
   }, []);
 
-  const actions = { retry, addNodes, updateNode, removeNodes };
+  const actions = { retry, addNodes, replaceChildren, updateNode, removeNodes };
   if (!load)
     return {
       status: "loading",

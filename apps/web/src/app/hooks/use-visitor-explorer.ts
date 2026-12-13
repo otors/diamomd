@@ -12,22 +12,26 @@ export type VisitorFolderLoader = {
   getState: (folderId: string) => FolderLoadState;
   load: (folderId: string, options?: { depth?: number; force?: boolean }) => Promise<void>;
   setOnNodes: (onNodes: (nodes: readonly VaultNode[]) => void) => void;
+  setOnReplaceChildren: (onReplace: ((folderId: string, nodes: readonly VaultNode[]) => void) | undefined) => void;
   reset: () => void;
 };
 
 export function createVisitorFolderLoader({
   fetchChildren = (folderId: string, signal: AbortSignal) => listNodeChildren(folderId, signal).then((r) => r.nodes),
   onNodes = () => {},
+  onReplaceChildren,
   onStatesChange,
   maxDepth = EXPLORER_MAX_DEPTH,
 }: {
   fetchChildren?: (folderId: string, signal: AbortSignal) => Promise<VaultNode[]>;
   onNodes?: (nodes: readonly VaultNode[]) => void;
+  onReplaceChildren?: (folderId: string, nodes: readonly VaultNode[]) => void;
   onStatesChange: (states: Record<string, FolderLoadState>) => void;
   maxDepth?: number;
 }): VisitorFolderLoader {
   let states: Record<string, FolderLoadState> = {};
   let currentOnNodes = onNodes;
+  let currentOnReplace = onReplaceChildren;
   const controllers = new Map<string, AbortController>();
   const tokens = new Map<string, number>();
   let nextToken = 1;
@@ -71,13 +75,15 @@ export function createVisitorFolderLoader({
       const nodes = await fetchChildren(folderId, controller.signal);
       if (!active || controller.signal.aborted || tokens.get(folderId) !== token) return;
 
-      currentOnNodes(nodes);
+      if (currentOnReplace) currentOnReplace(folderId, nodes);
+      else currentOnNodes(nodes);
       setFolderState(folderId, { status: "ready" });
     } catch (error) {
       if (!active || controller.signal.aborted || tokens.get(folderId) !== token) return;
 
       // 404 on a folder that disappeared or became hidden is treated as empty without confirming existence.
       if (error instanceof ApiError && error.status === 404) {
+        currentOnReplace?.(folderId, []);
         setFolderState(folderId, { status: "ready" });
         return;
       }
@@ -96,6 +102,9 @@ export function createVisitorFolderLoader({
     setOnNodes: (nextOnNodes) => {
       currentOnNodes = nextOnNodes;
     },
+    setOnReplaceChildren: (nextOnReplace) => {
+      currentOnReplace = nextOnReplace;
+    },
     reset,
   };
 }
@@ -104,11 +113,18 @@ export type UseVisitorExplorerOptions = {
   enabled: boolean;
   vaultId: string | undefined;
   addNodes: (nodes: readonly VaultNode[]) => void;
+  replaceChildren?: (parentId: string, nodes: readonly VaultNode[]) => void;
   /** Incremented when the root vault reloads (e.g. after secret unlock) to clear cached folder states. */
   resetKey?: string | number;
 };
 
-export function useVisitorExplorer({ enabled, vaultId, addNodes, resetKey = 0 }: UseVisitorExplorerOptions) {
+export function useVisitorExplorer({
+  enabled,
+  vaultId,
+  addNodes,
+  replaceChildren,
+  resetKey = 0,
+}: UseVisitorExplorerOptions) {
   const [states, setStates] = useState<Record<string, FolderLoadState>>({});
 
   const [loader] = useState<VisitorFolderLoader>(() =>
@@ -119,7 +135,8 @@ export function useVisitorExplorer({ enabled, vaultId, addNodes, resetKey = 0 }:
 
   useEffect(() => {
     loader.setOnNodes(addNodes);
-  }, [loader, addNodes]);
+    loader.setOnReplaceChildren(replaceChildren);
+  }, [loader, addNodes, replaceChildren]);
 
   useEffect(() => {
     loader.reset();

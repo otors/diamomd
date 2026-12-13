@@ -69,6 +69,7 @@ describe("createVisitorFolderLoader", () => {
     const failingId = "22222222-2222-4222-8222-222222222222";
     const child = makeNode("33333333-3333-4333-8333-333333333333", "Recovered", failingId);
     const added: VaultNode[] = [];
+    const replaced: Array<{ folderId: string; nodes: readonly VaultNode[] }> = [];
 
     const fetchChildren = vi.fn(async (id: string): Promise<VaultNode[]> => {
       if (id === hiddenId) throw new ApiError("No owned node has this id.", 404, "NODE_NOT_FOUND");
@@ -78,11 +79,13 @@ describe("createVisitorFolderLoader", () => {
     const loader = createVisitorFolderLoader({
       fetchChildren,
       onNodes: (nodes) => added.push(...nodes),
+      onReplaceChildren: (folderId, nodes) => replaced.push({ folderId, nodes }),
       onStatesChange: () => {},
     });
 
     await loader.load(hiddenId);
     expect(loader.getState(hiddenId)).toEqual({ status: "ready" });
+    expect(replaced).toEqual([{ folderId: hiddenId, nodes: [] }]);
 
     await loader.load(failingId);
     expect(loader.getState(failingId)).toEqual({ status: "error", message: "Couldn't load folder." });
@@ -90,7 +93,7 @@ describe("createVisitorFolderLoader", () => {
     fetchChildren.mockResolvedValueOnce([child]);
     await loader.load(failingId, { force: true });
     expect(loader.getState(failingId)).toEqual({ status: "ready" });
-    expect(added).toEqual([child]);
+    expect(replaced[1]).toEqual({ folderId: failingId, nodes: [child] });
   });
 
   it("ignores stale responses when superseded by force reload or reset", async () => {
