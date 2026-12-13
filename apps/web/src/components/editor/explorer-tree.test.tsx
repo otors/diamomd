@@ -36,7 +36,7 @@ const SAMPLE_TREE: VaultTreeNode[] = [
 ];
 
 describe("ExplorerTree", () => {
-  it("renders owner mode with Treasures at the top, expanded current Treasure, and active file highlight", () => {
+  it("renders owner mode starting directly at the opened Treasure root children with active file highlight", () => {
     const html = renderToStaticMarkup(
       createElement(ExplorerTree, {
         mode: "owner",
@@ -45,33 +45,12 @@ describe("ExplorerTree", () => {
         openFolders: ["My Folder"],
         onToggleFolder: noop,
         onOpenFile: noop,
-        ownerTreasures: {
-          currentVaultId: "t-1",
-          treasures: [
-            {
-              id: "t-1",
-              name: "work",
-              displayName: "Work",
-              createdAt: "2026-01-01T00:00:00.000Z",
-              updatedAt: "2026-01-01T00:00:00.000Z",
-            },
-            {
-              id: "t-2",
-              name: "personal",
-              displayName: "Personal",
-              createdAt: "2026-01-01T00:00:00.000Z",
-              updatedAt: "2026-01-01T00:00:00.000Z",
-            },
-          ],
-          onSelectTreasure: noop,
-        },
       }),
     );
 
-    expect(html).toContain("Work");
-    expect(html).toContain("Personal");
     expect(html).toContain("My Folder");
     expect(html).toContain("Hello World.md");
+    expect(html).toContain("Welcome.md");
     expect(html).toContain('aria-current="true"');
   });
 

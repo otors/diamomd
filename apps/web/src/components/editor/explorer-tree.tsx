@@ -1,7 +1,6 @@
 import { canonicalize } from "@diamomd/shared/names";
-import type { Treasure } from "@diamomd/shared/users";
 import { EXPLORER_MAX_DEPTH } from "@diamomd/shared/vaults";
-import { ChevronRight, FileText, Folder as FolderIcon, FolderOpen, Gem, Loader2 } from "lucide-react";
+import { ChevronRight, FileText, Folder as FolderIcon, FolderOpen, Loader2 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { FolderLoadState } from "@/app/hooks/use-visitor-explorer";
 import { Button } from "@/components/ui/button";
@@ -42,11 +41,6 @@ export type ExplorerTreeProps = {
   getFolderState?: (folderId: string) => FolderLoadState;
   onRetryFolder?: (folderId: string, depth: number) => void;
   maxDepth?: number;
-  ownerTreasures?: {
-    currentVaultId?: string;
-    treasures: readonly Treasure[];
-    onSelectTreasure: (displayName: string) => void;
-  };
   editingNodeId?: string;
   renderRenameInput?: () => ReactNode;
   creatingFileFolder?: string;
@@ -228,7 +222,6 @@ export function ExplorerTree({
   getFolderState,
   onRetryFolder,
   maxDepth = EXPLORER_MAX_DEPTH,
-  ownerTreasures,
   editingNodeId,
   renderRenameInput,
   creatingFileFolder,
@@ -237,8 +230,8 @@ export function ExplorerTree({
   inlineFolderForm,
   wrapContextMenu,
 }: ExplorerTreeProps) {
-  const renderNodes = () => (
-    <>
+  return (
+    <div className="flex flex-col gap-px">
       {tree.map((node) => (
         <TreeNode
           key={node.id}
@@ -261,42 +254,6 @@ export function ExplorerTree({
           wrapContextMenu={wrapContextMenu}
         />
       ))}
-    </>
+    </div>
   );
-
-  if (mode === "owner" && ownerTreasures && ownerTreasures.treasures.length > 0) {
-    return (
-      <div className="flex flex-col gap-1">
-        {ownerTreasures.treasures.map((treasure) => {
-          const isCurrent = treasure.id === ownerTreasures.currentVaultId;
-          if (!isCurrent) {
-            return (
-              <Button
-                key={treasure.id}
-                variant="ghost"
-                size="sm"
-                className="h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground"
-                onClick={() => ownerTreasures.onSelectTreasure(treasure.displayName)}
-              >
-                <Gem className="size-4 shrink-0 text-primary/80" aria-hidden />
-                <span className="truncate">{treasure.displayName}</span>
-              </Button>
-            );
-          }
-
-          return (
-            <div key={treasure.id} className="flex flex-col gap-px">
-              <div className="flex h-7 items-center gap-2 rounded-md bg-muted/50 px-2 text-sm font-medium text-foreground">
-                <Gem className="size-4 shrink-0 text-primary" aria-hidden />
-                <span className="truncate">{treasure.displayName}</span>
-              </div>
-              <div className="ml-3.5 flex flex-col gap-px border-l border-border pl-2">{renderNodes()}</div>
-            </div>
-          );
-        })}
-      </div>
-    );
-  }
-
-  return <div className="flex flex-col gap-px">{renderNodes()}</div>;
 }

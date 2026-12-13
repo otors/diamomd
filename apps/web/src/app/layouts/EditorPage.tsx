@@ -3,7 +3,6 @@ import type { FocusEvent, FormEvent, ReactNode } from "react";
 import { getEntryContextMenuFlags, type ContextTarget } from "../../types/editor";
 import { FileText, Files, Loader2, Search, Settings, Shield, ShieldOff, TriangleAlert } from "lucide-react";
 import { canonicalize, validateName } from "@diamomd/shared/names";
-import type { Treasure } from "@diamomd/shared/users";
 import { EXPLORER_MAX_DEPTH } from "@diamomd/shared/vaults";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useExternalEmbedsPreference } from "@/app/hooks/use-external-embeds-preference";
@@ -11,7 +10,6 @@ import { useVisitorExplorer } from "@/app/hooks/use-visitor-explorer";
 import { useYjsRoom } from "@/app/hooks/use-yjs-room";
 import type { NodeSource } from "@/app/node-source";
 import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
-import { getUserProfile } from "@/lib/users-api";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
 import {
@@ -293,7 +291,6 @@ function EditorPage({
   const [creatingFileParentId, setCreatingFileParentId] = useState<string | undefined>();
   const [creatingFolderParent, setCreatingFolderParent] = useState<string | undefined>();
   const [creatingFolderParentId, setCreatingFolderParentId] = useState<string | undefined>();
-  const [ownerTreasures, setOwnerTreasures] = useState<Treasure[]>([]);
   const [sidebarError, setSidebarError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ContextTarget | null>(null);
@@ -332,19 +329,6 @@ function EditorPage({
     addNodes: vault.addNodes,
     resetKey: vault.treeVersion,
   });
-
-  useEffect(() => {
-    if (!isOwner || !username) return;
-    const controller = new AbortController();
-    getUserProfile(username, controller.signal)
-      .then((profile) => {
-        if (!controller.signal.aborted) setOwnerTreasures(profile.treasures);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setOwnerTreasures([]);
-      });
-    return () => controller.abort();
-  }, [isOwner, username]);
 
   const prefix = username ? ["u", username] : ["a"];
   const currentMarkdown = readyNote && liveText?.noteId === readyNote.id ? liveText.text : (readyNote?.text ?? "");
@@ -778,19 +762,6 @@ function EditorPage({
                         onOpenFile={(path) => openVaultFile(path)}
                         getFolderState={isVisitorMode ? visitorExplorer.getFolderState : undefined}
                         onRetryFolder={isVisitorMode ? visitorExplorer.retryFolder : undefined}
-                        ownerTreasures={
-                          isOwner && username && ownerTreasures.length > 0
-                            ? {
-                                currentVaultId: vault.vault?.id,
-                                treasures: ownerTreasures,
-                                onSelectTreasure: (displayName) =>
-                                  void navigate({
-                                    to: "/u/$username/$treasure",
-                                    params: { username, treasure: displayName },
-                                  }),
-                              }
-                            : undefined
-                        }
                         editingNodeId={editingTarget?.nodeId}
                         renderRenameInput={() => (
                           <Input
