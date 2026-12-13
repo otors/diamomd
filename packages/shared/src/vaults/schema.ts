@@ -346,6 +346,25 @@ export type SecretConflictError = z.infer<typeof secretConflictErrorSchema>;
 export type AllowlistLevel = z.infer<typeof allowlistLevelSchema>;
 export type NodeAllowlistParams = z.infer<typeof nodeAllowlistParamsSchema>;
 export type AllowlistConflictError = z.infer<typeof allowlistConflictErrorSchema>;
+export const EXPLORER_LIVE_MAX_PAYLOAD_BYTES = 4096;
+export const EXPLORER_LIVE_MAX_SUBSCRIPTIONS = 100;
+export const EXPLORER_LIVE_MAX_MESSAGES_PER_SEC = 20;
+export const EXPLORER_LIVE_MAX_CONNECTIONS_PER_CLIENT = 10;
+export const EXPLORER_LIVE_COALESCE_MS = 150;
+
+export const explorerLiveClientMessageSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("subscribe"), nodeId: z.uuid() }),
+  z.object({ type: z.literal("unsubscribe"), nodeId: z.uuid() }),
+]);
+
+export const explorerLiveServerMessageSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("subscribed"), nodeId: z.uuid() }),
+  z.object({ type: z.literal("unsubscribed"), nodeId: z.uuid() }),
+  z.object({ type: z.literal("children_changed"), nodeId: z.uuid() }),
+]);
+
+export type ExplorerLiveClientMessage = z.infer<typeof explorerLiveClientMessageSchema>;
+export type ExplorerLiveServerMessage = z.infer<typeof explorerLiveServerMessageSchema>;
 export type VaultNotFoundError = z.infer<typeof vaultNotFoundErrorSchema>;
 export type NodeNotFoundError = z.infer<typeof nodeNotFoundErrorSchema>;
 export type NameConflictError = z.infer<typeof nameConflictErrorSchema>;
