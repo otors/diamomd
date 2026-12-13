@@ -289,7 +289,8 @@ describe("GET /api/explorer/live", () => {
     wsBob.on("message", (d) => bobEvents.push(JSON.parse(String(d)) as ExplorerLiveServerMessage));
     wsCarol.on("message", (d) => carolEvents.push(JSON.parse(String(d)) as ExplorerLiveServerMessage));
 
-    // Make midDir private: Bob and Carol lose midDir and grandchildDir subscriptions; Alice keeps them.
+    // Make midDir private: Bob and Carol receive one final children_changed for each subscribed subtree node
+    // so they refetch and see 404/empty, then lose those subscriptions and receive no further events.
     // Parent (vault) still notifies Bob and Alice.
     await setMode(midDir.id, "private", aliceCookie);
     await new Promise((r) => setTimeout(r, 30));
@@ -303,7 +304,22 @@ describe("GET /api/explorer/live", () => {
         { type: "children_changed", nodeId: grandchildDir.id },
       ]),
     );
-    expect(bobEvents).toEqual([{ type: "children_changed", nodeId: vault.id }]);
+    expect(bobEvents).toEqual(
+      expect.arrayContaining([
+        { type: "children_changed", nodeId: vault.id },
+        { type: "children_changed", nodeId: midDir.id },
+        { type: "children_changed", nodeId: grandchildDir.id },
+      ]),
+    );
+    expect(carolEvents).toEqual([{ type: "children_changed", nodeId: grandchildDir.id }]);
+
+    // Subsequent mutations inside midDir/grandchildDir must NOT notify Bob or Carol anymore.
+    bobEvents.length = 0;
+    carolEvents.length = 0;
+    await createOwnedNode(midDir.id, "HiddenAfterRevoke", false, aliceCookie);
+    await createOwnedNode(grandchildDir.id, "GrandchildHidden", false, aliceCookie);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(bobEvents).toEqual([]);
     expect(carolEvents).toEqual([]);
 
     // Allowlist Bob on midDir, add/remove secret, and clear mode back to inherited

@@ -73,7 +73,7 @@ export async function notifyAccessChangedSafe(
     const authorize = async (id: string, viewerId: string | null, grants: SecretGrant[]) =>
       (await loadVisibleNodeAccess(fastify.db, id, viewerId, grants)) !== null;
 
-    await fastify.explorerLive.reauthorizeSubtree(subtreeIds, authorize);
+    await fastify.explorerLive.reauthorizeSubtree(subtreeIds, authorize, { notifyRemoved: true });
 
     const toNotify = new Set<string>(subtreeIds);
     if (parentId) toNotify.add(parentId);

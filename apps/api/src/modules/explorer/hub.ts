@@ -260,7 +260,11 @@ export class ExplorerLiveHub {
   }
 
   /** Re-evaluates all subscribers of `nodeId`, silently dropping any that lost visibility. */
-  async reauthorizeNode(nodeId: string, authorize: ExplorerAuthorizeFn): Promise<void> {
+  async reauthorizeNode(
+    nodeId: string,
+    authorize: ExplorerAuthorizeFn,
+    options?: { notifyRemoved?: boolean },
+  ): Promise<void> {
     const subscribers = this.#byNodeId.get(nodeId);
     if (!subscribers || subscribers.size === 0) return;
 
@@ -268,6 +272,9 @@ export class ExplorerLiveHub {
       if (client.closed || this.#destroyed) continue;
       const allowed = await authorize(nodeId, client.viewerId, client.grants);
       if (!allowed) {
+        if (options?.notifyRemoved) {
+          this.#send(client, { type: "children_changed", nodeId });
+        }
         client.subscriptions.delete(nodeId);
         subscribers.delete(client);
       }
@@ -279,11 +286,15 @@ export class ExplorerLiveHub {
   }
 
   /** Re-evaluates subscribers across a set of subtree node IDs, skipping nodes with no active subscribers. */
-  async reauthorizeSubtree(nodeIds: readonly string[], authorize: ExplorerAuthorizeFn): Promise<void> {
+  async reauthorizeSubtree(
+    nodeIds: readonly string[],
+    authorize: ExplorerAuthorizeFn,
+    options?: { notifyRemoved?: boolean },
+  ): Promise<void> {
     for (const nodeId of nodeIds) {
       if (this.#destroyed) return;
       if (!this.#byNodeId.has(nodeId)) continue;
-      await this.reauthorizeNode(nodeId, authorize);
+      await this.reauthorizeNode(nodeId, authorize, options);
     }
   }
 
