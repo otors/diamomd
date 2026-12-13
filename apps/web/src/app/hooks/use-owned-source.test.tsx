@@ -1,5 +1,6 @@
 import type { VaultNode } from "@diamomd/shared/vaults";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildTree } from "@/lib/build-tree";
 import { openTreasure } from "./use-owned-source";
 import { findNodeByPath } from "./use-resolve-note";
 import { formatCountdown } from "./use-secret-unlock";
@@ -173,6 +174,14 @@ describe("P7 front-end Not Found parity for hidden vs missing paths", () => {
       canEdit: false,
       isOwner: false,
       hasTree: false,
+      standaloneNode: {
+        id: "44444444-4444-4444-8444-444444444444",
+        name: "publicleaf",
+        displayName: "PublicLeaf",
+        extension: "md",
+        parentId: "55555555-5555-4555-8555-555555555555",
+        isFolder: false,
+      },
       nodes: [],
     });
     expect(requestedUrls).toEqual([
@@ -212,5 +221,30 @@ describe("P7 front-end Not Found parity for hidden vs missing paths", () => {
 
     const signal = new AbortController().signal;
     expect(await openTreasure("alice", "SecretTreasure", "SecretFolder/Note")(signal)).toEqual({ status: "locked" });
+  });
+
+  it("buildTree constructs child paths with parent path + displayName preserving spaces and special characters", () => {
+    const rootId = "11111111-1111-4111-8111-111111111111";
+    const folderId = "22222222-2222-4222-8222-222222222222";
+    const noteId = "33333333-3333-4333-8333-333333333333";
+
+    const tree = buildTree(
+      [
+        { id: folderId, name: "my folder & notes", displayName: "My Folder & Notes", parentId: rootId, isFolder: true },
+        { id: noteId, name: "café 100%", displayName: "Café 100%", parentId: folderId, isFolder: false },
+      ],
+      rootId,
+    );
+
+    expect(tree).toHaveLength(1);
+    expect(tree[0]!.path).toBe("My Folder & Notes");
+    expect(tree[0]!.children[0]!.path).toBe("My Folder & Notes/Café 100%");
+
+    const standaloneChildren = buildTree(
+      [{ id: noteId, name: "café 100%", displayName: "Café 100%", parentId: folderId, isFolder: false }],
+      folderId,
+      "Private Dir/Public Folder",
+    );
+    expect(standaloneChildren[0]!.path).toBe("Private Dir/Public Folder/Café 100%");
   });
 });

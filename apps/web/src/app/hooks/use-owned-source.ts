@@ -48,6 +48,7 @@ export function openTreasure(username: string, treasureName: string, subPath?: s
         canEdit: resolved.access.level === "write",
         isOwner: resolved.access.isOwner,
         hasTree: false,
+        standaloneNode: resolved.node,
       };
     }
 
@@ -166,13 +167,15 @@ export function useOwnedSource(
 
   const canEditNote = Boolean(vault.isOwner) || (pathAccess ? pathAccess.level === "write" : vault.canEdit);
 
-  async function create(parentPath: string | undefined, name: string, isFolder: boolean) {
+  async function create(parentPath: string | undefined, name: string, isFolder: boolean, explicitParentId?: string) {
     if (!vaultId) throw new Error("The Treasure is still loading.");
-    if (vault.hasTree === false) throw new Error("Creating items is unavailable without the Treasure tree.");
+    if (vault.hasTree === false && !explicitParentId) {
+      throw new Error("Creating items is unavailable without the Treasure tree.");
+    }
     const parsed = validateName(name);
     if (!parsed.ok) throw new Error(parsed.error.message);
 
-    const parentId = parentPath ? findNodeByPath(vault.nodes, vaultId, parentPath)?.id : vaultId;
+    const parentId = explicitParentId ?? (parentPath ? findNodeByPath(vault.nodes, vaultId, parentPath)?.id : vaultId);
     if (!parentId) throw new Error("The parent of this item no longer exists.");
 
     try {
@@ -193,8 +196,8 @@ export function useOwnedSource(
     pathAccess,
     refreshPath,
     requestSyncTicket: createSyncTicket,
-    createNote: (parentPath, name) => create(parentPath, name, false),
-    createFolder: (parentPath, name) => create(parentPath, name, true),
+    createNote: (parentPath, name, parentId) => create(parentPath, name, false, parentId),
+    createFolder: (parentPath, name, parentId) => create(parentPath, name, true, parentId),
     rename: notYet,
     remove: notYet,
   };

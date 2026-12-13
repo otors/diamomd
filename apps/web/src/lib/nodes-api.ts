@@ -1,5 +1,6 @@
 import { API_PREFIX } from "@diamomd/shared";
 import {
+  listVaultNodesResponseSchema,
   nodeAccessResponseSchema,
   nodeAccessSettingsResponseSchema,
   nodeAccessTreeResponseSchema,
@@ -8,6 +9,7 @@ import {
   type AccessMode,
   type AllowlistLevel,
   type CreateNodeBody,
+  type ListVaultNodesResponse,
   type NodeAccessResponse,
   type NodeAccessSettingsResponse,
   type NodeAccessTreeResponse,
@@ -16,6 +18,13 @@ import {
   type VaultNode,
 } from "@diamomd/shared/vaults";
 import { readError } from "./notes-api";
+
+/** Lists direct accessible children of an owned node. */
+export async function listNodeChildren(nodeId: string, signal?: AbortSignal): Promise<ListVaultNodesResponse> {
+  const response = await fetch(`${API_PREFIX}/nodes/${encodeURIComponent(nodeId)}/children`, { signal });
+  if (!response.ok) throw await readError(response);
+  return listVaultNodesResponseSchema.parse(await response.json());
+}
 
 /** Creates an owned node under `parentId`, or a Treasure for the signed-in user when `parentId` is null. */
 export async function createNode(body: CreateNodeBody, signal?: AbortSignal): Promise<VaultNode> {

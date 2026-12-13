@@ -1,22 +1,12 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { FocusEvent, FormEvent, ReactNode } from "react";
 import { getEntryContextMenuFlags, type ContextTarget } from "../../types/editor";
-import {
-  ChevronRight,
-  FileText,
-  Files,
-  Folder as FolderIcon,
-  FolderOpen,
-  Loader2,
-  Search,
-  Settings,
-  Shield,
-  ShieldOff,
-  TriangleAlert,
-} from "lucide-react";
+import { FileText, Files, Loader2, Search, Settings, Shield, ShieldOff, TriangleAlert } from "lucide-react";
 import { canonicalize, validateName } from "@diamomd/shared/names";
+import { EXPLORER_MAX_DEPTH } from "@diamomd/shared/vaults";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useExternalEmbedsPreference } from "@/app/hooks/use-external-embeds-preference";
+import { useVisitorExplorer } from "@/app/hooks/use-visitor-explorer";
 import { useYjsRoom } from "@/app/hooks/use-yjs-room";
 import type { NodeSource } from "@/app/node-source";
 import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
@@ -32,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ExplorerTree } from "@/components/editor/explorer-tree";
 import { MarkdownPreview } from "@/components/editor/markdown-preview";
 import { EditorTabList } from "@/components/editor/editor-tabs";
 import { MarkdownEditor } from "@/components/editor/markdown-editor";
@@ -40,7 +31,6 @@ import { SyncStatusBanner } from "@/components/editor/sync-status-banner";
 import { ViewModeSwitch } from "@/components/editor/view-mode-switch";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -89,52 +79,12 @@ function RailButton({
   );
 }
 
-function FileRow({ name, selected, onClick }: { name: string; selected: boolean; onClick: () => void }) {
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className={cn(
-        "h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground",
-        selected && "bg-muted text-foreground dark:bg-muted",
-      )}
-      aria-current={selected || undefined}
-      onClick={onClick}
-    >
-      <FileText />
-      <span className="truncate">{name}</span>
-    </Button>
-  );
-}
-
-function RenameInput({
-  value,
-  onChange,
-  onCommit,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  onCommit: () => void;
-}) {
-  return (
-    <Input
-      autoFocus
-      className="h-7 px-2 text-sm"
-      aria-label="New name"
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      onBlur={onCommit}
-      onKeyDown={(event) => event.key === "Enter" && onCommit()}
-    />
-  );
-}
-
 type EntryActions = {
   canEdit: boolean;
   isOwner: boolean;
   openInTab: (target: ContextTarget) => void;
-  newFile: (folderName?: string) => void;
-  newFolder: (folderName?: string) => void;
+  newFile: (folderName?: string, parentId?: string) => void;
+  newFolder: (folderName?: string, parentId?: string) => void;
   rename: (target: ContextTarget) => void;
   remove: (target: ContextTarget) => void;
   accessSettings: (target: ContextTarget) => void;
@@ -143,15 +93,18 @@ type EntryActions = {
 function EntryContextMenu({
   target,
   actions,
+  rootNodeId,
   className,
   children,
 }: {
   target: ContextTarget;
   actions: EntryActions;
+  rootNodeId?: string;
   className?: string;
   children: ReactNode;
 }) {
   const parentFolder = target.kind === "folder" ? (target.folderName ?? target.name) : target.folderName;
+  const parentId = target.kind === "folder" ? target.nodeId : target.kind === "root" ? rootNodeId : target.parentNodeId;
   const flags = getEntryContextMenuFlags(actions, target.kind);
 
   if (!flags.showCreate && !flags.showAccessSettings && !flags.showOpenInTab) {
@@ -168,8 +121,8 @@ function EntryContextMenu({
         )}
         {flags.showCreate && (
           <>
-            <ContextMenuItem onClick={() => actions.newFile(parentFolder)}>New file</ContextMenuItem>
-            <ContextMenuItem onClick={() => actions.newFolder(parentFolder)}>New folder</ContextMenuItem>
+            <ContextMenuItem onClick={() => actions.newFile(parentFolder, parentId)}>New file</ContextMenuItem>
+            <ContextMenuItem onClick={() => actions.newFolder(parentFolder, parentId)}>New folder</ContextMenuItem>
           </>
         )}
         {flags.showAccessSettings && (
@@ -189,115 +142,6 @@ function EntryContextMenu({
         )}
       </ContextMenuContent>
     </ContextMenu>
-  );
-}
-
-function TreeNode({
-  node,
-  parentPath,
-  activeCanonicalPath,
-  openFolders,
-  onToggleFolder,
-  onOpenFile,
-  actions,
-  editingTarget,
-  editingValue,
-  onEditingValueChange,
-  onCommitRename,
-  creatingFileFolder,
-  inlineFileForm,
-  creatingFolderParent,
-  inlineFolderForm,
-}: {
-  node: VaultTreeNode;
-  parentPath?: string;
-  activeCanonicalPath: string;
-  openFolders: readonly string[];
-  onToggleFolder: (path: string, open: boolean) => void;
-  onOpenFile: (path: string) => void;
-  actions: EntryActions;
-  editingTarget: ContextTarget | null;
-  editingValue: string;
-  onEditingValueChange: (value: string) => void;
-  onCommitRename: () => void;
-  creatingFileFolder?: string;
-  inlineFileForm: ReactNode;
-  creatingFolderParent?: string;
-  inlineFolderForm: ReactNode;
-}) {
-  const isEditing = editingTarget?.nodeId === node.id;
-
-  if (!node.isFolder) {
-    if (isEditing) {
-      return <RenameInput value={editingValue} onChange={onEditingValueChange} onCommit={onCommitRename} />;
-    }
-    const selected = canonicalPath(node.path) === activeCanonicalPath;
-    return (
-      <EntryContextMenu
-        target={{ kind: "file", name: node.displayName, folderName: parentPath, nodeId: node.id, nodePath: node.path }}
-        actions={actions}
-      >
-        <FileRow name={`${node.displayName}.md`} selected={selected} onClick={() => onOpenFile(node.path)} />
-      </EntryContextMenu>
-    );
-  }
-
-  const isOpen = openFolders.includes(node.path);
-  return (
-    <Collapsible open={isOpen} onOpenChange={(open) => onToggleFolder(node.path, open)}>
-      {isEditing ? (
-        <RenameInput value={editingValue} onChange={onEditingValueChange} onCommit={onCommitRename} />
-      ) : (
-        <EntryContextMenu
-          target={{
-            kind: "folder",
-            name: node.displayName,
-            folderName: node.path,
-            nodeId: node.id,
-            nodePath: node.path,
-          }}
-          actions={actions}
-        >
-          <CollapsibleTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="sm"
-                className="group/folder h-7 w-full justify-start gap-1.5 px-2 font-normal"
-              />
-            }
-          >
-            <ChevronRight className="text-muted-foreground transition-transform group-data-panel-open/folder:rotate-90" />
-            {isOpen ? <FolderOpen className="text-primary" /> : <FolderIcon className="text-primary" />}
-            <span className="truncate">{node.displayName}</span>
-          </CollapsibleTrigger>
-        </EntryContextMenu>
-      )}
-      <CollapsibleContent className="ml-3.5 flex flex-col gap-px border-l border-border pl-2">
-        {node.children.map((child) => (
-          <TreeNode
-            key={child.id}
-            node={child}
-            parentPath={node.path}
-            activeCanonicalPath={activeCanonicalPath}
-            openFolders={openFolders}
-            onToggleFolder={onToggleFolder}
-            onOpenFile={onOpenFile}
-            actions={actions}
-            editingTarget={editingTarget}
-            editingValue={editingValue}
-            onEditingValueChange={onEditingValueChange}
-            onCommitRename={onCommitRename}
-            creatingFileFolder={creatingFileFolder}
-            inlineFileForm={inlineFileForm}
-            creatingFolderParent={creatingFolderParent}
-            inlineFolderForm={inlineFolderForm}
-          />
-        ))}
-        {creatingFileFolder === node.path && inlineFileForm}
-        {creatingFolderParent === node.path && inlineFolderForm}
-      </CollapsibleContent>
-    </Collapsible>
   );
 }
 
@@ -444,7 +288,9 @@ function EditorPage({
   const [newFileName, setNewFileName] = useState("");
   const [newFolderName, setNewFolderName] = useState("");
   const [creatingFileFolder, setCreatingFileFolder] = useState<string | undefined>();
+  const [creatingFileParentId, setCreatingFileParentId] = useState<string | undefined>();
   const [creatingFolderParent, setCreatingFolderParent] = useState<string | undefined>();
+  const [creatingFolderParentId, setCreatingFolderParentId] = useState<string | undefined>();
   const [sidebarError, setSidebarError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ContextTarget | null>(null);
@@ -476,9 +322,53 @@ function EditorPage({
     }
   }
 
+  const isVisitorMode = Boolean(username) && !isOwner;
+  const visitorExplorer = useVisitorExplorer({
+    enabled: isVisitorMode && vault.status === "ready",
+    vaultId: vault.vault?.id,
+    addNodes: vault.addNodes,
+    resetKey: vault.treeVersion,
+  });
+
   const prefix = username ? ["u", username] : ["a"];
   const currentMarkdown = readyNote && liveText?.noteId === readyNote.id ? liveText.text : (readyNote?.text ?? "");
-  const vaultTree = vault.status === "ready" && vault.vault ? buildTree(vault.nodes, vault.vault.id) : [];
+  const standaloneNode = vault.standaloneNode;
+  const hasSidebarTree = vault.hasTree !== false || Boolean(standaloneNode);
+  const vaultTree = useMemo<VaultTreeNode[]>(() => {
+    if (vault.status !== "ready" || !vault.vault) return [];
+    if (isVisitorMode && vault.hasTree === false) {
+      if (!standaloneNode) return [];
+      const basePath = activeFilePath || standaloneNode.displayName;
+      return [
+        {
+          id: standaloneNode.id,
+          name: standaloneNode.name,
+          displayName: standaloneNode.displayName,
+          path: basePath,
+          isFolder: standaloneNode.isFolder,
+          children: standaloneNode.isFolder ? buildTree(vault.nodes, standaloneNode.id, basePath) : [],
+        },
+      ];
+    }
+    return buildTree(vault.nodes, vault.vault.id);
+  }, [vault.status, vault.vault, vault.hasTree, vault.nodes, isVisitorMode, standaloneNode, activeFilePath]);
+
+  useEffect(() => {
+    if (!isVisitorMode || vault.status !== "ready" || openFolders.length === 0) return;
+
+    function checkOpen(nodes: readonly VaultTreeNode[], depth: number) {
+      if (depth >= EXPLORER_MAX_DEPTH) return;
+      for (const node of nodes) {
+        if (!node.isFolder) continue;
+        if (openFolders.includes(node.path) && visitorExplorer.getFolderState(node.id).status === "idle") {
+          void visitorExplorer.loadFolder(node.id, { depth });
+        }
+        if (node.children.length > 0) checkOpen(node.children, depth + 1);
+      }
+    }
+
+    checkOpen(vaultTree, 0);
+  }, [isVisitorMode, vault.status, openFolders, vaultTree, visitorExplorer]);
 
   const showError = (error: unknown, fallback: string) =>
     setSidebarError(error instanceof Error ? error.message : fallback);
@@ -507,14 +397,18 @@ function EditorPage({
 
   // Botão "+" das abas: cria "Untitled" (ou "Untitled 1", ...) na raiz e já abre numa aba nova.
   async function createUntitledFile() {
-    const vaultId = vault.vault?.id;
-    const rootNames = new Set(
-      vaultId ? vault.nodes.filter((node) => node.parentId === vaultId).map((node) => node.name) : [],
-    );
+    const targetParentId =
+      vault.hasTree !== false ? vault.vault?.id : standaloneNode?.isFolder ? standaloneNode.id : undefined;
+    const existingChildren = targetParentId
+      ? vault.nodes.filter((node) => node.parentId === targetParentId).map((node) => node.name)
+      : [];
+    const rootNames = new Set(existingChildren);
     let candidate = "Untitled";
     for (let n = 1; rootNames.has(canonicalize(candidate)); n++) candidate = `Untitled ${n}`;
+    const parentPath = vault.hasTree !== false ? undefined : activeFilePath || standaloneNode?.displayName;
     try {
-      openVaultFile(await source.createNote(undefined, candidate), true);
+      openVaultFile(await source.createNote(parentPath, candidate, targetParentId), true);
+      if (isVisitorMode && targetParentId) void visitorExplorer.reloadFolder(targetParentId);
     } catch (error) {
       showError(error, "Couldn't create note.");
     }
@@ -540,14 +434,16 @@ function EditorPage({
     onNavigateNote(stripMdExtension(tabName));
   }
 
-  function createFileIn(folderName?: string) {
+  function createFileIn(folderName?: string, parentId?: string) {
     setCreatingFileFolder(folderName);
+    setCreatingFileParentId(parentId);
     if (folderName) setOpenFolders((current) => (current.includes(folderName) ? current : [...current, folderName]));
     setNewFileName(" ");
   }
 
-  function createFolderFromMenu(folderName?: string) {
+  function createFolderFromMenu(folderName?: string, parentId?: string) {
     setCreatingFolderParent(folderName);
+    setCreatingFolderParentId(parentId);
     if (folderName) setOpenFolders((current) => (current.includes(folderName) ? current : [...current, folderName]));
     setNewFolderName(" ");
   }
@@ -669,11 +565,14 @@ function EditorPage({
     const name = stripMdExtension(newFileName.trim());
     if (!name) return;
     const folderName = creatingFileFolder;
+    const parentId = creatingFileParentId;
     setCreatingFileFolder(undefined);
+    setCreatingFileParentId(undefined);
     setNewFileName("");
     setNewFolderName("");
     try {
-      openVaultFile(await source.createNote(folderName, name), true);
+      openVaultFile(await source.createNote(folderName, name, parentId), true);
+      if (isVisitorMode && parentId) void visitorExplorer.reloadFolder(parentId);
     } catch (error) {
       showError(error, "Couldn't create note.");
     }
@@ -691,11 +590,14 @@ function EditorPage({
     }
 
     const parentPath = creatingFolderParent;
+    const parentId = creatingFolderParentId;
     setNewFolderName("");
     setCreatingFolderParent(undefined);
+    setCreatingFolderParentId(undefined);
 
     try {
-      const folderPath = await source.createFolder(parentPath, name);
+      const folderPath = await source.createFolder(parentPath, name, parentId);
+      if (isVisitorMode && parentId) void visitorExplorer.reloadFolder(parentId);
       const toOpen = [...ancestorPaths(folderPath), folderPath];
       setOpenFolders((current) => {
         const missing = toOpen.filter((path) => !current.includes(path));
@@ -710,7 +612,9 @@ function EditorPage({
     setNewFileName("");
     setNewFolderName("");
     setCreatingFileFolder(undefined);
+    setCreatingFileParentId(undefined);
     setCreatingFolderParent(undefined);
+    setCreatingFolderParentId(undefined);
   }
 
   function cancelOnOutsideFocus(event: FocusEvent<HTMLFormElement>) {
@@ -796,7 +700,7 @@ function EditorPage({
         <OnlineAvatarList awareness={yjsRoom.room?.provider.awareness ?? null} />
       </header>
       <div className="flex h-[calc(100vh-72px)] min-h-125 items-center p-1">
-        {vault.hasTree !== false && (
+        {hasSidebarTree && (
           <aside className="relative flex h-full max-h-[982px] w-[355px] rounded-2xl border border-border p-1 max-[900px]:w-[230px]">
             <TooltipProvider>
               <div className="flex w-11 flex-col gap-3 rounded-l-xl border-r border-border bg-background p-1.5">
@@ -819,6 +723,7 @@ function EditorPage({
             <EntryContextMenu
               target={{ kind: "root", name: "" }}
               actions={entryActions}
+              rootNodeId={vault.vault?.id}
               className="flex w-[300px] min-w-0 flex-col rounded-r-xl bg-background max-[900px]:w-[175px]"
             >
               <h2 className="border-b border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground">
@@ -837,33 +742,48 @@ function EditorPage({
                 <div className="min-h-full p-3">
                   {activePanel === "explorer" ? (
                     <div className="flex flex-col gap-px">
-                      {vaultTree.map((node) => (
-                        <TreeNode
-                          key={node.id}
-                          node={node}
-                          activeCanonicalPath={canonicalPath(activeFilePath ?? "")}
-                          openFolders={openFolders}
-                          onToggleFolder={(path, open) =>
-                            setOpenFolders((current) =>
-                              open
-                                ? current.includes(path)
-                                  ? current
-                                  : [...current, path]
-                                : current.filter((item) => item !== path),
-                            )
+                      <ExplorerTree
+                        mode={isVisitorMode ? "visitor" : "owner"}
+                        tree={vaultTree}
+                        activeCanonicalPath={canonicalPath(activeFilePath ?? "")}
+                        openFolders={openFolders}
+                        onToggleFolder={(path, open, nodeId, depth) => {
+                          setOpenFolders((current) =>
+                            open
+                              ? current.includes(path)
+                                ? current
+                                : [...current, path]
+                              : current.filter((item) => item !== path),
+                          );
+                          if (open && isVisitorMode) {
+                            void visitorExplorer.loadFolder(nodeId, { depth });
                           }
-                          onOpenFile={(path) => openVaultFile(path)}
-                          actions={entryActions}
-                          editingTarget={editingTarget}
-                          editingValue={editingValue}
-                          onEditingValueChange={setEditingValue}
-                          onCommitRename={commitRename}
-                          creatingFileFolder={creatingFileFolder}
-                          inlineFileForm={inlineFileForm}
-                          creatingFolderParent={creatingFolderParent}
-                          inlineFolderForm={inlineFolderForm}
-                        />
-                      ))}
+                        }}
+                        onOpenFile={(path) => openVaultFile(path)}
+                        getFolderState={isVisitorMode ? visitorExplorer.getFolderState : undefined}
+                        onRetryFolder={isVisitorMode ? visitorExplorer.retryFolder : undefined}
+                        editingNodeId={editingTarget?.nodeId}
+                        renderRenameInput={() => (
+                          <Input
+                            autoFocus
+                            className="h-7 px-2 text-sm"
+                            aria-label="New name"
+                            value={editingValue}
+                            onChange={(event) => setEditingValue(event.target.value)}
+                            onBlur={commitRename}
+                            onKeyDown={(event) => event.key === "Enter" && commitRename()}
+                          />
+                        )}
+                        creatingFileFolder={creatingFileFolder}
+                        inlineFileForm={inlineFileForm}
+                        creatingFolderParent={creatingFolderParent}
+                        inlineFolderForm={inlineFolderForm}
+                        wrapContextMenu={(target, content) => (
+                          <EntryContextMenu target={target} actions={entryActions}>
+                            {content}
+                          </EntryContextMenu>
+                        )}
+                      />
                       {!creatingFileFolder && newFileName !== "" && inlineFileForm}
                       {!creatingFolderParent && newFolderName !== "" && inlineFolderForm}
                     </div>
@@ -880,6 +800,11 @@ function EditorPage({
                           aria-label="Search files"
                         />
                       </InputGroup>
+                      {isVisitorMode && (
+                        <p className="text-xs text-muted-foreground">
+                          Searches only folders you&apos;ve opened so far.
+                        </p>
+                      )}
                       {query && (
                         <div className="flex flex-col gap-px">
                           {vaultSearchResults.map((node) => (
@@ -908,7 +833,7 @@ function EditorPage({
         )}
         <section
           className={`relative flex h-full max-h-[982px] min-w-0 flex-col items-stretch justify-center overflow-hidden p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-            vault.hasTree !== false ? "w-[calc(100%-355px)] max-[900px]:w-[calc(100%-230px)]" : "w-full"
+            hasSidebarTree ? "w-[calc(100%-355px)] max-[900px]:w-[calc(100%-230px)]" : "w-full"
           }`}
           aria-label="Editor markdown"
         >

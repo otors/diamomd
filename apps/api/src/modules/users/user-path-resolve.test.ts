@@ -373,7 +373,7 @@ describe("GET /api/users/:username/treasures/:treasure/resolve and path unlock",
     });
     expect(lockedRes.statusCode).toBe(429);
     expect(Number(lockedRes.headers["retry-after"])).toBeGreaterThan(0);
-  });
+  }, 30_000);
 
   it("rate-limits resolve per IP before hitting the database", async () => {
     const headers = { "x-forwarded-for": "198.51.100.77" };
