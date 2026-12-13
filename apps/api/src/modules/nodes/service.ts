@@ -1,9 +1,9 @@
 import { MAX_SEGMENTS, validateName } from "@diamomd/shared/names";
 import type { CreateNodeBody, RenameNodeResponse, VaultNode } from "@diamomd/shared/vaults";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { DrizzleDatabase } from "../../db/client.js";
 import { nodes } from "../../db/schema.js";
-import { loadVisibleNodeAccess } from "../access/service.js";
+import { filterVisibleNodes, loadVisibleNodeAccess } from "../access/service.js";
 import type { SecretGrant } from "../access/types.js";
 
 const UNIQUE_VIOLATION = "23505";
@@ -108,4 +108,40 @@ export async function deleteNode(db: DrizzleDatabase, nodeId: string): Promise<b
   `);
 
   return result.rows.length > 0;
+}
+
+/**
+ * Lists direct accessible children of an owned node.
+ * Returns `null` when the parent is missing, anonymous, or has `level === "none"` for the requester.
+ */
+export async function listNodeChildren(
+  db: DrizzleDatabase,
+  nodeId: string,
+  viewerId: string | null = null,
+  grants: SecretGrant[] = [],
+): Promise<VaultNode[] | null> {
+  const visible = await loadVisibleNodeAccess(db, nodeId, viewerId, grants);
+  if (!visible) return null;
+
+  const directRows = await db
+    .select({
+      id: nodes.id,
+      name: nodes.name,
+      displayName: nodes.displayName,
+      extension: nodes.extension,
+      parentId: nodes.parentId,
+      isFolder: nodes.isFolder,
+    })
+    .from(nodes)
+    .where(and(eq(nodes.parentId, nodeId), eq(nodes.ownerId, visible.chain.ownerId)))
+    .orderBy(asc(nodes.name));
+
+  return filterVisibleNodes(db, {
+    rootParentId: nodeId,
+    ownerId: visible.chain.ownerId,
+    parentChainNodes: visible.chain.nodes,
+    viewerId,
+    grants,
+    rows: directRows,
+  });
 }

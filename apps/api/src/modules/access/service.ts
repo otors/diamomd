@@ -375,6 +375,61 @@ export async function loadNodeSettingsByNodeIds(
   return map;
 }
 
+export type VisibilityCandidate = {
+  id: string;
+  parentId: string | null;
+};
+
+/**
+ * Filters `rows` (ordered shallowest-first) using `parentChainNodes` as the root
+ * chain for `rootParentId`, loading node settings in one batch and omitting any
+ * node whose resolved access is `"none"` along with all of its descendants.
+ */
+export async function filterVisibleNodes<T extends VisibilityCandidate>(
+  db: DrizzleDatabase,
+  {
+    rootParentId,
+    ownerId,
+    parentChainNodes,
+    viewerId,
+    grants,
+    rows,
+  }: {
+    rootParentId: string;
+    ownerId: string;
+    parentChainNodes: AccessChain["nodes"];
+    viewerId: string | null;
+    grants: SecretGrant[];
+    rows: readonly T[];
+  },
+): Promise<T[]> {
+  if (viewerId === ownerId || rows.length === 0) return [...rows];
+
+  const settingsMap = await loadNodeSettingsByNodeIds(
+    db,
+    rows.map((row) => row.id),
+  );
+  const visibleIds = new Set<string>([rootParentId]);
+  const chainNodesById = new Map<string, AccessChain["nodes"]>([[rootParentId, parentChainNodes]]);
+  const filtered: T[] = [];
+
+  for (const row of rows) {
+    if (!row.parentId || !visibleIds.has(row.parentId)) continue;
+    const parentChain = chainNodesById.get(row.parentId)!;
+    const nodeChain: AccessChain["nodes"] = [
+      { nodeId: row.id, settings: settingsMap.get(row.id) ?? null },
+      ...parentChain,
+    ];
+    const access = resolveAccess({ userId: viewerId, grants }, { ownerId, nodes: nodeChain });
+    if (access.level === "none") continue;
+    visibleIds.add(row.id);
+    chainNodesById.set(row.id, nodeChain);
+    filtered.push(row);
+  }
+
+  return filtered;
+}
+
 export async function getNodeAccess(
   db: DrizzleDatabase,
   nodeId: string,

@@ -7,6 +7,7 @@ import {
   forbiddenErrorSchema,
   invalidPathErrorSchema,
   invalidSecretErrorSchema,
+  listVaultNodesResponseSchema,
   nameConflictErrorSchema,
   nodeAccessResponseSchema,
   nodeAccessSettingsResponseSchema,
@@ -42,7 +43,7 @@ import {
   setNodeSecret,
   verifyNodeSecret,
 } from "../access/service.js";
-import { createOwnedNode, deleteNode, renameNode } from "./service.js";
+import { createOwnedNode, deleteNode, listNodeChildren, renameNode } from "./service.js";
 
 const fastifyErrorSchema = z.object({
   statusCode: z.number().int(),
@@ -111,6 +112,35 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
             message: "Something with this name already exists here.",
           });
       }
+    },
+  );
+
+  fastify.get(
+    "/nodes/:nodeId/children",
+    {
+      schema: {
+        tags: ["Nodes"],
+        summary: "List accessible direct children of an owned node",
+        description:
+          "Returns direct children of an owned node that the requester may access. " +
+          "Missing, anonymous, and inaccessible parents answer 404.",
+        params: nodeParamsSchema,
+        response: {
+          200: listVaultNodesResponseSchema,
+          400: fastifyErrorSchema,
+          404: nodeNotFoundErrorSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const nodes = await listNodeChildren(
+        fastify.db,
+        request.params.nodeId,
+        await getViewerId(request),
+        extractGrants(request),
+      );
+      if (!nodes) return reply.code(404).send(ownedNodeNotFound);
+      return { nodes };
     },
   );
 
