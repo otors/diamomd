@@ -214,4 +214,139 @@ describe("GET /api/explorer/live", () => {
     ws2.send("x".repeat(5000));
     expect((await closed2).code).toBe(MessageTooBig.code);
   });
+
+  it("notifies parent subscribers on POST /nodes without duplicates or cross-treasure leaks", async () => {
+    const aliceCookie = await signUp("Alice");
+    const bobCookie = await signUp("Bob");
+
+    const vault1 = await createOwnedNode(null, "VaultOne", true, aliceCookie);
+    const dir1 = await createOwnedNode(vault1.id, "DirOne", true, aliceCookie);
+    const vault2 = await createOwnedNode(null, "VaultTwo", true, aliceCookie);
+    const dir2 = await createOwnedNode(vault2.id, "DirTwo", true, aliceCookie);
+
+    const wsAlice = await connectLive(aliceCookie);
+    const wsBob = await connectLive(bobCookie);
+    const wsOtherTreasure = await connectLive(bobCookie);
+
+    for (const [ws, nodeId] of [
+      [wsAlice, dir1.id],
+      [wsBob, dir1.id],
+      [wsOtherTreasure, dir2.id],
+    ] as const) {
+      const ack = nextMessage(ws);
+      ws.send(JSON.stringify({ type: "subscribe", nodeId }));
+      expect(await ack).toEqual({ type: "subscribed", nodeId });
+    }
+
+    const aliceEvents: ExplorerLiveServerMessage[] = [];
+    const bobEvents: ExplorerLiveServerMessage[] = [];
+    const otherEvents: ExplorerLiveServerMessage[] = [];
+    wsAlice.on("message", (d) => aliceEvents.push(JSON.parse(String(d)) as ExplorerLiveServerMessage));
+    wsBob.on("message", (d) => bobEvents.push(JSON.parse(String(d)) as ExplorerLiveServerMessage));
+    wsOtherTreasure.on("message", (d) => otherEvents.push(JSON.parse(String(d)) as ExplorerLiveServerMessage));
+
+    await createOwnedNode(dir1.id, "BrandNewNote", false, aliceCookie);
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(aliceEvents).toEqual([{ type: "children_changed", nodeId: dir1.id }]);
+    expect(bobEvents).toEqual([{ type: "children_changed", nodeId: dir1.id }]);
+    expect(otherEvents).toEqual([]);
+  });
+
+  it("reauthorizes entire subtree and notifies parent and remaining subscribers on P9 access changes", async () => {
+    const aliceCookie = await signUp("Alice");
+    const bobCookie = await signUp("Bob");
+    const carolCookie = await signUp("Carol");
+
+    const vault = await createOwnedNode(null, "Root", true, aliceCookie);
+    const midDir = await createOwnedNode(vault.id, "MidDir", true, aliceCookie);
+    const childDir = await createOwnedNode(midDir.id, "ChildDir", true, aliceCookie);
+    const grandchildDir = await createOwnedNode(childDir.id, "GrandchildDir", true, aliceCookie);
+
+    const wsAlice = await connectLive(aliceCookie);
+    const wsBob = await connectLive(bobCookie);
+    const wsCarol = await connectLive(carolCookie);
+
+    // Subscribe Alice and Bob to vault, midDir, and grandchildDir; Carol to grandchildDir
+    for (const [ws, nodeId] of [
+      [wsAlice, vault.id],
+      [wsAlice, midDir.id],
+      [wsAlice, grandchildDir.id],
+      [wsBob, vault.id],
+      [wsBob, midDir.id],
+      [wsBob, grandchildDir.id],
+      [wsCarol, grandchildDir.id],
+    ] as const) {
+      const ack = nextMessage(ws);
+      ws.send(JSON.stringify({ type: "subscribe", nodeId }));
+      expect(await ack).toEqual({ type: "subscribed", nodeId });
+    }
+
+    const aliceEvents: ExplorerLiveServerMessage[] = [];
+    const bobEvents: ExplorerLiveServerMessage[] = [];
+    const carolEvents: ExplorerLiveServerMessage[] = [];
+    wsAlice.on("message", (d) => aliceEvents.push(JSON.parse(String(d)) as ExplorerLiveServerMessage));
+    wsBob.on("message", (d) => bobEvents.push(JSON.parse(String(d)) as ExplorerLiveServerMessage));
+    wsCarol.on("message", (d) => carolEvents.push(JSON.parse(String(d)) as ExplorerLiveServerMessage));
+
+    // Make midDir private: Bob and Carol lose midDir and grandchildDir subscriptions; Alice keeps them.
+    // Parent (vault) still notifies Bob and Alice.
+    await setMode(midDir.id, "private", aliceCookie);
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(hub.getSubscriberCount(midDir.id)).toBe(1);
+    expect(hub.getSubscriberCount(grandchildDir.id)).toBe(1);
+    expect(aliceEvents).toEqual(
+      expect.arrayContaining([
+        { type: "children_changed", nodeId: vault.id },
+        { type: "children_changed", nodeId: midDir.id },
+        { type: "children_changed", nodeId: grandchildDir.id },
+      ]),
+    );
+    expect(bobEvents).toEqual([{ type: "children_changed", nodeId: vault.id }]);
+    expect(carolEvents).toEqual([]);
+
+    // Allowlist Bob on midDir, add/remove secret, and clear mode back to inherited
+    aliceEvents.length = 0;
+    const allowRes = await app.inject({
+      method: "PUT",
+      url: `/api/nodes/${midDir.id}/access/allowlists/read/Bob`,
+      headers: { cookie: aliceCookie },
+    });
+    expect(allowRes.statusCode).toBe(204);
+    await setSecret(midDir.id, "read", "mid-secret-123", aliceCookie);
+    const delSecretRes = await app.inject({
+      method: "DELETE",
+      url: `/api/nodes/${midDir.id}/access/secrets/read`,
+      headers: { cookie: aliceCookie },
+    });
+    expect(delSecretRes.statusCode).toBe(204);
+    const clearRes = await app.inject({
+      method: "DELETE",
+      url: `/api/nodes/${midDir.id}/access`,
+      headers: { cookie: aliceCookie },
+    });
+    expect(clearRes.statusCode).toBe(204);
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(aliceEvents.some((e) => e.nodeId === midDir.id)).toBe(true);
+    expect(aliceEvents.some((e) => e.nodeId === vault.id)).toBe(true);
+  });
+
+  it("still succeeds HTTP mutations when live explorer notification throws", async () => {
+    const aliceCookie = await signUp("Alice");
+    const vault = await createOwnedNode(null, "Resilient", true, aliceCookie);
+    const spy = vi.spyOn(hub, "notifyChildrenChanged").mockImplementation(() => {
+      throw new Error("simulated hub failure");
+    });
+
+    try {
+      const created = await createOwnedNode(vault.id, "StillCreated", false, aliceCookie);
+      expect(created.displayName).toBe("StillCreated");
+
+      await setMode(created.id, "private", aliceCookie);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
