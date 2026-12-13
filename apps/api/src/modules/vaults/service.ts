@@ -1,11 +1,11 @@
 import { MAX_SEGMENTS, type ParsedName } from "@diamomd/shared/names";
 import type { OpenNoteResponse } from "@diamomd/shared/notes";
 import type { CreateVaultFolderResponse, OpenVaultResponse, VaultNode } from "@diamomd/shared/vaults";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { DrizzleDatabase } from "../../db/client.js";
 import { nodes } from "../../db/schema.js";
 import { resolveAccess } from "../access/resolve.js";
-import { loadNodeSettingsByNodeIds, loadVaultRootAccessState } from "../access/service.js";
+import { filterVisibleNodes, loadVaultRootAccessState } from "../access/service.js";
 import type { AccessChain, SecretGrant } from "../access/types.js";
 import { findOrCreateSegment, openSegmentPath, type Transaction } from "../nodes/segments.js";
 import { readNoteText } from "../notes/service.js";
@@ -76,6 +76,30 @@ export async function listVaultNodes(
     rootChainNodes = rootState.chainNodes;
   }
 
+  if (ownerId !== null && viewerId !== ownerId) {
+    const directRows = await db
+      .select({
+        id: nodes.id,
+        name: nodes.name,
+        displayName: nodes.displayName,
+        extension: nodes.extension,
+        parentId: nodes.parentId,
+        isFolder: nodes.isFolder,
+      })
+      .from(nodes)
+      .where(and(eq(nodes.parentId, vaultId), eq(nodes.ownerId, ownerId)))
+      .orderBy(asc(nodes.name));
+
+    return filterVisibleNodes(db, {
+      rootParentId: vaultId,
+      ownerId,
+      parentChainNodes: rootChainNodes!,
+      viewerId,
+      grants,
+      rows: directRows,
+    });
+  }
+
   // Guard against multi-node cycles (`nodes_not_own_parent` only prevents self-loops).
   const result = await db.execute<VaultNodeRow & { depth: number }>(sql`
     WITH RECURSIVE descendants AS (
@@ -94,34 +118,7 @@ export async function listVaultNodes(
     ORDER BY depth ASC, parent_id ASC NULLS FIRST, name ASC
   `);
 
-  let rows: VaultNodeRow[] = result.rows;
-  if (ownerId !== null && viewerId !== ownerId && rows.length > 0) {
-    const settingsMap = await loadNodeSettingsByNodeIds(
-      db,
-      rows.map((row) => row.id),
-    );
-    const visibleIds = new Set<string>([vaultId]);
-    const chainNodesById = new Map<string, AccessChain["nodes"]>([[vaultId, rootChainNodes!]]);
-    const filtered: VaultNodeRow[] = [];
-
-    for (const row of rows) {
-      if (!row.parent_id || !visibleIds.has(row.parent_id)) continue;
-      const parentChain = chainNodesById.get(row.parent_id)!;
-      const nodeChain: AccessChain["nodes"] = [
-        { nodeId: row.id, settings: settingsMap.get(row.id) ?? null },
-        ...parentChain,
-      ];
-      const access = resolveAccess({ userId: viewerId, grants }, { ownerId, nodes: nodeChain });
-      if (access.level === "none") continue;
-      visibleIds.add(row.id);
-      chainNodesById.set(row.id, nodeChain);
-      filtered.push(row);
-    }
-
-    rows = filtered.sort(compareVaultNodes);
-  } else {
-    rows = [...rows].sort(compareVaultNodes);
-  }
+  const rows = [...result.rows].sort(compareVaultNodes);
 
   return rows.map((row) => ({
     id: row.id,

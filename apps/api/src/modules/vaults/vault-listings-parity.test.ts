@@ -191,9 +191,9 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
         .sort();
     };
 
-    expect(await namesFor(undefined)).toEqual(["publicdir", "publicnote"]);
-    expect(await namesFor(carolCookie)).toEqual(["publicdir", "publicnote"]);
-    expect(await namesFor(bobCookie)).toEqual(["bobdir", "bobnote", "publicdir", "publicnote"]);
+    expect(await namesFor(undefined)).toEqual(["publicdir"]);
+    expect(await namesFor(carolCookie)).toEqual(["publicdir"]);
+    expect(await namesFor(bobCookie)).toEqual(["bobdir", "publicdir"]);
     expect(await namesFor(aliceCookie)).toEqual([
       "bobdir",
       "bobnote",
@@ -373,8 +373,8 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     });
     expect(unlockedList.statusCode).toBe(200);
     const unlockedNames = unlockedList.json<{ nodes: VaultNode[] }>().nodes.map((n) => n.name);
-    expect(unlockedNames).toHaveLength(3);
-    expect(unlockedNames).toEqual(expect.arrayContaining(["secretdir", "sharednote", "hiddeninsecret"]));
+    expect(unlockedNames).toHaveLength(2);
+    expect(unlockedNames).toEqual(expect.arrayContaining(["secretdir", "sharednote"]));
   });
 
   it("P8: omits inaccessible/secret nodes and hidden-ancestor public notes, keeps owner full view, and uses O(1) queries", async () => {
@@ -454,7 +454,7 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     expect(visitorNames).not.toContain("accessibleinsecret");
     expect(visitorNames).not.toContain("privateinsecret");
 
-    // Visitor with grant on secretFolder: sees secretFolder and accessibleInSecret, still not privateInSecret or publicInPrivate.
+    // Visitor with grant on secretFolder: sees secretFolder as a direct root child, not nested descendants.
     const secretRows = await app.db.select().from(nodeSecrets);
     const secretRow = secretRows.find((r) => r.nodeId === secretFolder.id)!;
     const grantCookie = `${GRANT_COOKIE_NAME}=${signGrant({
@@ -470,7 +470,7 @@ describe("Etapa 5: vault node listings and user treasure listings", () => {
     expect(unlockedRes.statusCode).toBe(200);
     const unlockedIds = unlockedRes.json<{ nodes: VaultNode[] }>().nodes.map((n) => n.id);
     expect(unlockedIds).toContain(secretFolder.id);
-    expect(unlockedIds).toContain(accessibleInSecret.id);
+    expect(unlockedIds).not.toContain(accessibleInSecret.id);
     expect(unlockedIds).not.toContain(privateInSecret.id);
     expect(unlockedIds).not.toContain(publicInPrivate.id);
 
