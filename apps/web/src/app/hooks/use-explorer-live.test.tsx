@@ -1,0 +1,195 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createExplorerLiveConnection,
+  EXPLORER_LIVE_INITIAL_BACKOFF_MS,
+  type ExplorerLiveClientSocket,
+} from "./use-explorer-live";
+
+class FakeSocket implements ExplorerLiveClientSocket {
+  readyState = 0; // CONNECTING
+  sent: string[] = [];
+  closedWith: { code?: number | undefined; reason?: string | undefined } | null = null;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onclose: ((event: { code: number; reason: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  open() {
+    this.readyState = 1; // OPEN
+    this.onopen?.();
+  }
+
+  receive(data: unknown) {
+    this.onmessage?.({ data });
+  }
+
+  drop(code = 1006, reason = "") {
+    this.readyState = 3; // CLOSED
+    this.onclose?.({ code, reason });
+  }
+
+  send(data: string) {
+    this.sent.push(data);
+  }
+
+  close(code?: number, reason?: string) {
+    this.readyState = 3;
+    this.closedWith = { code, reason };
+  }
+}
+
+const FOLDER_1 = "11111111-1111-4111-8111-111111111111";
+const FOLDER_2 = "22222222-2222-4222-8222-222222222222";
+const OTHER_FOLDER = "33333333-3333-4333-8333-333333333333";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("createExplorerLiveConnection", () => {
+  it("subscribes on open, unsubscribes on close, and closes socket when no subscriptions remain", () => {
+    const sockets: FakeSocket[] = [];
+    const onChildrenChanged = vi.fn();
+
+    const conn = createExplorerLiveConnection({
+      url: "ws://localhost/api/explorer/live",
+      createSocket: () => {
+        const s = new FakeSocket();
+        sockets.push(s);
+        return s;
+      },
+      onChildrenChanged,
+      coalesceMs: 0,
+    });
+
+    conn.subscribe(FOLDER_1);
+    expect(sockets).toHaveLength(1);
+    sockets[0]!.open();
+    expect(sockets[0]!.sent).toEqual([JSON.stringify({ type: "subscribe", nodeId: FOLDER_1 })]);
+
+    // Valid event on subscribed folder triggers callback; event on unsubscribed folder is ignored
+    sockets[0]!.receive(JSON.stringify({ type: "children_changed", nodeId: FOLDER_1 }));
+    sockets[0]!.receive(JSON.stringify({ type: "children_changed", nodeId: OTHER_FOLDER }));
+    // Invalid JSON or schema is ignored
+    sockets[0]!.receive("not-json");
+    sockets[0]!.receive(JSON.stringify({ type: "unknown", nodeId: FOLDER_1 }));
+    expect(onChildrenChanged).toHaveBeenCalledTimes(1);
+    expect(onChildrenChanged).toHaveBeenCalledWith(FOLDER_1);
+
+    // Unsubscribing the last folder sends unsubscribe and closes the socket
+    conn.unsubscribe(FOLDER_1);
+    expect(sockets[0]!.sent).toEqual([
+      JSON.stringify({ type: "subscribe", nodeId: FOLDER_1 }),
+      JSON.stringify({ type: "unsubscribe", nodeId: FOLDER_1 }),
+    ]);
+    expect(sockets[0]!.closedWith).not.toBeNull();
+  });
+
+  it("suppresses only the first self-notification within the window without losing another user's update", () => {
+    let now = 10_000;
+    const sockets: FakeSocket[] = [];
+    const onChildrenChanged = vi.fn();
+
+    const conn = createExplorerLiveConnection({
+      url: "ws://localhost/api/explorer/live",
+      createSocket: () => {
+        const s = new FakeSocket();
+        sockets.push(s);
+        return s;
+      },
+      onChildrenChanged,
+      coalesceMs: 0,
+      selfSuppressMs: 1500,
+      now: () => now,
+    });
+
+    conn.subscribe(FOLDER_1);
+    sockets[0]!.open();
+
+    conn.markLocalMutation(FOLDER_1);
+    // Own echo arrives 100ms later -> suppressed
+    now += 100;
+    sockets[0]!.receive(JSON.stringify({ type: "children_changed", nodeId: FOLDER_1 }));
+    expect(onChildrenChanged).not.toHaveBeenCalled();
+
+    // Another user's change arrives 200ms later (still within 1500ms) -> NOT suppressed
+    now += 200;
+    sockets[0]!.receive(JSON.stringify({ type: "children_changed", nodeId: FOLDER_1 }));
+    expect(onChildrenChanged).toHaveBeenCalledTimes(1);
+    expect(onChildrenChanged).toHaveBeenCalledWith(FOLDER_1);
+
+    conn.destroy();
+  });
+
+  it("coalesces rapid children_changed messages for the same folder", async () => {
+    vi.useFakeTimers();
+    const sockets: FakeSocket[] = [];
+    const onChildrenChanged = vi.fn();
+
+    const conn = createExplorerLiveConnection({
+      url: "ws://localhost/api/explorer/live",
+      createSocket: () => {
+        const s = new FakeSocket();
+        sockets.push(s);
+        return s;
+      },
+      onChildrenChanged,
+      coalesceMs: 50,
+    });
+
+    conn.subscribe(FOLDER_1);
+    sockets[0]!.open();
+
+    sockets[0]!.receive(JSON.stringify({ type: "children_changed", nodeId: FOLDER_1 }));
+    sockets[0]!.receive(JSON.stringify({ type: "children_changed", nodeId: FOLDER_1 }));
+    sockets[0]!.receive(JSON.stringify({ type: "children_changed", nodeId: FOLDER_1 }));
+    expect(onChildrenChanged).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(50);
+    expect(onChildrenChanged).toHaveBeenCalledTimes(1);
+    expect(onChildrenChanged).toHaveBeenCalledWith(FOLDER_1);
+
+    conn.destroy();
+  });
+
+  it("reconnects with backoff, resubscribes, and triggers onReconnect; stops on permanent close codes", async () => {
+    vi.useFakeTimers();
+    const sockets: FakeSocket[] = [];
+    const onReconnect = vi.fn();
+
+    const conn = createExplorerLiveConnection({
+      url: "ws://localhost/api/explorer/live",
+      createSocket: () => {
+        const s = new FakeSocket();
+        sockets.push(s);
+        return s;
+      },
+      onChildrenChanged: vi.fn(),
+      onReconnect,
+      coalesceMs: 0,
+    });
+
+    conn.setSubscriptions([FOLDER_1, FOLDER_2]);
+    expect(sockets).toHaveLength(1);
+    sockets[0]!.open();
+    expect(onReconnect).not.toHaveBeenCalled();
+
+    // Transient drop -> reconnects after initial backoff, resubscribes, and calls onReconnect
+    sockets[0]!.drop(1006);
+    await vi.advanceTimersByTimeAsync(EXPLORER_LIVE_INITIAL_BACKOFF_MS);
+    expect(sockets).toHaveLength(2);
+    sockets[1]!.open();
+    expect(sockets[1]!.sent).toEqual([
+      JSON.stringify({ type: "subscribe", nodeId: FOLDER_1 }),
+      JSON.stringify({ type: "subscribe", nodeId: FOLDER_2 }),
+    ]);
+    expect(onReconnect).toHaveBeenCalledWith([FOLDER_1, FOLDER_2]);
+
+    // Permanent close (4403) -> does NOT reconnect
+    sockets[1]!.drop(4403, "forbidden");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(sockets).toHaveLength(2);
+
+    conn.destroy();
+  });
+});
