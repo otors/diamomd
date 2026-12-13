@@ -56,6 +56,12 @@ export const vaultParamsSchema = z.object({
   vaultId: z.uuid(),
 });
 
+/**
+ * Provisional UI depth limit for the Explorer sidebar, separate from `MAX_SEGMENTS` (64).
+ * Does not alter the server's recursive CTE depth limit.
+ */
+export const EXPLORER_MAX_DEPTH = 10;
+
 export const vaultNodeSchema = z.object({
   id: z.uuid(),
   name: z.string(),
