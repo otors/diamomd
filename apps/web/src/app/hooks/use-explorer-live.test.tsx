@@ -192,4 +192,50 @@ describe("createExplorerLiveConnection", () => {
 
     conn.destroy();
   });
+
+  it("suppresses self-notification only on the tab that created while a second tab of the same user still updates", () => {
+    const tab1Sockets: FakeSocket[] = [];
+    const tab2Sockets: FakeSocket[] = [];
+    const onTab1Changed = vi.fn();
+    const onTab2Changed = vi.fn();
+
+    const tab1 = createExplorerLiveConnection({
+      url: "ws://localhost/api/explorer/live",
+      createSocket: () => {
+        const s = new FakeSocket();
+        tab1Sockets.push(s);
+        return s;
+      },
+      onChildrenChanged: onTab1Changed,
+      coalesceMs: 0,
+    });
+    const tab2 = createExplorerLiveConnection({
+      url: "ws://localhost/api/explorer/live",
+      createSocket: () => {
+        const s = new FakeSocket();
+        tab2Sockets.push(s);
+        return s;
+      },
+      onChildrenChanged: onTab2Changed,
+      coalesceMs: 0,
+    });
+
+    tab1.subscribe(FOLDER_1);
+    tab2.subscribe(FOLDER_1);
+    tab1Sockets[0]!.open();
+    tab2Sockets[0]!.open();
+
+    // Only tab1 performs the local creation
+    tab1.markLocalMutation(FOLDER_1);
+    const eventPayload = JSON.stringify({ type: "children_changed", nodeId: FOLDER_1 });
+    tab1Sockets[0]!.receive(eventPayload);
+    tab2Sockets[0]!.receive(eventPayload);
+
+    expect(onTab1Changed).not.toHaveBeenCalled();
+    expect(onTab2Changed).toHaveBeenCalledTimes(1);
+    expect(onTab2Changed).toHaveBeenCalledWith(FOLDER_1);
+
+    tab1.destroy();
+    tab2.destroy();
+  });
 });
