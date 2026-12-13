@@ -166,14 +166,24 @@ async function aliceWorkspace() {
 }
 
 describe("owned vaults (Treasures)", () => {
-  it("lists a Treasure's tree for anyone, with only the owner's nodes", async () => {
-    const { treasure, folder, note } = await aliceWorkspace();
-    const response = await app.inject({ method: "GET", url: `/api/vaults/${treasure.id}/nodes` });
+  it("lists direct root children for visitors and the full Treasure tree for the owner", async () => {
+    const { alice, treasure, folder, note } = await aliceWorkspace();
+    const visitorResponse = await app.inject({ method: "GET", url: `/api/vaults/${treasure.id}/nodes` });
+    expect(visitorResponse.statusCode).toBe(200);
+    expect(visitorResponse.json<{ nodes: VaultNode[] }>().nodes.map((node) => node.id)).toEqual([folder.id]);
 
-    const ids = response.json<{ nodes: VaultNode[] }>().nodes.map((node) => node.id);
-
-    expect(response.statusCode).toBe(200);
-    expect(ids.sort()).toEqual([folder.id, note.id].sort());
+    const ownerResponse = await app.inject({
+      method: "GET",
+      url: `/api/vaults/${treasure.id}/nodes`,
+      headers: { cookie: alice.cookie },
+    });
+    expect(ownerResponse.statusCode).toBe(200);
+    expect(
+      ownerResponse
+        .json<{ nodes: VaultNode[] }>()
+        .nodes.map((node) => node.id)
+        .sort(),
+    ).toEqual([folder.id, note.id].sort());
   });
 
   it("never creates by path inside a Treasure", async () => {
