@@ -21,7 +21,7 @@ export type TreeInputNode = Pick<VaultNode, "id" | "name" | "displayName" | "par
  * Builds a sorted tree from the flat list returned by `GET /api/vaults/:vaultId/nodes` (or `access/tree`).
  * Nodes whose `parentId` does not connect back to `vaultId` are ignored.
  */
-export function buildTree(nodes: readonly TreeInputNode[], vaultId: string): VaultTreeNode[] {
+export function buildTree(nodes: readonly TreeInputNode[], vaultId: string, initialPath = ""): VaultTreeNode[] {
   const byParent = new Map<string, TreeInputNode[]>();
   for (const node of nodes) {
     if (!node.parentId) continue;
@@ -60,7 +60,7 @@ export function buildTree(nodes: readonly TreeInputNode[], vaultId: string): Vau
     return items;
   }
 
-  return buildLevel(vaultId, "");
+  return buildLevel(vaultId, initialPath);
 }
 
 /** Collects all leaf (note) nodes in display order for sidebar search. */

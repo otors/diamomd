@@ -3,6 +3,7 @@ export type ContextTarget = {
   name: string;
   folderName?: string;
   nodeId?: string;
+  parentNodeId?: string;
   nodePath?: string;
 };
 export type Dialog = {

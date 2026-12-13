@@ -9,12 +9,28 @@ export type VaultInfo = {
 };
 
 export type OpenVaultResult =
-  { status?: "ready"; vault: VaultInfo; canEdit: boolean; isOwner?: boolean; hasTree?: boolean } | { status: "locked" };
+  | {
+      status?: "ready";
+      vault: VaultInfo;
+      canEdit: boolean;
+      isOwner?: boolean;
+      hasTree?: boolean;
+      standaloneNode?: VaultNode;
+    }
+  | { status: "locked" };
 
 export type OpenVault = (signal: AbortSignal) => Promise<OpenVaultResult>;
 
 export type VaultLoad =
-  | { status: "ready"; vault: VaultInfo; canEdit: boolean; isOwner?: boolean; hasTree?: boolean; nodes: VaultNode[] }
+  | {
+      status: "ready";
+      vault: VaultInfo;
+      canEdit: boolean;
+      isOwner?: boolean;
+      hasTree?: boolean;
+      standaloneNode?: VaultNode;
+      nodes: VaultNode[];
+    }
   | { status: "locked" }
   | { status: "error"; message: string };
 
@@ -24,6 +40,8 @@ export type VaultState = {
   canEdit: boolean;
   isOwner: boolean;
   hasTree?: boolean;
+  standaloneNode?: VaultNode;
+  treeVersion?: number;
   nodes: VaultNode[];
   error: string | null;
   retry: () => void;
@@ -42,7 +60,7 @@ export async function fetchVault(open: OpenVault, signal: AbortSignal): Promise<
   try {
     const opened = await open(signal);
     if (opened.status === "locked") return { status: "locked" };
-    const { vault, canEdit, isOwner } = opened;
+    const { vault, canEdit, isOwner, standaloneNode } = opened;
     const hasTree = opened.hasTree ?? true;
     const nodes = hasTree ? (await listVaultNodes(vault.id, signal)).nodes : [];
     return {
@@ -51,6 +69,7 @@ export async function fetchVault(open: OpenVault, signal: AbortSignal): Promise<
       canEdit,
       isOwner: Boolean(isOwner),
       hasTree,
+      ...(standaloneNode ? { standaloneNode } : {}),
       nodes,
     };
   } catch (error) {
@@ -64,9 +83,11 @@ const nodesOf = (load: VaultLoad | null) => (load?.status === "ready" ? load.nod
 /** Keeps the vault tree editable locally, starting from `load` and starting over whenever `load` changes. */
 export function useVaultState(load: VaultLoad | null, retry: () => void): VaultState {
   const [trackedLoad, setTrackedLoad] = useState(load);
+  const [treeVersion, setTreeVersion] = useState(0);
   const [nodes, setNodes] = useState(() => nodesOf(load));
   if (trackedLoad !== load) {
     setTrackedLoad(load);
+    setTreeVersion((v) => v + 1);
     setNodes(nodesOf(load));
   }
 
@@ -143,6 +164,8 @@ export function useVaultState(load: VaultLoad | null, retry: () => void): VaultS
     canEdit: load.canEdit,
     isOwner: Boolean(load.isOwner),
     hasTree: load.hasTree ?? true,
+    ...(load.standaloneNode ? { standaloneNode: load.standaloneNode } : {}),
+    treeVersion,
     nodes,
     error: null,
     ...actions,

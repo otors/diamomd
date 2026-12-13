@@ -14,9 +14,9 @@ export type NodeSource = {
   canEditNote?: boolean;
   note: { load: NoteLoadState; retry: () => void };
   /** Returns the path (relative to the vault, without ".md") to open. */
-  createNote: (parentPath: string | undefined, name: string) => Promise<string>;
+  createNote: (parentPath: string | undefined, name: string, parentId?: string) => Promise<string>;
   /** Returns the new folder's path relative to the vault. */
-  createFolder: (parentPath: string | undefined, name: string) => Promise<string>;
+  createFolder: (parentPath: string | undefined, name: string, parentId?: string) => Promise<string>;
   /** Renames on the server; `commit` then applies the new name to the local tree. */
   rename: (nodeId: string, name: string) => Promise<{ displayName: string; commit: () => void }>;
   remove: (nodeId: string) => Promise<void>;
