@@ -186,18 +186,19 @@ export async function resolveUserPath(
 
   let chainNodes: AccessChain["nodes"] = [];
   let lastAccess: AccessResult | null = null;
+  let firstHiddenOutcome: { status: "locked" } | { status: "not_found" } | null = null;
   for (const row of rows) {
     chainNodes = [{ nodeId: row.id, settings: rowToNodeSettings(row) }, ...chainNodes];
     lastAccess = resolveAccess({ userId: viewerId, grants }, { ownerId: user.id, nodes: chainNodes });
-    if (lastAccess.level === "none") {
+    if (lastAccess.level === "none" && !firstHiddenOutcome) {
       // P11: when blacklist is loaded from DB, resolveAccess sets canRaiseWithSecret=false
       // (via mayUseSecrets) for anonymous or blocked users, so they receive 404.
-      return lastAccess.canRaiseWithSecret ? { status: "locked" } : { status: "not_found" };
+      firstHiddenOutcome = lastAccess.canRaiseWithSecret ? { status: "locked" } : { status: "not_found" };
     }
   }
 
   if (rows.length < canonicalSegments.length || !lastAccess || lastAccess.level === "none") {
-    return { status: "not_found" };
+    return firstHiddenOutcome ?? { status: "not_found" };
   }
 
   const target = rows[rows.length - 1]!;
