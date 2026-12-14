@@ -1,6 +1,6 @@
 import { API_PREFIX } from "@diamomd/shared";
 import { explorerLiveServerMessageSchema, type ExplorerLiveClientMessage } from "@diamomd/shared/vaults";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 export const EXPLORER_LIVE_INITIAL_BACKOFF_MS = 200;
 export const EXPLORER_LIVE_MAX_BACKOFF_MS = 5000;
@@ -263,6 +263,7 @@ export type UseExplorerLiveOptions = {
   subscribedIds: readonly string[];
   onChildrenChanged: (nodeId: string) => void;
   onReconnect?: (nodeIds: string[]) => void;
+  createSocket?: CreateSocketFn;
 };
 
 export function useExplorerLive({
@@ -271,36 +272,41 @@ export function useExplorerLive({
   subscribedIds,
   onChildrenChanged,
   onReconnect,
+  createSocket,
 }: UseExplorerLiveOptions) {
-  const [connection, setConnection] = useState<ExplorerLiveConnection | null>(null);
-  const [trackedKey, setTrackedKey] = useState<string>("");
-
   const effectiveKey = enabled ? connectionKey : "";
-  if (effectiveKey !== trackedKey) {
-    setTrackedKey(effectiveKey);
-    setConnection(effectiveKey ? createExplorerLiveConnection() : null);
-  }
+  const connectionRef = useRef<ExplorerLiveConnection | null>(null);
+  const callbacksRef = useRef({ onChildrenChanged, onReconnect });
+  const subscribedIdsRef = useRef(subscribedIds);
 
   useEffect(() => {
-    if (!connection) return;
-    return () => connection.destroy();
-  }, [connection]);
+    callbacksRef.current = { onChildrenChanged, onReconnect };
+    connectionRef.current?.setCallbacks({ onChildrenChanged, onReconnect });
+  }, [onChildrenChanged, onReconnect]);
 
   useEffect(() => {
-    connection?.setCallbacks({ onChildrenChanged, onReconnect });
-  }, [connection, onChildrenChanged, onReconnect]);
+    subscribedIdsRef.current = subscribedIds;
+    connectionRef.current?.setSubscriptions(subscribedIds);
+  }, [subscribedIds]);
 
   useEffect(() => {
-    if (!connection) return;
-    connection.setSubscriptions(subscribedIds);
-  }, [connection, subscribedIds]);
+    if (!effectiveKey) return;
+    const conn = createExplorerLiveConnection({
+      ...(createSocket ? { createSocket } : {}),
+      onChildrenChanged: (nodeId) => callbacksRef.current.onChildrenChanged(nodeId),
+      onReconnect: (nodeIds) => callbacksRef.current.onReconnect?.(nodeIds),
+    });
+    connectionRef.current = conn;
+    conn.setSubscriptions(subscribedIdsRef.current);
+    return () => {
+      if (connectionRef.current === conn) connectionRef.current = null;
+      conn.destroy();
+    };
+  }, [effectiveKey, createSocket]);
 
-  const markLocalMutation = useCallback(
-    (nodeId: string) => {
-      connection?.markLocalMutation(nodeId);
-    },
-    [connection],
-  );
+  const markLocalMutation = useCallback((nodeId: string) => {
+    connectionRef.current?.markLocalMutation(nodeId);
+  }, []);
 
   return { markLocalMutation };
 }
