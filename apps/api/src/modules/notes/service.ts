@@ -20,13 +20,13 @@ export const isNote = (id: string) => and(eq(nodes.id, id), eq(nodes.extension, 
 export async function openAnonymousNote(
   db: DrizzleDatabase,
   segments: readonly ParsedName[],
-): Promise<OpenNoteResponse> {
+): Promise<{ note: OpenNoteResponse; createdParentIds: string[] }> {
   if (segments.length === 0) throw new Error("openAnonymousNote needs at least one segment");
 
   return db.transaction(async (tx) => {
-    const { id, displayPath, created } = await openSegmentPath(tx, segments, null);
+    const { id, displayPath, created, createdParentIds } = await openSegmentPath(tx, segments, null);
     const text = (await readNoteText(tx, id))?.text ?? "";
-    return { id, displayPath, text, created };
+    return { note: { id, displayPath, text, created }, createdParentIds };
   });
 }
 

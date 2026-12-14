@@ -117,6 +117,15 @@ export async function loadNoteAccessState(db: DrizzleDatabase, noteId: string): 
   return { kind: "owned", chain: toAccessChain(ownerId, rows) };
 }
 
+/** Loads any node's access chain in one query so missing, anonymous, and hidden nodes run the exact same SQL work. */
+export async function loadNodeAccessState(db: DrizzleDatabase, nodeId: string): Promise<NoteAccessState> {
+  const rows = await queryAccessChainRows(db, nodeId, false);
+  if (rows.length === 0) return { kind: "missing" };
+  const ownerId = rows[0]?.owner_id;
+  if (!ownerId) return { kind: "anonymous" };
+  return { kind: "owned", chain: toAccessChain(ownerId, rows) };
+}
+
 export type ChangeNodeAccessResult = { status: "ok" } | { status: "not_found" } | { status: "forbidden" };
 
 async function checkOwner(db: DrizzleDatabase, viewerId: string, nodeId: string): Promise<ChangeNodeAccessResult> {

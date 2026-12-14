@@ -131,7 +131,9 @@ export async function listVaultNodes(
 }
 
 export type OpenVaultNoteResult =
-  { status: "ok"; note: OpenNoteResponse } | { status: "vault_not_found" } | { status: "conflict" };
+  | { status: "ok"; note: OpenNoteResponse; createdParentIds: string[] }
+  | { status: "vault_not_found" }
+  | { status: "conflict" };
 
 export async function openVaultNote(
   db: DrizzleDatabase,
@@ -144,16 +146,20 @@ export async function openVaultNote(
     const vault = await findAnonymousVault(tx, vaultId);
     if (!vault) return { status: "vault_not_found" };
 
-    const { id, displayPath, created, isFolder } = await openSegmentPath(tx, segments, vaultId, { asFolder: false });
+    const { id, displayPath, created, isFolder, createdParentIds } = await openSegmentPath(tx, segments, vaultId, {
+      asFolder: false,
+    });
     if (isFolder) return { status: "conflict" };
 
     const text = (await readNoteText(tx, id))?.text ?? "";
-    return { status: "ok", note: { id, displayPath, text, created } };
+    return { status: "ok", note: { id, displayPath, text, created }, createdParentIds };
   });
 }
 
 export type CreateVaultFolderResult =
-  { status: "ok"; folder: CreateVaultFolderResponse } | { status: "vault_not_found" } | { status: "conflict" };
+  | { status: "ok"; folder: CreateVaultFolderResponse; createdParentIds: string[] }
+  | { status: "vault_not_found" }
+  | { status: "conflict" };
 
 export async function createVaultFolder(
   db: DrizzleDatabase,
@@ -166,9 +172,11 @@ export async function createVaultFolder(
     const vault = await findAnonymousVault(tx, vaultId);
     if (!vault) return { status: "vault_not_found" };
 
-    const { id, displayPath, created, isFolder } = await openSegmentPath(tx, segments, vaultId, { asFolder: true });
+    const { id, displayPath, created, isFolder, createdParentIds } = await openSegmentPath(tx, segments, vaultId, {
+      asFolder: true,
+    });
     if (!isFolder) return { status: "conflict" };
 
-    return { status: "ok", folder: { id, displayPath, created } };
+    return { status: "ok", folder: { id, displayPath, created }, createdParentIds };
   });
 }

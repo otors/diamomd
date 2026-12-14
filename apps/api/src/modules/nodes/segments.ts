@@ -43,16 +43,18 @@ export async function openSegmentPath(
   let created = false;
   let isTargetFolder = false;
   const displayPath: string[] = [];
+  const createdParentIds: string[] = [];
 
   for (const [index, segment] of segments.entries()) {
     const isLast = index === segments.length - 1;
     const isFolder = isLast ? asFolder : true;
     const node = await findOrCreateSegment(tx, segment, parentId, isFolder);
+    if (node.created && parentId !== null) createdParentIds.push(parentId);
     parentId = node.id;
     created = node.created;
     isTargetFolder = node.isFolder;
     displayPath.push(node.displayName);
   }
 
-  return { id: parentId!, displayPath, created, isFolder: isTargetFolder };
+  return { id: parentId!, displayPath, created, isFolder: isTargetFolder, createdParentIds };
 }

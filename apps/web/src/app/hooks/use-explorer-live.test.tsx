@@ -2,8 +2,53 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createExplorerLiveConnection,
   EXPLORER_LIVE_INITIAL_BACKOFF_MS,
+  useExplorerLive,
   type ExplorerLiveClientSocket,
 } from "./use-explorer-live";
+
+const reactHarness = vi.hoisted(() => {
+  const refs: Array<{ current: unknown }> = [];
+  const effects: Array<{ fn: () => void | (() => void); cleanup?: () => void }> = [];
+  let refIdx = 0;
+
+  return {
+    reset() {
+      refs.length = 0;
+      effects.length = 0;
+      refIdx = 0;
+    },
+    renderStrict<T>(renderFn: () => T): T {
+      refIdx = 0;
+      effects.length = 0;
+      const result = renderFn();
+      // Mount effects
+      for (const e of effects) e.cleanup = e.fn() || undefined;
+      // StrictMode simulated unmount + remount
+      for (const e of effects) e.cleanup?.();
+      for (const e of effects) e.cleanup = e.fn() || undefined;
+      return result;
+    },
+    cleanupAll() {
+      for (const e of effects) e.cleanup?.();
+    },
+    useRef<T>(init: T) {
+      if (refIdx >= refs.length) refs.push({ current: init });
+      return refs[refIdx++] as { current: T };
+    },
+    useEffect(fn: () => void | (() => void)) {
+      effects.push({ fn });
+    },
+    useCallback<T extends (...args: never[]) => unknown>(fn: T) {
+      return fn;
+    },
+  };
+});
+
+vi.mock("react", () => ({
+  useRef: reactHarness.useRef,
+  useEffect: reactHarness.useEffect,
+  useCallback: reactHarness.useCallback,
+}));
 
 class FakeSocket implements ExplorerLiveClientSocket {
   readyState = 0; // CONNECTING
@@ -44,6 +89,7 @@ const OTHER_FOLDER = "33333333-3333-4333-8333-333333333333";
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe("createExplorerLiveConnection", () => {
@@ -237,5 +283,45 @@ describe("createExplorerLiveConnection", () => {
 
     tab1.destroy();
     tab2.destroy();
+  });
+});
+
+describe("useExplorerLive (StrictMode lifecycle)", () => {
+  it("keeps an active WebSocket connection and delivers children_changed after StrictMode effect cleanup + remount", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { location: { protocol: "http:", host: "localhost:5173" } });
+    reactHarness.reset();
+    const sockets: FakeSocket[] = [];
+    const onChildrenChanged = vi.fn();
+
+    reactHarness.renderStrict(() =>
+      useExplorerLive({
+        enabled: true,
+        connectionKey: "alice:vault-1:1",
+        subscribedIds: [FOLDER_1],
+        onChildrenChanged,
+        createSocket: () => {
+          const s = new FakeSocket();
+          sockets.push(s);
+          return s;
+        },
+      }),
+    );
+
+    // StrictMode creates a socket, destroys it on simulated unmount, and creates a fresh one on remount.
+    expect(sockets).toHaveLength(2);
+    expect(sockets[0]!.closedWith).not.toBeNull();
+    expect(sockets[1]!.closedWith).toBeNull();
+
+    sockets[1]!.open();
+    expect(sockets[1]!.sent).toEqual([JSON.stringify({ type: "subscribe", nodeId: FOLDER_1 })]);
+
+    sockets[1]!.receive(JSON.stringify({ type: "children_changed", nodeId: FOLDER_1 }));
+    await vi.advanceTimersByTimeAsync(60);
+    expect(onChildrenChanged).toHaveBeenCalledTimes(1);
+    expect(onChildrenChanged).toHaveBeenCalledWith(FOLDER_1);
+
+    reactHarness.cleanupAll();
+    expect(sockets[1]!.closedWith).not.toBeNull();
   });
 });
