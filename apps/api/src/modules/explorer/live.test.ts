@@ -151,7 +151,7 @@ describe("GET /api/explorer/live", () => {
     expect(hub.getSubscriberCount(publicFolder.id)).toBe(0);
   });
 
-  it("enforces P7 parity on subscribe across missing, anonymous, private, and ungranted secret nodes, and honors grants", async () => {
+  it("enforces P7 parity on subscribe across missing, private, and ungranted secret nodes, accepts anonymous nodes with same parity, and honors grants", async () => {
     const aliceCookie = await signUp("Alice");
     const bobCookie = await signUp("Bob");
 
@@ -170,7 +170,7 @@ describe("GET /api/explorer/live", () => {
     const wsBob = await connectLive(bobCookie);
     const responses: Array<{ nodeId: string; msg: ExplorerLiveServerMessage; queries: number }> = [];
 
-    for (const nodeId of [missingId, anonVaultId, privateFolder.id, secretFolder.id]) {
+    for (const nodeId of [missingId, privateFolder.id, secretFolder.id]) {
       const { result: msg, queries } = await captureQueries(async () => {
         const p = nextMessage(wsBob);
         wsBob.send(JSON.stringify({ type: "subscribe", nodeId }));
@@ -184,6 +184,16 @@ describe("GET /api/explorer/live", () => {
       expect(r.queries).toBe(responses[0]!.queries);
       expect(hub.getSubscriberCount(r.nodeId)).toBe(0);
     }
+
+    // Anonymous vault node uses the exact same query count and response, and registers the subscription.
+    const { result: anonMsg, queries: anonQueries } = await captureQueries(async () => {
+      const p = nextMessage(wsBob);
+      wsBob.send(JSON.stringify({ type: "subscribe", nodeId: anonVaultId }));
+      return p;
+    });
+    expect(anonMsg).toEqual({ type: "subscribed", nodeId: anonVaultId });
+    expect(anonQueries.length).toBe(responses[0]!.queries);
+    expect(hub.getSubscriberCount(anonVaultId)).toBe(1);
 
     // With a valid grant cookie, subscribing to secretFolder succeeds and receives events
     const [secretRow] = await app.db.select().from(nodeSecrets);
@@ -364,5 +374,149 @@ describe("GET /api/explorer/live", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("GET /api/explorer/live (real server without mocked hub)", () => {
+  let realApp: Awaited<ReturnType<typeof buildApp>>;
+  let baseHttp: string;
+  let baseWs: string;
+  const realSockets: WebSocket[] = [];
+
+  beforeAll(async () => {
+    realApp = await buildApp();
+    await realApp.listen({ port: 0, host: "127.0.0.1" });
+    const address = realApp.server.address();
+    if (address === null || typeof address === "string") throw new Error("Expected a TCP address");
+    baseHttp = `http://127.0.0.1:${address.port}/api`;
+    baseWs = `ws://127.0.0.1:${address.port}/api/explorer/live`;
+  });
+
+  afterAll(async () => {
+    for (const ws of realSockets.splice(0)) ws.terminate();
+    await realApp.close();
+  });
+
+  beforeEach(async () => {
+    await realApp.db.execute(sql`TRUNCATE users, nodes CASCADE`);
+  });
+
+  afterEach(() => {
+    for (const ws of realSockets.splice(0)) ws.terminate();
+  });
+
+  async function realSignUp(username: string) {
+    const res = await fetch(`${baseHttp}/auth/sign-up/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost:5173" },
+      body: JSON.stringify({
+        email: `${username.toLowerCase()}@example.com`,
+        username,
+        name: username,
+        password: "abcdefg1",
+      }),
+    });
+    expect(res.status).toBe(200);
+    return String(res.headers.get("set-cookie")).split(";")[0]!;
+  }
+
+  function realConnect(cookie?: string): Promise<WebSocket> {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(baseWs, cookie ? { headers: { cookie } } : undefined);
+      realSockets.push(ws);
+      ws.once("open", () => resolve(ws));
+      ws.once("error", reject);
+    });
+  }
+
+  it("notifies another client on the same owned Treasure over real HTTP + WS and updates children list", async () => {
+    const aliceCookie = await realSignUp("AliceReal");
+    const bobCookie = await realSignUp("BobReal");
+
+    const vaultRes = await fetch(`${baseHttp}/nodes`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: aliceCookie },
+      body: JSON.stringify({ parentId: null, name: "LiveTreasure", isFolder: true }),
+    });
+    expect(vaultRes.status).toBe(200);
+    const vault = (await vaultRes.json()) as VaultNode;
+
+    const wsAlice = await realConnect(aliceCookie);
+    const wsBob = await realConnect(bobCookie);
+
+    const ackA = nextMessage(wsAlice);
+    wsAlice.send(JSON.stringify({ type: "subscribe", nodeId: vault.id }));
+    expect(await ackA).toEqual({ type: "subscribed", nodeId: vault.id });
+
+    const ackB = nextMessage(wsBob);
+    wsBob.send(JSON.stringify({ type: "subscribe", nodeId: vault.id }));
+    expect(await ackB).toEqual({ type: "subscribed", nodeId: vault.id });
+
+    const bobEvent = nextMessage(wsBob);
+
+    const createRes = await fetch(`${baseHttp}/nodes`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: aliceCookie },
+      body: JSON.stringify({ parentId: vault.id, name: "SharedNote", isFolder: false }),
+    });
+    expect(createRes.status).toBe(200);
+
+    expect(await bobEvent).toEqual({ type: "children_changed", nodeId: vault.id });
+
+    const childrenRes = await fetch(`${baseHttp}/nodes/${vault.id}/children`, {
+      headers: { cookie: bobCookie },
+    });
+    expect(childrenRes.status).toBe(200);
+    const { nodes: children } = (await childrenRes.json()) as { nodes: VaultNode[] };
+    expect(children.map((n) => n.displayName)).toEqual(["SharedNote"]);
+  });
+
+  it("notifies another client in the same anonymous vault on note and folder creation over real HTTP + WS", async () => {
+    const openRes = await fetch(`${baseHttp}/vaults/open`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "AnonLive" }),
+    });
+    expect(openRes.status).toBe(200);
+    const anonVault = (await openRes.json()) as { id: string };
+
+    const ws1 = await realConnect();
+    const ws2 = await realConnect();
+
+    const ack1 = nextMessage(ws1);
+    ws1.send(JSON.stringify({ type: "subscribe", nodeId: anonVault.id }));
+    expect(await ack1).toEqual({ type: "subscribed", nodeId: anonVault.id });
+
+    const ack2 = nextMessage(ws2);
+    ws2.send(JSON.stringify({ type: "subscribe", nodeId: anonVault.id }));
+    expect(await ack2).toEqual({ type: "subscribed", nodeId: anonVault.id });
+
+    const evNote = nextMessage(ws2);
+    const createNoteRes = await fetch(`${baseHttp}/vaults/${anonVault.id}/notes`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: "AnonNote" }),
+    });
+    expect(createNoteRes.status).toBe(200);
+    expect(await evNote).toEqual({ type: "children_changed", nodeId: anonVault.id });
+
+    const listRes = await fetch(`${baseHttp}/vaults/${anonVault.id}/nodes`);
+    expect(listRes.status).toBe(200);
+    const { nodes: afterNote } = (await listRes.json()) as { nodes: VaultNode[] };
+    expect(afterNote.map((n) => n.displayName)).toEqual(["AnonNote"]);
+
+    const evFolder = nextMessage(ws2);
+    const createFolderRes = await fetch(`${baseHttp}/vaults/${anonVault.id}/folders`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: "AnonFolder" }),
+    });
+    expect(createFolderRes.status).toBe(200);
+    expect(await evFolder).toEqual({ type: "children_changed", nodeId: anonVault.id });
+
+    const listRes2 = await fetch(`${baseHttp}/vaults/${anonVault.id}/nodes`);
+    expect(listRes2.status).toBe(200);
+    const { nodes: afterFolder } = (await listRes2.json()) as { nodes: VaultNode[] };
+    expect(afterFolder.map((n) => n.displayName)).toEqual(["AnonFolder", "AnonNote"]);
   });
 });
