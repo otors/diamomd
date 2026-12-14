@@ -12,6 +12,7 @@ import { z } from "zod";
 import { getViewerId } from "../../util/auth/viewer.js";
 import { fastifyErrorSchema } from "../../util/fastify-error-schema.js";
 import { extractGrants } from "../access/grants.js";
+import { notifyChildrenChangedSafe } from "../explorer/notify.js";
 import { getNoteText, openAnonymousNote } from "./service.js";
 
 export const notFound = { error: "NOTE_NOT_FOUND", message: "No note has this id." } as const;
@@ -39,7 +40,11 @@ export const notesRoutes: FastifyPluginAsyncZod = async (fastify) => {
       if (!parsed.ok) {
         return reply.code(400).send({ error: "INVALID_PATH" as const, ...parsed.error });
       }
-      return openAnonymousNote(fastify.db, parsed.segments);
+      const { note, createdParentIds } = await openAnonymousNote(fastify.db, parsed.segments);
+      for (const parentId of createdParentIds) {
+        notifyChildrenChangedSafe(fastify, parentId, request.log);
+      }
+      return note;
     },
   );
 

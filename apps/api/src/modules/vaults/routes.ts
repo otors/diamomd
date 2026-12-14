@@ -17,6 +17,7 @@ import type { FastifyReply } from "fastify";
 import { z } from "zod";
 import { getViewerId } from "../../util/auth/viewer.js";
 import { extractGrants } from "../access/grants.js";
+import { notifyChildrenChangedSafe } from "../explorer/notify.js";
 import { createVaultFolder, listVaultNodes, openVault, openVaultNote } from "./service.js";
 
 const fastifyErrorSchema = z.object({
@@ -136,6 +137,9 @@ export const vaultRoutes: FastifyPluginAsyncZod = async (fastify) => {
           message: "A folder with this name already exists.",
         });
       }
+      for (const parentId of result.createdParentIds) {
+        notifyChildrenChangedSafe(fastify, parentId, request.log);
+      }
       return result.note;
     },
   );
@@ -169,6 +173,9 @@ export const vaultRoutes: FastifyPluginAsyncZod = async (fastify) => {
           error: "NAME_CONFLICT" as const,
           message: "A note with this name already exists.",
         });
+      }
+      for (const parentId of result.createdParentIds) {
+        notifyChildrenChangedSafe(fastify, parentId, request.log);
       }
       return result.folder;
     },

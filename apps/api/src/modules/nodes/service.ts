@@ -9,7 +9,9 @@ import type { SecretGrant } from "../access/types.js";
 const UNIQUE_VIOLATION = "23505";
 
 export type RenameNodeResult =
-  { status: "ok"; node: RenameNodeResponse } | { status: "not_found" } | { status: "conflict" };
+  | { status: "ok"; node: RenameNodeResponse; parentId: string | null }
+  | { status: "not_found" }
+  | { status: "conflict" };
 
 function getPgErrorCode(error: unknown): string | undefined {
   const err = error as { code?: string; cause?: { code?: string } };
@@ -25,10 +27,14 @@ export async function renameNode(db: DrizzleDatabase, nodeId: string, rawName: s
       .update(nodes)
       .set({ name: parsed.name, displayName: parsed.displayName })
       .where(and(eq(nodes.id, nodeId), isNull(nodes.ownerId), isNotNull(nodes.parentId)))
-      .returning({ id: nodes.id, name: nodes.name, displayName: nodes.displayName });
+      .returning({ id: nodes.id, name: nodes.name, displayName: nodes.displayName, parentId: nodes.parentId });
 
     if (!updated) return { status: "not_found" };
-    return { status: "ok", node: updated };
+    return {
+      status: "ok",
+      node: { id: updated.id, name: updated.name, displayName: updated.displayName },
+      parentId: updated.parentId,
+    };
   } catch (error) {
     if (getPgErrorCode(error) === UNIQUE_VIOLATION) return { status: "conflict" };
     throw error;
@@ -88,9 +94,9 @@ export async function createOwnedNode(
   }
 }
 
-export async function deleteNode(db: DrizzleDatabase, nodeId: string): Promise<boolean> {
+export async function deleteNode(db: DrizzleDatabase, nodeId: string): Promise<string | null> {
   // Guard against multi-node cycles (`nodes_not_own_parent` only prevents self-loops).
-  const result = await db.execute<{ id: string }>(sql`
+  const result = await db.execute<{ id: string; parent_id: string | null }>(sql`
     WITH RECURSIVE subtree AS (
       SELECT id, 1 AS depth
       FROM ${nodes}
@@ -104,10 +110,11 @@ export async function deleteNode(db: DrizzleDatabase, nodeId: string): Promise<b
     )
     DELETE FROM ${nodes}
     WHERE id IN (SELECT id FROM subtree)
-    RETURNING id
+    RETURNING id, parent_id
   `);
 
-  return result.rows.length > 0;
+  const root = result.rows.find((row) => row.id === nodeId);
+  return root?.parent_id ?? null;
 }
 
 /**

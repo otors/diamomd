@@ -474,6 +474,7 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
           message: "A sibling with this name already exists.",
         });
       }
+      notifyChildrenChangedSafe(fastify, result.parentId, request.log);
       return result.node;
     },
   );
@@ -564,8 +565,9 @@ export const nodeRoutes: FastifyPluginAsyncZod = async (fastify) => {
       },
     },
     async (request, reply) => {
-      const deleted = await deleteNode(fastify.db, request.params.nodeId);
-      if (!deleted) return reply.code(404).send(nodeNotFound);
+      const parentId = await deleteNode(fastify.db, request.params.nodeId);
+      if (!parentId) return reply.code(404).send(nodeNotFound);
+      notifyChildrenChangedSafe(fastify, parentId, request.log);
       return reply.code(204).send(null);
     },
   );

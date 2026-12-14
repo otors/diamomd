@@ -1,12 +1,18 @@
 import type { FastifyPluginAsyncZod } from "@fastify/type-provider-zod";
 import { getViewerId } from "../../util/auth/viewer.js";
 import { extractGrants } from "../access/grants.js";
-import { loadVisibleNodeAccess } from "../access/service.js";
+import { resolveAccess } from "../access/resolve.js";
+import { loadNodeAccessState } from "../access/service.js";
 import type { SecretGrant } from "../access/types.js";
 
 export const explorerRoutes: FastifyPluginAsyncZod = async (fastify) => {
-  const authorize = async (nodeId: string, viewerId: string | null, grants: SecretGrant[]) =>
-    (await loadVisibleNodeAccess(fastify.db, nodeId, viewerId, grants)) !== null;
+  const authorize = async (nodeId: string, viewerId: string | null, grants: SecretGrant[]) => {
+    const state = await loadNodeAccessState(fastify.db, nodeId);
+    if (state.kind === "missing") return false;
+    // Anonymous vaults have no visibility restrictions (anyone with the link can read and edit).
+    if (state.kind === "anonymous") return true;
+    return resolveAccess({ userId: viewerId, grants }, state.chain).level !== "none";
+  };
 
   fastify.get(
     "/explorer/live",
