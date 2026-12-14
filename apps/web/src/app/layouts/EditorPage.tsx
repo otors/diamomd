@@ -13,6 +13,7 @@ import type { NodeSource } from "@/app/node-source";
 import { buildTree, collectTreeFiles, type VaultTreeNode } from "@/lib/build-tree";
 import { listNodeChildren } from "@/lib/nodes-api";
 import { ApiError } from "@/lib/notes-api";
+import { listVaultNodes } from "@/lib/vaults-api";
 import { DiamomdLockup } from "@/components/icons/diamomd-lockup";
 import { useTheme } from "@/components/theme-provider";
 import {
@@ -375,7 +376,7 @@ function EditorPage({
   }, [isVisitorMode, vault.status, openFolders, vaultTree, visitorExplorer]);
 
   const subscribedIds = useMemo(() => {
-    if (!username || vault.status !== "ready" || !vault.vault) return [];
+    if (vault.status !== "ready" || !vault.vault) return [];
     if (isVisitorMode && vault.hasTree === false) {
       if (!standaloneNode?.isFolder) return [];
       const standalonePath = activeFilePath || standaloneNode.displayName;
@@ -395,17 +396,7 @@ function EditorPage({
     }
     collectOpen(vaultTree, 0);
     return ids;
-  }, [
-    username,
-    vault.status,
-    vault.vault,
-    vault.hasTree,
-    isVisitorMode,
-    standaloneNode,
-    activeFilePath,
-    openFolders,
-    vaultTree,
-  ]);
+  }, [vault.status, vault.vault, vault.hasTree, isVisitorMode, standaloneNode, activeFilePath, openFolders, vaultTree]);
 
   const [directFetchControllers] = useState(() => new Map<string, AbortController>());
   useEffect(() => {
@@ -417,12 +408,21 @@ function EditorPage({
 
   const refreshDirectChildren = useCallback(
     (nodeId: string) => {
+      const vaultId = vault.vault?.id;
       directFetchControllers.get(nodeId)?.abort();
       const controller = new AbortController();
       directFetchControllers.set(nodeId, controller);
 
-      void listNodeChildren(nodeId, controller.signal)
-        .then(({ nodes }) => {
+      const fetchChildren = username
+        ? listNodeChildren(nodeId, controller.signal).then(({ nodes }) => nodes)
+        : vaultId
+          ? listVaultNodes(vaultId, controller.signal).then(({ nodes }) =>
+              nodes.filter((node) => node.parentId === nodeId),
+            )
+          : Promise.resolve([]);
+
+      void fetchChildren
+        .then((nodes) => {
           if (!controller.signal.aborted) vault.replaceChildren?.(nodeId, nodes);
         })
         .catch((error: unknown) => {
@@ -437,7 +437,7 @@ function EditorPage({
           }
         });
     },
-    [directFetchControllers, vault],
+    [directFetchControllers, username, vault],
   );
 
   const handleLiveChildrenChanged = useCallback(
@@ -463,8 +463,8 @@ function EditorPage({
   );
 
   const explorerLive = useExplorerLive({
-    enabled: Boolean(username) && vault.status === "ready" && hasSidebarTree,
-    connectionKey: `${username ?? ""}:${vault.vault?.id ?? ""}:${vault.treeVersion ?? 0}`,
+    enabled: vault.status === "ready" && hasSidebarTree,
+    connectionKey: `${username ?? "anon"}:${vault.vault?.id ?? ""}:${vault.treeVersion ?? 0}`,
     subscribedIds,
     onChildrenChanged: handleLiveChildrenChanged,
     onReconnect: handleLiveReconnect,
@@ -570,6 +570,8 @@ function EditorPage({
     }
 
     try {
+      const parentId = vault.nodes.find((node) => node.id === target.nodeId)?.parentId;
+      if (parentId) explorerLive.markLocalMutation(parentId);
       const { displayName, commit } = await source.rename(target.nodeId, typedName);
 
       const oldPath = target.nodePath;
@@ -631,6 +633,8 @@ function EditorPage({
     const targetPath = target.nodePath;
 
     try {
+      const parentId = vault.nodes.find((node) => node.id === targetId)?.parentId;
+      if (parentId) explorerLive.markLocalMutation(parentId);
       await source.remove(targetId);
     } catch (error) {
       showError(error, "Couldn't delete this item.");
@@ -672,7 +676,8 @@ function EditorPage({
     setNewFileName("");
     setNewFolderName("");
     try {
-      if (parentId) explorerLive.markLocalMutation(parentId);
+      const effectiveParentId = parentId ?? vault.vault?.id;
+      if (effectiveParentId) explorerLive.markLocalMutation(effectiveParentId);
       openVaultFile(await source.createNote(folderName, name, parentId), true);
       if (isVisitorMode && parentId) void visitorExplorer.reloadFolder(parentId);
     } catch (error) {
@@ -698,7 +703,8 @@ function EditorPage({
     setCreatingFolderParentId(undefined);
 
     try {
-      if (parentId) explorerLive.markLocalMutation(parentId);
+      const effectiveParentId = parentId ?? vault.vault?.id;
+      if (effectiveParentId) explorerLive.markLocalMutation(effectiveParentId);
       const folderPath = await source.createFolder(parentPath, name, parentId);
       if (isVisitorMode && parentId) void visitorExplorer.reloadFolder(parentId);
       const toOpen = [...ancestorPaths(folderPath), folderPath];
